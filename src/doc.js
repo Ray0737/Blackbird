@@ -1,0 +1,67 @@
+// The open document's handwritten lines. The AI's tools and the user's mouse both change lines only through here,
+// so one never overwrites the other. Positions are PDF points from the top-left of the page as shown.
+// Everything the AI sends is checked: a bad value throws a plain message the AI can read and fix.
+
+export function createDoc({ pages, lines = [], glyphs, layoutFn }) {
+  const list = lines.map(l => ({ ...l }));
+  const subs = [];
+  let n = Math.max(0, ...list.map(l => parseInt(l.id?.slice(1), 36) || 0));
+  const changed = () => subs.forEach(f => f());
+
+  const range = (v, name, lo, hi) => {
+    if (!Number.isFinite(v) || v < lo || v > hi) throw new Error(`${name} must be a number from ${lo} to ${hi}, got ${v}`);
+    return v;
+  };
+  const pageOf = p => {
+    if (!Number.isInteger(p) || p < 1 || p > pages.length) throw new Error(`There is no page ${p}: the PDF has ${pages.length} pages`);
+    return pages[p - 1];
+  };
+  // apply changes on top of a line (or defaults), checking each field that is set
+  function check(base, c) {
+    const l = { ...base };
+    if (c.page !== undefined) { pageOf(c.page); l.page = c.page; }
+    const pg = pageOf(l.page);
+    if (c.x !== undefined) l.x = range(c.x, 'x', 0, pg.w);
+    if (c.y !== undefined) l.y = range(c.y, 'y', 0, pg.h);
+    if (c.text !== undefined) {
+      if (typeof c.text !== 'string' || !c.text.trim() || c.text.length > 2000) throw new Error('text must be 1 to 2000 characters');
+      l.text = c.text;
+    }
+    if (c.size !== undefined) l.size = range(c.size, 'size', 4, 200);
+    if (c.width !== undefined) l.w = range(c.width, 'width', 10, 5000);
+    if (c.w !== undefined) l.w = range(c.w, 'width', 10, 5000);
+    if (c.color !== undefined) {
+      if (!/^#[0-9a-f]{6}$/i.test(c.color)) throw new Error('color must look like #112233');
+      l.color = c.color;
+    }
+    // a line moved to a smaller page must still fit
+    range(l.x, 'x', 0, pg.w); range(l.y, 'y', 0, pg.h);
+    return l;
+  }
+  const find = id => {
+    const i = list.findIndex(l => l.id === id);
+    if (i < 0) throw new Error(`No line with id ${id}`);
+    return i;
+  };
+  const missing = l => layoutFn(l.text, glyphs, { size: l.size, width: l.w }).missing;
+
+  return {
+    get lines() { return list; },
+    onChange: f => subs.push(f),
+    info: () => ({ pages: pages.map((p, i) => ({ page: i + 1, w: p.w, h: p.h })), lines: list.map(l => ({ ...l })) }),
+    write(a) {
+      if (a.text === undefined) throw new Error('text must be 1 to 2000 characters');
+      if (a.x === undefined || a.y === undefined) throw new Error('x and y are needed');
+      const l = check({ id: '', page: a.page, x: 0, y: 0, text: '', size: 16, w: 240, color: '#111111' }, a);
+      l.id = 'L' + (++n).toString(36);
+      list.push(l); changed();
+      return { id: l.id, missing: missing(l) };
+    },
+    edit(id, c) {
+      const i = find(id);
+      list[i] = check(list[i], c); changed();
+      return { id, missing: missing(list[i]) };
+    },
+    remove(id) { list.splice(find(id), 1); changed(); return { removed: id }; },
+  };
+}
