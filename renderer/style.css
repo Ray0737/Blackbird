@@ -187,6 +187,10 @@ body.grp .note .hc{display:none!important}
 .box textarea{width:100%;border:0;outline:0;background:none;resize:none;font-size:13px;max-height:200px;color:var(--fg)}
 .box textarea::placeholder{color:var(--mute)}
 .box .row{margin-top:6px}
+/* narrow sidebar: the pickers shrink (label cut with …), Send never does */
+.box .row .dd{flex:0 1 auto;min-width:0}
+.box .row .dd>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.box .send,.box [data-k="bb-effort"]+.dd{flex:none}
 .chead{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
 .chead .dd{flex:1;min-width:0;border-color:var(--line)}
 .chead .dd span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left}
