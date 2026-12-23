@@ -23,26 +23,22 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
   const vi = c => Math.min(gVar[c] || 0, G[c]?.length || 0);
   const boxV = (u, v) => Math.min(v, G[u]?.length || 0); // ponytail: a box drawn before an earlier version saves as the next free one
 
+  // plain: a count and a thin bar, the mode switch, the sets, the pen, then file actions; no boxes or rules
   side.innerHTML = `<div class="hside">
-    <div class="stat"><p class="big" id="hCount"></p><span class="pct" id="hPct"></span></div><div class="meter"><i id="hMeter"></i></div>
-    <div class="seg"><button class="on" data-m="letters">${icon('pen')}Letters</button><button data-m="words">${icon('words')}Words</button></div>
+    <div class="hcount"><span id="hCount"></span><span id="hPct"></span></div><div class="meter"><i id="hMeter"></i></div>
+    <div class="seg"><button class="on" data-m="letters">Letters</button><button data-m="words">Words</button></div>
     <p class="note2" id="hLock">Draw every letter to unlock Words.</p>
-    <div class="sec" id="hSetsH"><span class="lbl">Sets</span></div>
+    <span class="hl" id="hSetsH">Sets</span>
     <div id="hSets"></div>
-    <div class="sec"><span class="lbl">Pen</span></div>
-    <div class="group">
-      <label class="field"><span class="lbl">Width</span><input type="range" id="hPen" min="1" max="10" step="0.1" aria-label="Pen width"><input class="val" type="number" id="hPenV" min="1" max="10" step="0.1" aria-label="Pen width in px" title="Pen width (px)"></label>
-      <button class="toggle" id="hPts" aria-pressed="false" title="Show where each letter's link starts and ends, and drag them">${icon('link')}<span>Join points</span><i class="sw"></i></button>
-    </div>
-    <div class="sec"><span class="lbl">File</span></div>
-    <div class="row"><button class="btn grow" id="hImp">${icon('open')}Import</button><button class="btn grow" id="hExp">${icon('export')}Export</button></div>
-    <p class="note2">Same file as the web tool.</p>
-    <button class="btn danger ghost" id="hClear">${icon('trash')}Clear all handwriting</button></div>`;
+    <span class="hl">Pen</span>
+    <label class="field"><span>Width</span><input type="range" id="hPen" min="1" max="10" step="0.1" aria-label="Pen width"><input class="val" type="number" id="hPenV" min="1" max="10" step="0.1" aria-label="Pen width in px" title="Pen width (px)"></label>
+    <button class="toggle" id="hPts" aria-pressed="false" title="Show where each letter's link starts and ends, and drag them"><span>Join points</span><i class="sw"></i></button>
+    <div class="hfoot"><button class="btn" id="hImp" title="Load a handwriting file (also the web tool's)">${icon('open')}Import</button><button class="btn" id="hExp" title="Save your handwriting to a file">${icon('export')}Export</button><span class="grow"></span><button class="btn ghost sm danger" id="hClear" title="Clear all handwriting">${icon('trash')}Clear</button></div></div>`;
   main.innerHTML = `<div class="gbar" id="hBar"><b id="hSetT"></b><span class="lbl" id="hSetN"></span><span class="grow"></span><div class="seg" id="hFilt"><button data-f="all">All</button><button data-f="todo">To draw</button><button data-f="done">Drawn</button></div></div><div id="hGrid"></div><div id="hWords" hidden><div class="bar"><button class="btn sq" id="wPrev" aria-label="Previous row">${icon('prev')}</button><span class="lbl" id="wInfo"></span><button class="btn sq" id="wNext" aria-label="Next row">${icon('next')}</button><span class="grow"></span><span class="lbl" id="wDone"></span></div><div id="wRow"></div></div>`;
   const $ = id => side.querySelector('#' + id) || main.querySelector('#' + id);
 
   // ---- letters
-  const setsHTML = () => SETS.map(([t], i) => `<button class="${i === set ? 'on' : ''}${[...SETS[i][1]].every(c => G[c]?.length) ? ' done' : ''}" data-i="${i}"><span>${t}</span>${[...SETS[i][1]].every(c => G[c]?.length) ? icon('check') : `<small>${[...SETS[i][1]].filter(c => G[c]?.length).length}/${[...SETS[i][1]].length}</small>`}</button>`).join('');
+  const setsHTML = () => SETS.map(([t], i) => `<button class="${i === set ? 'on' : ''}${[...SETS[i][1]].every(c => G[c]?.length) ? ' done' : ''}" data-i="${i}"><span>${t}</span><small>${[...SETS[i][1]].filter(c => G[c]?.length).length}/${[...SETS[i][1]].length}</small></button>`).join('');
   const varsHTML = c => {
     const n = G[c]?.length || 0, on = vi(c);
     const b = [...Array(n).keys()].map(i => `<button class="${i === on ? 'on' : ''}" data-v="${i}">${i + 1}</button>`);
@@ -96,7 +92,7 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
   }
   const point = (cv, e, h) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / (h ? r.height : r.width), (e.clientY - r.top) / r.height]; };
   const cardRow = card => { const c = card.dataset.ch; card.querySelector('.vars').innerHTML = varsHTML(c); card.querySelector('.st').classList.toggle('done', !!G[c]?.length); };
-  const count = () => { $('hCount').innerHTML = `${drawn()}<small> / ${CORE.length} letters</small>`; $('hMeter').style.width = $('hPct').textContent = Math.floor(100 * drawn() / CORE.length) + '%'; };
+  const count = () => { $('hCount').textContent = `${drawn()} / ${CORE.length} letters`; $('hMeter').style.width = $('hPct').textContent = Math.floor(100 * drawn() / CORE.length) + '%'; };
   const edited = () => { changed(); count(); $('hClear').disabled = !Object.keys(G).length; if (!words) { $('hSets').innerHTML = setsHTML(); setN(); } };
   const setN = () => { $('hSetN').textContent = `${[...SETS[set][1]].filter(c => G[c]?.length).length} / ${[...SETS[set][1]].length}`; };
 
