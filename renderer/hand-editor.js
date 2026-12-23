@@ -5,7 +5,7 @@ import { SETS, CORE, GUIDES, thin, isMark, anchors } from './hand.js';
 import { SENTENCES, UNITS } from './hand-words.js';
 import { icon, ask } from './ui.js';
 
-const VARS = 4, BOX = 110; // versions per letter; word box height in px
+const VARS = 4, BOX = 110, PENPX = 120; // versions per letter; word box height in px; card size the pen slider's px refer to
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const label = c => isMark(c) ? '◌' + c : c;
 const boxW = u => Math.max(1, 0.5 * [...u].length); // word box width in box heights
@@ -54,7 +54,8 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     $('hClear').disabled = !Object.keys(G).length;
     side.querySelectorAll('[data-m]').forEach(b => { b.classList.toggle('on', (b.dataset.m === 'words') === words); b.disabled = b.dataset.m === 'words' && !ready(); });
     $('hSets').hidden = $('hSetsH').hidden = $('hBar').hidden = words; $('hLock').hidden = ready(); $('hGrid').hidden = words; $('hWords').hidden = !words;
-    $('hPen').value = (pen() * cellPx).toFixed(1); $('hPenV').textContent = (pen() * cellPx).toFixed(1) + ' px';
+    $('hPen').value = (pen() * PENPX).toFixed(1); $('hPenV').textContent = (pen() * PENPX).toFixed(1) + ' px';
+    $('hGrid').classList.toggle('big', filter === 'todo'); // To draw: a few big cards per row, room for detail
     $('hPts').classList.toggle('on', pts);
     $('hSetT').textContent = SETS[set][0]; setN();
     if (words) return renderWords();
@@ -196,7 +197,7 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
       edited(); render();
     }
   });
-  $('hPen').oninput = e => { setPen(+e.target.value / cellPx); render(); changed(); };
+  $('hPen').oninput = e => { setPen(+e.target.value / PENPX); render(); changed(); };
   $('wPrev').onclick = () => go(-1); $('wNext').onclick = () => go(1);
   new ResizeObserver(() => { const w = $('hGrid').querySelector('canvas')?.clientWidth; if (!main.hidden && !words && w && w !== cellPx) render(); }).observe(main);
 

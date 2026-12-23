@@ -227,6 +227,8 @@ main{display:grid;grid-template-columns:clamp(260px,var(--chat),60vw) 5px 1fr;mi
 .gbar .seg{width:240px}
 .note2{font-size:11px;color:var(--mute);margin:6px 0 0}
 #hGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+#hGrid.big{grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+#hGrid.big .gcard .row span:first-child{font-size:18px}
 .gcard{border:1px solid var(--line);background:var(--panel);padding:6px 6px 5px;display:flex;flex-direction:column;gap:5px}
 .gcard:hover{border-color:var(--line2)}
 .gcard.on{border-color:var(--fg)}
