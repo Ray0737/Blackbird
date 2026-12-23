@@ -266,6 +266,7 @@ addEventListener('keydown', e => {
   if (e.target.closest('textarea,input,dialog,select') || !t) return;
   if (k === 'escape') return select(null);
   if (mod && k === 'a') { stop(); picked.clear(); t.doc.lines.forEach(l => picked.add(l.id)); sel = [...picked].at(-1) ?? null; return mark(); }
+  if (mod && panel !== 'hand' && (k === 'z' || k === 'y')) { stop(); const redo = k === 'y' || e.shiftKey; select(null); return redo ? t.doc.redo() : t.doc.undo(); } // Hand has its own Ctrl+Z for strokes
   if (k === 'pagedown' || k === 'pageup') return stop(), jump(viewer.currentPageNumber + (k === 'pagedown' ? 1 : -1));
   if (k === 'home' || k === 'end') return stop(), jump(k === 'home' ? 1 : t.pdf.numPages);
   if (!picked.size) return;
@@ -479,9 +480,9 @@ let ocList = [];
 async function refreshAI() {
   const a = await bb.ai(), L = [];
   if (a.claude) L.push(...[['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']].map(([m, n]) => ['claude:' + m, 'Claude Code · ' + n]));
-  if (a.anthropic) L.push(...[['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']].map(([m, n]) => ['anthropic:' + m, 'Claude API · ' + n]));
-  if (a.openaiModels.length) L.push(...a.openaiModels.map(m => ['openai:' + m, 'API · ' + m]));
-  if (a.opencode) L.push(...ocList.map(m => ['opencode:' + m, 'OpenCode · ' + m.split('/').pop()]));
+  if (a.anthropic) L.push(...[['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']].map(([m, n]) => ['anthropic:' + m, 'Claude API · ' + n + ' (beta)']));
+  if (a.openaiModels.length) L.push(...a.openaiModels.map(m => ['openai:' + m, 'API · ' + m + ' (beta)']));
+  if (a.opencode) L.push(...ocList.map(m => ['opencode:' + m, 'OpenCode · ' + m.split('/').pop() + ' (beta)']));
   setEngines(L); return a;
 }
 async function openAiSettings() {

@@ -74,4 +74,19 @@ assert.ok(d3.write({ page: 1, x: 1, y: 1, text: 'x = 3 - 1' }, 'ai').id);
   assert.throws(() => d4.batch(() => { d4.edit(ids[1], { x: 60 }); d4.edit('nope', { x: 1 }); }));
   assert.strictEqual(n4, 2, 'a failed batch still reports what it changed'); d4.edit(ids[1], { x: 70 }); assert.strictEqual(n4, 3);
 }
+// undo / redo: every change (by you or the AI) can be taken back; a batch is one step; typing in one line is one step
+{
+  let t = 0; const d5 = createDoc({ pages: [{ w: 600, h: 800 }], glyphs: {}, layoutFn, now: () => t });
+  assert.strictEqual(d5.undo(), false, 'nothing to undo yet');
+  const a5 = d5.write({ page: 1, x: 10, y: 10, text: 'a' }).id; t += 5000;
+  d5.edit(a5, { text: 'ab' }); t += 200; d5.edit(a5, { text: 'abc' }); t += 200; d5.edit(a5, { text: 'abcd' }); t += 5000; // one typing burst
+  d5.batch(() => { d5.write({ page: 1, x: 20, y: 20, text: 'b' }); d5.edit(a5, { x: 50 }); }); t += 5000;
+  assert.ok(d5.undo()); assert.deepStrictEqual(d5.lines.map(l => [l.text, l.x]), [['abcd', 10]], 'batch undone as one step');
+  assert.ok(d5.undo()); assert.strictEqual(d5.lines[0].text, 'a', 'the typing burst is one step');
+  assert.ok(d5.redo()); assert.strictEqual(d5.lines[0].text, 'abcd');
+  d5.edit(a5, { y: 30 }); assert.strictEqual(d5.redo(), false, 'a new change clears redo');
+  assert.ok(d5.undo()); assert.ok(d5.undo()); assert.ok(d5.undo()); assert.strictEqual(d5.lines.length, 0); assert.strictEqual(d5.undo(), false);
+  let n5 = 0; d5.onChange(() => n5++); d5.redo(); assert.strictEqual(n5, 1, 'undo and redo report a change');
+  const again = d5.write({ page: 1, x: 1, y: 1, text: 'new' }).id; assert.ok(!d5.lines.slice(0, -1).some(l => l.id === again), 'ids never repeat after undo');
+}
 console.log('doc ok');

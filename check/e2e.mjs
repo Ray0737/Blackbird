@@ -24,8 +24,10 @@ try {
   const w = await app.firstWindow();
   w.on('pageerror', e => errs.push(e.message)); w.on('console', m => m.type() === 'error' && errs.push(m.text()));
   await w.waitForSelector('.page canvas', { timeout: 20000 });
-  assert.match(await w.textContent('#hwStat'), /letters/);
-  await w.selectOption('[data-k="bb-model"]', 'haiku'); await w.selectOption('[data-k="bb-effort"]', 'low');
+  assert.ok(await w.$eval('#hwStat', e => e.hidden), 'handwriting file should load (no warning)');
+  // the pickers are hidden <select>s behind the app's own dropdowns: set them the way a pick does
+  const pick = (k, v) => w.waitForFunction(([k, v]) => { const s = document.querySelector(`[data-k="${k}"]`); if (![...s.options].some(o => o.value === v)) return false; s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); return true; }, [k, v], { timeout: 30000 });
+  await pick('bb-ai', 'claude:haiku'); await pick('bb-effort', 'low');
   await w.fill('.box textarea', 'Write the answer to question 1 just under it.');
   await w.press('.box textarea', 'Enter');
   await w.waitForFunction(() => window.__bb.cur().doc.lines.length > 0 || document.querySelector('.err'), null, { timeout: 180000 });

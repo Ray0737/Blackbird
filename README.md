@@ -36,6 +36,7 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 | Arrow keys (Shift = ×10) | Nudge the selected lines by 1 point |
 | Ctrl+D | Duplicate the selected lines |
 | Delete / Esc | Delete the selected lines / clear the selection |
+| Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | Undo / redo line changes, yours or the AI's (100 steps) |
 | Ctrl+Z (in Hand) | Undo the last stroke |
 
 The selection keys work when you are not typing in a box.
@@ -47,9 +48,11 @@ Pick the engine and model in the chat's picker. The ⚙ button opens AI settings
 | Engine | Needs | Billing |
 |---|---|---|
 | Claude Code | [Claude Code](https://claude.com/claude-code) installed and signed in once (`claude` in a terminal) | Your Claude subscription |
-| OpenCode | [OpenCode](https://opencode.ai) installed | Whatever OpenCode is signed in to, including its free models |
-| Claude API | A Claude API key | Per use, on that key |
-| OpenAI-style API | An address, a key and model names. Works with OpenAI, OpenRouter, Gemini's OpenAI endpoint, or a local server such as Ollama (no key needed) | Depends on the provider |
+| OpenCode (beta) | [OpenCode](https://opencode.ai) installed | Whatever OpenCode is signed in to, including its free models |
+| Claude API (beta) | A Claude API key | Per use, on that key |
+| OpenAI-style API (beta) | An address, a key and model names. Works with OpenAI, OpenRouter, Gemini's OpenAI endpoint, or a local server such as Ollama (no key needed) | Depends on the provider |
+
+Claude Code is the engine Blackbird is tested with end to end. The beta engines work in the checks but have had less real use.
 
 Every engine gets only the six document tools: page info, page text, page image, write, edit and delete a line. Claude Code runs with all its own tools turned off. OpenCode runs with its shell, file and web tools turned off.
 
@@ -121,4 +124,8 @@ npm run e2e     # one real Claude Code turn (uses your subscription)
 
 ## Built with
 
-[pdf.js](https://mozilla.github.io/pdf.js/) for viewing, [pdf-lib](https://pdf-lib.js.org/) for saving, [Electron](https://www.electronjs.org/), and the LINE Seed Sans TH font.
+[pdf.js](https://mozilla.github.io/pdf.js/) for viewing, [pdf-lib](https://pdf-lib.js.org/) for saving, [Electron](https://www.electronjs.org/), and the LINE Seed Sans TH font (SIL Open Font License 1.1).
+
+## License
+
+[MIT](LICENSE). pdf.js (Apache 2.0), pdf-lib (MIT) and LINE Seed (OFL 1.1) keep their own licenses.

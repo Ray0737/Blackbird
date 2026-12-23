@@ -2,12 +2,28 @@
 // so one never overwrites the other. Positions are PDF points from the top-left of the page as shown.
 // Everything the AI sends is checked: a bad value throws a plain message the AI can read and fix.
 
-export function createDoc({ pages, lines = [], glyphs, layoutFn }) {
+export function createDoc({ pages, lines = [], glyphs, layoutFn, now = Date.now }) {
   const list = lines.map(l => ({ ...l }));
   const subs = [];
   let n = Math.max(0, ...list.map(l => parseInt(l.id?.slice(1), 36) || 0));
   let quiet = 0, dirty = false; // inside batch(): one change report at the end
   const changed = () => { if (quiet) dirty = true; else subs.forEach(f => f()); };
+  // undo: a copy of all lines before each change. A batch is one step; edits to the same fields of one line
+  // less than a second apart (typing) are one step. ponytail: whole-list JSON copies, capped at 100 steps; fine for hundreds of lines
+  const undos = [], redos = [];
+  let last = null, lastT = 0, inStep = false;
+  const rec = key => {
+    if (inStep) return;
+    const t = now();
+    if (!(key && key === last && t - lastT < 1000)) { undos.push(JSON.stringify(list)); if (undos.length > 100) undos.shift(); }
+    last = key; lastT = t; redos.length = 0;
+    if (quiet) inStep = true;
+  };
+  const swap = (from, to) => {
+    if (!from.length) return false;
+    to.push(JSON.stringify(list)); list.splice(0, list.length, ...JSON.parse(from.pop()));
+    last = null; changed(); return true;
+  };
 
   const range = (v, name, lo, hi) => {
     if (!Number.isFinite(v) || v < lo || v > hi) throw new Error(`${name} must be a number from ${lo} to ${hi}, got ${v}`);
@@ -57,7 +73,9 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn }) {
   return {
     get lines() { return list; },
     onChange: f => subs.push(f),
-    batch(f) { quiet++; try { return f(); } finally { if (!--quiet && dirty) { dirty = false; changed(); } } },
+    batch(f) { quiet++; try { return f(); } finally { if (!--quiet) { inStep = false; if (dirty) { dirty = false; changed(); } } } },
+    undo: () => swap(undos, redos),
+    redo: () => swap(redos, undos),
     info: () => ({ pages: pages.map((p, i) => ({ page: i + 1, w: p.w, h: p.h })), lines: list.map(l => ({ ...l })) }),
     // by = who wrote it: 'you' (the person, from the Lines tab) or 'ai' (a tool call); it never changes afterwards
     write(a, by = 'you') {
@@ -66,14 +84,14 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn }) {
       noBar(a, by);
       const l = check({ id: '', page: a.page, x: 0, y: 0, text: '', size: 16, w: 240, ls: 0, color: '#111111', by: by === 'ai' ? 'ai' : 'you' }, a);
       l.id = 'L' + (++n).toString(36);
-      list.push(l); changed();
+      rec(null); list.push(l); changed();
       return { id: l.id, ...box(l) };
     },
     edit(id, c, by = 'you') {
       const i = find(id); noBar(c, by);
-      list[i] = check(list[i], c); changed();
+      const l = check(list[i], c); rec(id + ':' + Object.keys(c).sort()); list[i] = l; changed();
       return { id, ...box(list[i]) };
     },
-    remove(id) { list.splice(find(id), 1); changed(); return { removed: id }; },
+    remove(id) { const i = find(id); rec(null); list.splice(i, 1); changed(); return { removed: id }; },
   };
 }

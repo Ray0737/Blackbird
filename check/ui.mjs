@@ -112,6 +112,8 @@ try {
   await w.keyboard.press('ArrowRight'); await w.keyboard.press('Shift+ArrowDown');
   assert.deepStrictEqual((await lines()).filter(l => four.slice(0, 3).includes(l.id)).map(l => [l.x, l.y]), [[101, 160], [101, 210], [101, 260]], 'arrow nudge');
   const before = (await lines()).length; await w.keyboard.press('Control+d'); assert.strictEqual((await lines()).length, before + 3, 'Ctrl+D duplicates the picked lines');
+  await w.keyboard.press('Control+z'); assert.strictEqual((await lines()).length, before, 'Ctrl+Z undoes the duplicate in one step');
+  await w.keyboard.press('Control+y'); assert.strictEqual((await lines()).length, before + 3, 'Ctrl+Y redoes it');
   await w.keyboard.press('Control+a'); await w.keyboard.press('Delete'); assert.strictEqual((await lines()).length, 0);
   await w.keyboard.press('Control+1'); assert.ok(await w.isVisible('#chat'));
 
