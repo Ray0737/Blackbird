@@ -85,15 +85,15 @@ dialog.pop .err{margin:0 0 12px}
 /* ---- header: document tabs > status > actions */
 header{display:flex;align-items:center;gap:8px;height:44px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--panel);min-width:0}
 #tabs{display:flex;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none}
-.tab{display:flex;align-items:center;gap:6px;height:26px;padding:0 2px 0 8px;border:1px solid var(--line);color:var(--dim);cursor:pointer;max-width:220px;min-width:72px;flex:0 1 auto}
+.tab{display:flex;align-items:center;gap:6px;height:26px;padding:0 3px 0 8px;border:1px solid var(--line);color:var(--dim);cursor:pointer;max-width:220px;min-width:72px;flex:0 1 auto}
 .tab:hover{border-color:var(--line2);color:var(--fg);background:var(--hover)}
 .tab.on{background:var(--fg);color:#0b0c0d;border-color:var(--fg)}
 .tab.on button{color:#0b0c0d}
-.tab.on button:hover{background:#cfcfcf}
 .tab .i{width:12px;height:12px}
 .tab span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .tab button{display:grid;place-items:center;flex:none;border:0;background:none;width:20px;height:20px;cursor:pointer;color:inherit}
 .tab button:hover{color:var(--fg);background:var(--line)}
+.tab.on button:hover{color:#0b0c0d;background:#d0d0d0} /* after the rule above: the active tab keeps a dark × */
 .field{display:flex;align-items:center;gap:6px;white-space:nowrap}
 #hwStat{font-size:12px;color:var(--red);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:32vw}
 
