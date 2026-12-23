@@ -1,0 +1,20 @@
+{
+  "name": "blackbird",
+  "version": "0.1.0",
+  "description": "Chat with Claude to fill PDFs in your own handwriting",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "check": "node check/run.mjs",
+    "e2e": "node check/e2e.mjs"
+  },
+  "dependencies": {
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "4.10.38"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "playwright-core": "^1.57.0"
+  }
+}
