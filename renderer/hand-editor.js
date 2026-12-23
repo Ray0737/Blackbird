@@ -87,7 +87,7 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     x.setTransform(dpr * S, 0, 0, dpr * S, 0, 0);
     ink(x, [...(G[c]?.[vi(c)]?.s || []), ...(live ? [live] : [])]);
     const a = showJoin(c) && !live && G[c]?.[vi(c)] && anchors(G[c][vi(c)]);
-    if (a) { x.lineWidth = 1.5 / S; x.strokeStyle = x.fillStyle = '#f2a33a'; const q = 0.035; x.strokeRect(a[0] - q / 2, a[1] - q / 2, q, q); x.fillRect(a[2] - q / 2, a[3] - q / 2, q, q); }
+    if (a) { x.lineWidth = 1.5 / S; x.strokeStyle = x.fillStyle = '#e5402f'; const q = 0.035; x.strokeRect(a[0] - q / 2, a[1] - q / 2, q, q); x.fillRect(a[2] - q / 2, a[3] - q / 2, q, q); }
   }
   const point = (cv, e, h) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / (h ? r.height : r.width), (e.clientY - r.top) / r.height]; };
   const cardRow = card => { const c = card.dataset.ch; card.querySelector('.vars').innerHTML = varsHTML(c); card.querySelector('.st').classList.toggle('done', !!G[c]?.length); };
