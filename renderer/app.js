@@ -23,7 +23,7 @@ const joinV = () => localStorage.getItem('bb-join') || 'en';
 const readFile = f => { try { return f && readExport(JSON.parse(f.text)); } catch { return null; } };
 function hwStatus() {
   const keys = Object.keys(G), letters = keys.filter(k => [...k].length === 1).length;
-  $('hwStat').textContent = keys.length ? `${letters} letters, ${keys.length - letters} words` : 'No handwriting yet: draw it in HAND';
+  $('hwStat').textContent = keys.length ? `${letters} letters, ${keys.length - letters} words` : 'No handwriting yet: draw it in Hand';
   $('hwStat').classList.toggle('bad', !keys.length);
 }
 function useHandwriting(x) {
@@ -167,12 +167,12 @@ let linesSig = '';
 function rowHTML(n, i) {
   const miss = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0 }).missing;
   return `<div class="lrow${n.id === sel ? ' on' : ''}" data-id="${n.id}">
-    <div class="lhead"><span class="num">${String(i + 1).padStart(2, '0')}</span>${n.by === 'ai' ? '<span class="tag">AI</span>' : '<span class="tag you">YOU</span>'}<span class="grow"></span>
+    <div class="lhead"><span class="num">${String(i + 1).padStart(2, '0')}</span>${n.by === 'ai' ? '<span class="tag">AI</span>' : '<span class="tag you">You</span>'}<span class="grow"></span>
       <button class="btn ghost sm sq" data-a="dup" title="Duplicate" aria-label="Duplicate">${icon('copy')}</button><button class="btn ghost sm sq danger" data-a="del" title="Delete" aria-label="Delete">${icon('trash')}</button></div>
     <textarea rows="1" spellcheck="false" aria-label="Line ${i + 1}">${esc(n.text)}</textarea>
     <p class="miss"${miss.length ? '' : ' hidden'}>${missHTML(miss)}</p>
-    <div class="lctl"><span class="lbl">SIZE</span><input type="range" data-k="size" min="6" max="120" step="1" value="${n.size}" aria-label="Size"><span class="val">${Math.round(n.size)}</span>
-      <span class="lbl">SPACE</span><input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}" aria-label="Spacing"><span class="val">${(+(n.ls || 0)).toFixed(2)}</span>
+    <div class="lctl"><span class="lbl">Size</span><input type="range" data-k="size" min="6" max="120" step="1" value="${n.size}" aria-label="Size"><span class="val">${Math.round(n.size)}</span>
+      <span class="lbl">Spacing</span><input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}" aria-label="Spacing"><span class="val">${(+(n.ls || 0)).toFixed(2)}</span>
       <span class="inks">${INKS.map(c => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" aria-label="Ink ${c}"></button>`).join('')}</span></div></div>`;
 }
 function renderLines() {
@@ -192,7 +192,7 @@ function renderLines() {
   linesSig = sig;
   const byPage = new Map(); t.doc.lines.forEach(n => byPage.set(n.page, [...(byPage.get(n.page) || []), n]));
   let i = 0;
-  box.innerHTML = [...byPage.keys()].sort((a, b) => a - b).map(p => `<div class="sec"><span class="lbl">PAGE ${p}</span><span class="n">${byPage.get(p).length}</span></div>` + byPage.get(p).map(n => rowHTML(n, i++)).join('')).join('')
+  box.innerHTML = [...byPage.keys()].sort((a, b) => a - b).map(p => `<div class="sec"><span class="lbl">Page ${p}</span><span class="n">${byPage.get(p).length}</span></div>` + byPage.get(p).map(n => rowHTML(n, i++)).join('')).join('')
     + `<button class="btn" id="addLine">${icon('plus')}New line on page ${viewer.currentPageNumber || 1}</button>`;
   box.querySelectorAll('textarea').forEach(grow);
 }

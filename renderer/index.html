@@ -41,19 +41,19 @@
 </svg>
 <header>
   
-  <button class="btn" id="open" title="Open a PDF (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg>Open</button>
+  <button class="btn" id="open" title="Open a PDF (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg><span class="t">Open</span></button>
   <div id="tabs" role="tablist" aria-label="Open PDFs"></div>
   <span class="grow"></span>
-  <div class="readout" title="Your handwriting"><span class="lbl">HAND</span><span id="hwStat"></span></div>
-  <div class="field"><span class="lbl">JOIN</span><select id="join" aria-label="Join letters"><option value="none">Off</option><option value="en">English</option><option value="all">English + Thai</option></select></div>
-  <button class="btn primary" id="save" disabled title="Save the PDF with your handwriting (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg>Save PDF</button>
+  <div class="readout" title="Your handwriting"><span class="lbl t">Hand</span><span id="hwStat"></span></div>
+  <div class="field"><span class="lbl t">Join</span><select id="join" aria-label="Join letters"><option value="none">Off</option><option value="en">English</option><option value="all">English + Thai</option></select></div>
+  <button class="btn primary" id="save" disabled title="Save the PDF with your handwriting (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg><span class="t">Save PDF</span></button>
 </header>
 <main>
   <section id="left">
     <nav class="keys" role="tablist" aria-label="Panels">
-      <button class="key on" data-p="chat" role="tab" aria-selected="true"><svg class="i"><use href="#i-chat"/></svg>CHAT</button>
-      <button class="key" data-p="lines" role="tab" aria-selected="false"><svg class="i"><use href="#i-lines"/></svg>LINES</button>
-      <button class="key" data-p="hand" role="tab" aria-selected="false"><svg class="i"><use href="#i-pen"/></svg>HAND</button>
+      <button class="key on" data-p="chat" role="tab" aria-selected="true"><svg class="i"><use href="#i-chat"/></svg>Chat</button>
+      <button class="key" data-p="lines" role="tab" aria-selected="false"><svg class="i"><use href="#i-lines"/></svg>Lines</button>
+      <button class="key" data-p="hand" role="tab" aria-selected="false"><svg class="i"><use href="#i-pen"/></svg>Hand</button>
     </nav>
     <div id="chat" class="panel" aria-label="Chat"></div>
     <div id="lines" class="panel" aria-label="Lines" hidden></div>
@@ -63,11 +63,11 @@
   <section id="docPane" aria-label="Document">
     <div id="vc"><div id="viewer" class="pdfViewer"></div></div>
     <div id="handMain" hidden></div>
-    <div id="empty"><div class="emptybox"><svg class="i big"><use href="#i-page"/></svg><span class="lbl">NO DOCUMENT</span><p>Open a PDF, then tell Claude what to write.</p><button class="btn primary" id="open2"><svg class="i"><use href="#i-open"/></svg>Open PDF</button></div></div>
+    <div id="empty"><div class="emptybox"><svg class="i big"><use href="#i-page"/></svg><span class="lbl">No document</span><p>Open a PDF, then tell Claude what to write.</p><button class="btn primary" id="open2"><svg class="i"><use href="#i-open"/></svg>Open PDF</button></div></div>
   </section>
 </main>
 <dialog id="ed" class="pop"><form method="dialog">
-  <div class="pophead"><svg class="i"><use href="#i-pen"/></svg><span>EDIT LINE</span></div>
+  <div class="pophead"><svg class="i"><use href="#i-pen"/></svg><span>Edit line</span></div>
   <textarea id="edText" rows="4" aria-label="Line text"></textarea>
   <div class="row end"><button class="btn danger" value="del"><svg class="i"><use href="#i-trash"/></svg>Delete</button><span class="grow"></span><button class="btn" value="">Cancel</button><button class="btn primary" value="ok"><svg class="i"><use href="#i-check"/></svg>Save</button></div>
 </form></dialog>

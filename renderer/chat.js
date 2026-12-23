@@ -29,7 +29,7 @@ export function createChat(parent, { send, stop }) {
   const setBusy = b => {
     busy = b; btn.innerHTML = b ? `${icon('stop')}Stop` : `${icon('send')}Send`; btn.className = b ? 'btn danger solid send' : 'btn primary send'; btn.title = b ? 'Stop Claude' : 'Send (Enter)';
     log.querySelector('.busy')?.remove();
-    if (b) put('busy', 'WORKING'); else ta.focus();
+    if (b) put('busy', 'Working…'); else ta.focus();
   };
   const keepBusyLast = () => { const w = log.querySelector('.busy'); if (w) { log.append(w); scroll(); } };
 
@@ -51,7 +51,7 @@ export function createChat(parent, { send, stop }) {
     } else if (it.kind === 'tool') {
       if (!steps) { steps = put('steps', '<details><summary></summary><ul></ul></details>'); steps.n = 0; block = null; }
       steps.querySelector('ul').insertAdjacentHTML('beforeend', `<li data-id="${esc(it.id)}">${icon('check')}${esc(stepText(it.name, it.input))}</li>`);
-      steps.querySelector('summary').innerHTML = `${icon('next')}${++steps.n} STEP${steps.n > 1 ? 'S' : ''}`;
+      steps.querySelector('summary').innerHTML = `${icon('next')}${++steps.n} step${steps.n > 1 ? 's' : ''}`;
     } else if (it.kind === 'toolResult' && !it.ok) {
       const li = log.querySelector(`li[data-id="${CSS.escape(it.id)}"]`);
       if (li) { li.classList.add('bad'); li.querySelector('use')?.setAttribute('href', '#i-x'); }

@@ -96,7 +96,7 @@ app.whenReady().then(async () => {
   store = createStore({ dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
   server = await startServer({ token, call: toRenderer });
   win = new BrowserWindow({
-    width: 1400, height: 900, title: 'Blackbird', autoHideMenuBar: true, backgroundColor: '#ffffff',
+    width: 1400, height: 900, minWidth: 480, minHeight: 420, title: 'Blackbird', autoHideMenuBar: true, backgroundColor: '#080808',
     webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

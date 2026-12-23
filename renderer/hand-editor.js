@@ -25,13 +25,13 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
   side.innerHTML = `<div class="hside">
     <p class="big" id="hCount"></p><div class="meter"><i id="hMeter"></i></div>
     <div class="seg"><button class="on" data-m="letters">${icon('pen')}Letters</button><button data-m="words">${icon('words')}Words</button></div>
-    <div class="sec"><span class="lbl">SETS</span></div>
+    <div class="sec"><span class="lbl">Sets</span></div>
     <div id="hSets"></div>
     <div class="seg" id="hFilt"><button data-f="all">All</button><button data-f="todo">To draw</button><button data-f="done">Drawn</button></div>
-    <div class="sec"><span class="lbl">PEN</span></div>
+    <div class="sec"><span class="lbl">Pen</span></div>
     <label class="field"><input type="range" id="hPen" min="1" max="10" step="0.1" aria-label="Pen width"><span class="val" id="hPenV"></span></label>
     <button class="btn" id="hPts" aria-pressed="false" title="Show where each letter's link starts and ends, and drag them">${icon('link')}Join points</button>
-    <div class="sec"><span class="lbl">FILE</span></div>
+    <div class="sec"><span class="lbl">File</span></div>
     <div class="row"><button class="btn grow" id="hImp">${icon('open')}Import</button><button class="btn grow" id="hExp">${icon('export')}Export</button></div>
     <button class="btn danger" id="hClear">${icon('trash')}Clear all</button>
     <p class="note2">Draw every letter to unlock Words. Letters you haven't drawn show in Lines. Export makes the same file as the web tool.</p></div>`;
@@ -158,11 +158,11 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
   });
 
   // ---- words: one row of boxes at a time
-  const doneLabel = () => { $('wDone').textContent = `${UNITS.filter(u => G[u]?.length).length} / ${UNITS.length} WORDS`; };
+  const doneLabel = () => { $('wDone').textContent = `${UNITS.filter(u => G[u]?.length).length} / ${UNITS.length} words`; };
   function renderWords() {
     $('wRow').innerHTML = SENTENCES[wAt].map((u, i) => `<div class="wbox" data-i="${i}"><canvas style="width:${Math.round(BOX * boxW(u))}px;height:${BOX}px" aria-label="Write ${esc(u)}"></canvas>
       <div class="row"><span>${esc(u)}</span><span class="grow"></span><button class="btn ghost sm sq gr" title="Clear this box" aria-label="Clear this box">${icon('reset')}</button></div></div>`).join('');
-    $('wInfo').textContent = `ROW ${wAt + 1} / ${SENTENCES.length}`;
+    $('wInfo').textContent = `Row ${wAt + 1} / ${SENTENCES.length}`;
     $('wPrev').disabled = !wAt; $('wNext').disabled = wAt === SENTENCES.length - 1; doneLabel();
     for (const b of $('wRow').children) paintBox(b);
   }
