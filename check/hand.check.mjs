@@ -28,6 +28,16 @@ assert.strictEqual(L('5/0.01').strokes.length, 6, '5/0.01 should stack (5, 0 . 0
 assert.strictEqual(L('{m v^2}/{2}').missing.join(), 'm,v', 'braces or ^ leaked into the text');
 assert.strictEqual(L('2026/12/23').strokes.length, 8, 'a date must stay as written'); // 6 and 3 are not drawn here
 assert.ok(L('1/2').height > L('12').height, 'fraction lines need more height');
+// the bar covers both parts' ink, with the same overhang each side, even with the natural lean and wobble
+{
+  const W = Object.fromEntries([...'0123456789x'].map(c => [c, [{ s: [[0.05, 0.3, 0.35, 0.3, 0.05, 0.7, 0.35, 0.7]] }]]));
+  for (const t of ['{400x4}/{7}', '{1}/{2}', '{3}/{70x10^{10}x3}']) {
+    const st = layout(t, W, { size: 10, natural: true, join: 'none' }).strokes, bar = st.at(-1), parts = st.slice(0, -1);
+    const xs = parts.flatMap(q => q.filter((_, i) => !(i % 2))), l = Math.min(...xs), r = Math.max(...xs);
+    assert.ok(bar[0] < l && bar.at(-2) > r, `${t}: ink sticks out of the bar (${bar[0].toFixed(2)}-${bar.at(-2).toFixed(2)} vs ${l.toFixed(2)}-${r.toFixed(2)})`);
+    assert.ok(Math.abs((l - bar[0]) - (bar.at(-2) - r)) < 0.05, `${t}: overhang lopsided`);
+  }
+}
 // powers inside a part never touch the bar: each part is measured and kept clear of it, and the bar is dead straight
 for (const t of ['{x}/{10^{10}x}', '{f^{2}}/{2}', '{x_{i}}/{k}']) {
   const st = L(t).strokes, bar = st.at(-1), yb = bar.filter((_, i) => i % 2);

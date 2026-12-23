@@ -235,16 +235,19 @@ export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natu
         }
         if (c.frac) { // a over a straight bar over b, each part centred, its real ink kept FGAP clear of the bar
           if (x > 0 && x + c.adv > W) { line++; x = 0; }
-          const by = line * LH - TRIM + BAR;
-          for (const [part, pw, up] of [[c.num, c.nw, true], [c.den, c.dw, false]]) {
-            const ink = []; let px = x + (c.w - pw) / 2;
+          // placed by their real ink (lean and trailing gaps make advance widths lie): centred on the box, the bar as wide as the wider part
+          const by = line * LH - TRIM + BAR, cx = x + c.w / 2; let half = 0;
+          for (const [part, up] of [[c.num, true], [c.den, false]]) {
+            const ink = []; let px = x;
             for (const p of part) if (!p.skip) { draw(p, px, line * LH, ink, natural); px += p.adv; }
-            let lo = Infinity, hi = -Infinity;
-            for (const st of ink) for (let i = 1; i < st.length; i += 2) { lo = Math.min(lo, st[i]); hi = Math.max(hi, st[i]); }
-            const dy = up ? by - FGAP - hi : by + FGAP - lo;
-            for (const st of ink) strokes.push(st.map((v, i) => i % 2 ? v + dy : v));
+            const e = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+            for (const st of ink) for (let i = 0; i < st.length; i += 2) { e.x0 = Math.min(e.x0, st[i]); e.x1 = Math.max(e.x1, st[i]); e.y0 = Math.min(e.y0, st[i + 1]); e.y1 = Math.max(e.y1, st[i + 1]); }
+            if (!ink.length) continue;
+            const dx = cx - (e.x0 + e.x1) / 2, dy = up ? by - FGAP - e.y1 : by + FGAP - e.y0;
+            half = Math.max(half, (e.x1 - e.x0) / 2);
+            for (const st of ink) strokes.push(st.map((v, i) => v + (i % 2 ? dy : dx)));
           }
-          strokes.push([x + FPAD / 2, by, x + c.w - FPAD / 2, by]);
+          strokes.push([cx - half - FPAD, by, cx + half + FPAD, by]);
           prev = null; x += c.adv; maxX = Math.max(maxX, x - GAP); continue;
         }
         if (run) { c.sy += run.dy; if (/[A-Z0-9bdfhklt]/.test(c.c.ch)) run.tall = true; } // a tall subscript pushes the stacked one away
