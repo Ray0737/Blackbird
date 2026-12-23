@@ -55,7 +55,7 @@ try {
   const own = join(dir, 'handwriting.json');
   assert.ok(existsSync(own), 'own handwriting file not saved');
   assert.strictEqual(JSON.parse(readFileSync(own, 'utf8')).glyphs.A[0].s.length, 1);
-  assert.strictEqual(await w.isDisabled('.key2[data-m="words"]'), true, 'Words open before every letter is drawn');
+  assert.strictEqual(await w.isDisabled('.seg [data-m="words"]'), true, 'Words open before every letter is drawn');
   await w.screenshot({ path: join(shots, 'blackbird-hand.png') });
 
   // back to CHAT

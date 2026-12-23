@@ -3,6 +3,7 @@
 // so its export files work in both places.
 import { SETS, CORE, GUIDES, thin, isMark, anchors } from './hand.js';
 import { SENTENCES, UNITS } from './hand-words.js';
+import { icon, ask } from './ui.js';
 
 const VARS = 4, BOX = 110; // versions per letter; word box height in px
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -22,20 +23,23 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
   const boxV = (u, v) => Math.min(v, G[u]?.length || 0); // ponytail: a box drawn before an earlier version saves as the next free one
 
   side.innerHTML = `<div class="hside">
-    <p class="big" id="hCount"></p>
-    <div class="keys2"><button class="key2 on" data-m="letters">Letters</button><button class="key2" data-m="words">Words</button></div>
+    <p class="big" id="hCount"></p><div class="meter"><i id="hMeter"></i></div>
+    <div class="seg"><button class="on" data-m="letters">${icon('pen')}Letters</button><button data-m="words">${icon('words')}Words</button></div>
+    <div class="sec"><span class="lbl">SETS</span></div>
     <div id="hSets"></div>
-    <div class="keys2" id="hFilt"><button data-f="all">All</button><button data-f="todo">To draw</button><button data-f="done">Drawn</button></div>
-    <label class="field">Pen <input type="range" id="hPen" min="1" max="10" step="0.1"><b id="hPenV"></b></label>
-    <button class="btn plain" id="hPts" aria-pressed="false" title="Show where each letter's link starts and ends, and drag them">Join points</button>
-    <div class="row"><button class="btn plain" id="hImp">Import…</button><button class="btn plain" id="hExp">Export…</button></div>
-    <button class="btn plain danger" id="hClear">Clear all</button>
+    <div class="seg" id="hFilt"><button data-f="all">All</button><button data-f="todo">To draw</button><button data-f="done">Drawn</button></div>
+    <div class="sec"><span class="lbl">PEN</span></div>
+    <label class="field"><input type="range" id="hPen" min="1" max="10" step="0.1" aria-label="Pen width"><span class="val" id="hPenV"></span></label>
+    <button class="btn" id="hPts" aria-pressed="false" title="Show where each letter's link starts and ends, and drag them">${icon('link')}Join points</button>
+    <div class="sec"><span class="lbl">FILE</span></div>
+    <div class="row"><button class="btn grow" id="hImp">${icon('open')}Import</button><button class="btn grow" id="hExp">${icon('export')}Export</button></div>
+    <button class="btn danger" id="hClear">${icon('trash')}Clear all</button>
     <p class="note2">Draw every letter to unlock Words. Letters you haven't drawn show in Lines. Export makes the same file as the web tool.</p></div>`;
-  main.innerHTML = '<div id="hGrid"></div><div id="hWords" hidden><div class="row"><button class="btn" id="wPrev">Prev</button><span id="wInfo"></span><button class="btn" id="wNext">Next</button><span class="grow"></span><span id="wDone"></span></div><div id="wRow"></div></div>';
+  main.innerHTML = `<div id="hGrid"></div><div id="hWords" hidden><div class="bar"><button class="btn sq" id="wPrev" aria-label="Previous row">${icon('prev')}</button><span class="lbl" id="wInfo"></span><button class="btn sq" id="wNext" aria-label="Next row">${icon('next')}</button><span class="grow"></span><span class="lbl" id="wDone"></span></div><div id="wRow"></div></div>`;
   const $ = id => side.querySelector('#' + id) || main.querySelector('#' + id);
 
   // ---- letters
-  const setsHTML = () => SETS.map(([t], i) => `<button class="${i === set ? 'on' : ''}" data-i="${i}">${t} <small>${[...SETS[i][1]].filter(c => G[c]?.length).length}/${[...SETS[i][1]].length}</small></button>`).join('');
+  const setsHTML = () => SETS.map(([t], i) => `<button class="${i === set ? 'on' : ''}${[...SETS[i][1]].every(c => G[c]?.length) ? ' done' : ''}" data-i="${i}"><span>${t}</span><small>${[...SETS[i][1]].filter(c => G[c]?.length).length}/${[...SETS[i][1]].length}</small></button>`).join('');
   const varsHTML = c => {
     const n = G[c]?.length || 0, on = vi(c);
     const b = [...Array(n).keys()].map(i => `<button class="${i === on ? 'on' : ''}" data-v="${i}">${i + 1}</button>`);
@@ -44,30 +48,30 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     return b.length > 1 || on ? b.join('') : '';
   };
   function render() {
-    $('hCount').textContent = `${drawn()} / ${CORE.length} letters`;
+    count();
     $('hClear').disabled = !Object.keys(G).length;
-    side.querySelectorAll('.key2[data-m]').forEach(b => { b.classList.toggle('on', (b.dataset.m === 'words') === words); b.disabled = b.dataset.m === 'words' && !ready(); });
+    side.querySelectorAll('[data-m]').forEach(b => { b.classList.toggle('on', (b.dataset.m === 'words') === words); b.disabled = b.dataset.m === 'words' && !ready(); });
     $('hSets').hidden = $('hFilt').hidden = words; $('hGrid').hidden = words; $('hWords').hidden = !words;
-    $('hPen').value = (pen() * cellPx).toFixed(1); $('hPenV').textContent = (pen() * cellPx).toFixed(1) + 'px';
+    $('hPen').value = (pen() * cellPx).toFixed(1); $('hPenV').textContent = (pen() * cellPx).toFixed(1) + ' px';
     $('hPts').classList.toggle('on', pts);
     if (words) return renderWords();
     $('hSets').innerHTML = setsHTML();
     for (const b of $('hFilt').children) b.classList.toggle('on', b.dataset.f === filter);
     const chars = [...SETS[set][1]].filter(c => filter === 'all' || (filter === 'done') === !!G[c]?.length);
     $('hGrid').innerHTML = chars.map(c => `<div class="gcard" data-ch="${esc(c)}"><div class="row"><span>${esc(label(c))}</span><span class="grow"></span><i class="st${G[c]?.length ? ' done' : ''}"></i></div>
-      <canvas aria-label="Draw ${esc(c)}"></canvas><div class="row"><span class="vars">${varsHTML(c)}</span><span class="grow"></span><button class="btn plain gr" title="Clear this version">Clear</button></div></div>`).join('') || '<p>Nothing here</p>';
+      <canvas aria-label="Draw ${esc(c)}"></canvas><div class="row"><span class="vars">${varsHTML(c)}</span><span class="grow"></span><button class="btn ghost sm sq gr" title="Clear this version" aria-label="Clear this version">${icon('reset')}</button></div></div>`).join('') || '<div class="emptybox sm"><p>Nothing here</p></div>';
     cellPx = $('hGrid').querySelector('canvas')?.clientWidth || cellPx;
     for (const card of $('hGrid').querySelectorAll('.gcard')) paintCard(card);
   }
   const guides = (x, W, H) => {
     for (const [k, y] of Object.entries(GUIDES)) {
-      x.strokeStyle = k === 'base' ? '#cfcfcf' : '#e6e6e6'; x.lineWidth = 1; x.setLineDash(k === 'base' ? [] : [3, 3]);
+      x.strokeStyle = k === 'base' ? '#3a3f45' : '#2a2e33'; x.lineWidth = 1; x.setLineDash(k === 'base' ? [] : [3, 3]);
       x.beginPath(); x.moveTo(0, Math.round(y * H) + .5); x.lineTo(W, Math.round(y * H) + .5); x.stroke();
     }
     x.setLineDash([]);
   };
   const ink = (x, strokes) => {
-    x.strokeStyle = '#111'; x.lineWidth = pen(); x.lineCap = x.lineJoin = 'round';
+    x.strokeStyle = '#f2f2f2'; x.lineWidth = pen(); x.lineCap = x.lineJoin = 'round';
     for (const s of strokes) { x.beginPath(); x.moveTo(s[0], s[1]); for (let i = 2; i < s.length; i += 2) x.lineTo(s[i], s[i + 1]); if (s.length === 2) x.lineTo(s[0] + 0.001, s[1]); x.stroke(); }
   };
   const showJoin = c => pts && joinOn() && !isMark(c) && /[A-Za-z\u0E01-\u0E5B]/.test(c);
@@ -76,18 +80,19 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     const c = card.dataset.ch, cv = card.querySelector('canvas'), S = cellPx, dpr = devicePixelRatio || 1, x = cv.getContext('2d');
     if (cv.width !== Math.round(S * dpr)) cv.width = cv.height = Math.round(S * dpr);
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, S, S); guides(x, S, S);
-    x.font = `${0.42 * S}px "LINE Seed"`; x.fillStyle = '#ededed';
+    x.font = `${0.42 * S}px "LINE Seed"`; x.fillStyle = '#1e2226';
     const bw = x.measureText(isMark(c) ? 'ก' : c).width, left = (S - bw) / 2;
     x.fillText(isMark(c) ? 'ก' + c : c, left, GUIDES.base * S);
     card.ghostR = (left + bw) / S;
     x.setTransform(dpr * S, 0, 0, dpr * S, 0, 0);
     ink(x, [...(G[c]?.[vi(c)]?.s || []), ...(live ? [live] : [])]);
     const a = showJoin(c) && !live && G[c]?.[vi(c)] && anchors(G[c][vi(c)]);
-    if (a) { x.lineWidth = 1.5 / S; x.strokeStyle = x.fillStyle = '#234674'; const q = 0.035; x.strokeRect(a[0] - q / 2, a[1] - q / 2, q, q); x.fillRect(a[2] - q / 2, a[3] - q / 2, q, q); }
+    if (a) { x.lineWidth = 1.5 / S; x.strokeStyle = x.fillStyle = '#f2a33a'; const q = 0.035; x.strokeRect(a[0] - q / 2, a[1] - q / 2, q, q); x.fillRect(a[2] - q / 2, a[3] - q / 2, q, q); }
   }
   const point = (cv, e, h) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / (h ? r.height : r.width), (e.clientY - r.top) / r.height]; };
   const cardRow = card => { const c = card.dataset.ch; card.querySelector('.vars').innerHTML = varsHTML(c); card.querySelector('.st').classList.toggle('done', !!G[c]?.length); };
-  const edited = () => { changed(); $('hCount').textContent = `${drawn()} / ${CORE.length} letters`; $('hClear').disabled = !Object.keys(G).length; if (!words) $('hSets').innerHTML = setsHTML(); };
+  const count = () => { $('hCount').innerHTML = `${drawn()}<small> / ${CORE.length} letters</small>`; $('hMeter').style.width = (100 * drawn() / CORE.length) + '%'; };
+  const edited = () => { changed(); count(); $('hClear').disabled = !Object.keys(G).length; if (!words) $('hSets').innerHTML = setsHTML(); };
 
   // ---- one pointer handler for cards and word boxes
   main.addEventListener('pointerdown', e => {
@@ -153,11 +158,11 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
   });
 
   // ---- words: one row of boxes at a time
-  const doneLabel = () => { $('wDone').textContent = `${UNITS.filter(u => G[u]?.length).length} / ${UNITS.length} words`; };
+  const doneLabel = () => { $('wDone').textContent = `${UNITS.filter(u => G[u]?.length).length} / ${UNITS.length} WORDS`; };
   function renderWords() {
     $('wRow').innerHTML = SENTENCES[wAt].map((u, i) => `<div class="wbox" data-i="${i}"><canvas style="width:${Math.round(BOX * boxW(u))}px;height:${BOX}px" aria-label="Write ${esc(u)}"></canvas>
-      <div class="row"><span>${esc(u)}</span><span class="grow"></span><button class="btn plain gr">Clear</button></div></div>`).join('');
-    $('wInfo').textContent = `Row ${wAt + 1} / ${SENTENCES.length}`;
+      <div class="row"><span>${esc(u)}</span><span class="grow"></span><button class="btn ghost sm sq gr" title="Clear this box" aria-label="Clear this box">${icon('reset')}</button></div></div>`).join('');
+    $('wInfo').textContent = `ROW ${wAt + 1} / ${SENTENCES.length}`;
     $('wPrev').disabled = !wAt; $('wNext').disabled = wAt === SENTENCES.length - 1; doneLabel();
     for (const b of $('wRow').children) paintBox(b);
   }
@@ -165,7 +170,7 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     const i = +box.dataset.i, u = SENTENCES[wAt][i], cv = box.querySelector('canvas'), H = BOX, W = H * boxW(u), dpr = devicePixelRatio || 1, x = cv.getContext('2d');
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H); guides(x, W, H);
-    x.font = `${0.42 * H}px "LINE Seed"`; x.fillStyle = '#ededed'; x.fillText(u, 0.1 * H, GUIDES.base * H);
+    x.font = `${0.42 * H}px "LINE Seed"`; x.fillStyle = '#1e2226'; x.fillText(u, 0.1 * H, GUIDES.base * H);
     x.setTransform(dpr * H, 0, 0, dpr * H, 0, 0);
     ink(x, [...(G[u]?.[boxV(u, wVer[wAt][i])]?.s || []), ...(live ? [live] : [])]);
   }
@@ -182,19 +187,11 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     else if (b.id === 'hImp') { if (await importFile()) render(); }
     else if (b.id === 'hExp') exportFile();
     else if (b.id === 'hClear') {
-      if (!confirmClear()) return;
+      if (!await ask({ title: 'Clear all handwriting', text: 'Every letter and word you drew will be erased. Export first if you want a copy.', ok: 'Erase everything', danger: true })) return;
       for (const k of Object.keys(G)) delete G[k];
       edited(); render();
     }
   });
-  // two clicks within 3 s, instead of a browser confirm box
-  let armed = 0;
-  const confirmClear = () => {
-    if (Date.now() - armed < 3000) { armed = 0; $('hClear').textContent = 'Clear all'; return true; }
-    armed = Date.now(); $('hClear').textContent = 'Click again to erase everything';
-    setTimeout(() => { $('hClear').textContent = 'Clear all'; }, 3000);
-    return false;
-  };
   $('hPen').oninput = e => { setPen(+e.target.value / cellPx); render(); changed(); };
   $('wPrev').onclick = () => go(-1); $('wNext').onclick = () => go(1);
   new ResizeObserver(() => { const w = $('hGrid').querySelector('canvas')?.clientWidth; if (!main.hidden && !words && w && w !== cellPx) render(); }).observe(main);

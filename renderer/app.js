@@ -4,6 +4,7 @@ import { layout, pathD, readExport, fixThai, CELL } from './hand.js';
 import { createDoc } from '../src/doc.js';
 import { createChat } from './chat.js';
 import { createHandEditor } from './hand-editor.js';
+import { dropdown, icon } from './ui.js';
 
 const PDFJS = '../node_modules/pdfjs-dist/';
 const pdfjsLib = await import(PDFJS + 'build/pdf.mjs');
@@ -36,6 +37,7 @@ const hwChanged = () => { // every stroke: redraw, and keep Blackbird's own copy
 };
 $('join').value = joinV();
 $('join').onchange = e => { localStorage.setItem('bb-join', e.target.value); paintAll(); renderLines(); };
+dropdown($('join'), 'link');
 
 // ---- viewer: one pdf.js viewer, the active tab's PDF in it
 const bus = new EventBus(), link = new PDFLinkService({ eventBus: bus });
@@ -82,7 +84,7 @@ function close(i) {
   show(Math.min(active === i ? i : active > i ? active - 1 : active, tabs.length - 1));
 }
 function renderTabs() {
-  $('tabs').innerHTML = tabs.map((t, i) => `<div class="tab${i === active ? ' on' : ''}" data-i="${i}" title="${esc(t.name)}"><span>${esc(t.name)}</span><button aria-label="Close ${esc(t.name)}">×</button></div>`).join('');
+  $('tabs').innerHTML = tabs.map((t, i) => `<div class="tab${i === active ? ' on' : ''}" data-i="${i}" title="${esc(t.name)}">${icon('page')}<span>${esc(t.name)}</span><button aria-label="Close ${esc(t.name)}">${icon('x')}</button></div>`).join('');
 }
 $('tabs').onclick = e => { const tab = e.target.closest('.tab'); if (!tab) return; e.target.closest('button') ? close(+tab.dataset.i) : show(+tab.dataset.i); };
 $('open').onclick = $('open2').onclick = async () => openFiles(await bb.openPdf());
@@ -160,21 +162,22 @@ function editLine(id) {
 
 // ---- LINES panel: every line on the PDF like the Desmos list. Type in a row and the page redraws as you type.
 const INKS = ['#111111', '#6b6b6b', '#234674', '#b3261e', '#2e7d32', '#7b5ea7'];
+const missHTML = miss => `${icon('alert')}<span>Not drawn yet: ${esc(miss.join(' '))}</span>`;
 let linesSig = '';
 function rowHTML(n, i) {
   const miss = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0 }).missing;
   return `<div class="lrow${n.id === sel ? ' on' : ''}" data-id="${n.id}">
-    <div class="lhead"><b>${i + 1}</b>${n.by === 'ai' ? '<span class="tag">AI</span>' : ''}<span class="grow"></span>
-      <button class="btn plain sm" data-a="dup" title="Duplicate">Copy</button><button class="btn plain sm" data-a="del" title="Delete">Delete</button></div>
+    <div class="lhead"><span class="num">${String(i + 1).padStart(2, '0')}</span>${n.by === 'ai' ? '<span class="tag">AI</span>' : '<span class="tag you">YOU</span>'}<span class="grow"></span>
+      <button class="btn ghost sm sq" data-a="dup" title="Duplicate" aria-label="Duplicate">${icon('copy')}</button><button class="btn ghost sm sq danger" data-a="del" title="Delete" aria-label="Delete">${icon('trash')}</button></div>
     <textarea rows="1" spellcheck="false" aria-label="Line ${i + 1}">${esc(n.text)}</textarea>
-    <p class="miss"${miss.length ? '' : ' hidden'}>Not drawn yet: ${esc(miss.join(' '))}</p>
-    <div class="lctl"><label>Size <input type="range" data-k="size" min="6" max="120" step="1" value="${n.size}"></label>
-      <label>Spacing <input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}"></label>
+    <p class="miss"${miss.length ? '' : ' hidden'}>${missHTML(miss)}</p>
+    <div class="lctl"><span class="lbl">SIZE</span><input type="range" data-k="size" min="6" max="120" step="1" value="${n.size}" aria-label="Size"><span class="val">${Math.round(n.size)}</span>
+      <span class="lbl">SPACE</span><input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}" aria-label="Spacing"><span class="val">${(+(n.ls || 0)).toFixed(2)}</span>
       <span class="inks">${INKS.map(c => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" aria-label="Ink ${c}"></button>`).join('')}</span></div></div>`;
 }
 function renderLines() {
   const t = cur(), box = $('lines');
-  if (!t) { box.innerHTML = '<p class="hint">Open a PDF to see its lines here.</p>'; linesSig = ''; return; }
+  if (!t) { box.innerHTML = `<div class="emptybox sm">${icon('lines')}<p>Open a PDF to see its lines here.</p></div>`; linesSig = ''; return; }
   const sig = t.key + t.doc.lines.map(l => l.id + l.page).join();
   // a row being typed in keeps its focus: only rebuild when lines were added, removed or moved to another page
   if (sig === linesSig && box.contains(document.activeElement)) {
@@ -182,15 +185,15 @@ function renderLines() {
       const r = box.querySelector(`.lrow[data-id="${n.id}"]`); if (!r) continue;
       const ta = r.querySelector('textarea'); if (ta !== document.activeElement) ta.value = n.text;
       const miss = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0 }).missing, m = r.querySelector('.miss');
-      m.hidden = !miss.length; m.textContent = 'Not drawn yet: ' + miss.join(' ');
+      m.hidden = !miss.length; m.innerHTML = missHTML(miss);
     }
     return;
   }
   linesSig = sig;
   const byPage = new Map(); t.doc.lines.forEach(n => byPage.set(n.page, [...(byPage.get(n.page) || []), n]));
   let i = 0;
-  box.innerHTML = [...byPage.keys()].sort((a, b) => a - b).map(p => `<h3>Page ${p}</h3>` + byPage.get(p).map(n => rowHTML(n, i++)).join('')).join('')
-    + `<button class="btn" id="addLine">+ New line on page ${viewer.currentPageNumber || 1}</button>`;
+  box.innerHTML = [...byPage.keys()].sort((a, b) => a - b).map(p => `<div class="sec"><span class="lbl">PAGE ${p}</span><span class="n">${byPage.get(p).length}</span></div>` + byPage.get(p).map(n => rowHTML(n, i++)).join('')).join('')
+    + `<button class="btn" id="addLine">${icon('plus')}New line on page ${viewer.currentPageNumber || 1}</button>`;
   box.querySelectorAll('textarea').forEach(grow);
 }
 const grow = ta => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
@@ -198,11 +201,14 @@ const rowId = e => e.target.closest('.lrow')?.dataset.id;
 $('lines').addEventListener('input', e => {
   const id = rowId(e), t = cur(); if (!id || !t) return;
   if (e.target.tagName === 'TEXTAREA') { grow(e.target); if (e.target.value.trim()) t.doc.edit(id, { text: e.target.value }); }
-  else if (e.target.dataset.k) t.doc.edit(id, { [e.target.dataset.k]: +e.target.value });
+  else if (e.target.dataset.k) {
+    t.doc.edit(id, { [e.target.dataset.k]: +e.target.value });
+    const v = e.target.nextElementSibling; if (v?.classList.contains('val')) v.textContent = e.target.dataset.k === 'size' ? Math.round(e.target.value) : (+e.target.value).toFixed(2);
+  }
 });
 $('lines').addEventListener('click', e => {
   const t = cur(); if (!t) return;
-  if (e.target.id === 'addLine') {
+  if (e.target.closest('#addLine')) {
     const p = viewer.currentPageNumber || 1, pg = t.doc.info().pages[p - 1];
     const { id } = t.doc.write({ page: p, x: Math.round(pg.w * 0.1), y: Math.round(pg.h * 0.4), text: 'New line' });
     select(id); const ta = document.querySelector(`.lrow[data-id="${id}"] textarea`); ta?.focus(); ta?.select(); return;

@@ -8,20 +8,53 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- line icons: 24 grid, square ends, drawn with currentColor -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M3 15l9-9 9 9M7 15l5-5 5 5M12 10v10"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 5h7l2 2h9v12H3z"/><path d="M3 10h18"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v10M8 10l4 4 4-4M4 15v5h16v-5"/></symbol>
+    <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M4 15v5h16v-5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-6 4z"/></symbol>
+    <symbol id="i-lines" viewBox="0 0 24 24"><path d="M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9z"/><path d="M5 15H4V4h11v1"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17v1"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM12 11v5M12 8v1"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14l4-4M9 11l-4 4 4 4 4-4M15 13l4-4-4-4-4 4"/></symbol>
+    <symbol id="i-words" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM7 10h10M7 14h6"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></symbol>
+    <symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v4h4"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2-5M5 4v4h4"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0M12 18l4-6"/></symbol>
+    <symbol id="i-ink" viewBox="0 0 24 24"><path d="M12 3l6 9a6 6 0 1 1-12 0z"/></symbol>
+  </defs>
+</svg>
 <header>
-  <button class="btn" id="open">Open PDF</button>
-  <div id="tabs" role="tablist"></div>
+  <div class="brand"><svg class="i"><use href="#i-logo"/></svg><b>BLACKBIRD</b></div>
+  <button class="btn" id="open" title="Open a PDF (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg>Open</button>
+  <div id="tabs" role="tablist" aria-label="Open PDFs"></div>
   <span class="grow"></span>
-  <span id="hwStat"></span>
-  <label class="field">Join <select id="join"><option value="none">Off</option><option value="en">English</option><option value="all">English + Thai</option></select></label>
-  <button class="btn" id="save" disabled>Save PDF</button>
+  <div class="readout" title="Your handwriting"><span class="lbl">HAND</span><span id="hwStat"></span></div>
+  <div class="field"><span class="lbl">JOIN</span><select id="join" aria-label="Join letters"><option value="none">Off</option><option value="en">English</option><option value="all">English + Thai</option></select></div>
+  <button class="btn primary" id="save" disabled title="Save the PDF with your handwriting (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg>Save PDF</button>
 </header>
 <main>
   <section id="left">
     <nav class="keys" role="tablist" aria-label="Panels">
-      <button class="key on" data-p="chat" role="tab" aria-selected="true">CHAT</button>
-      <button class="key" data-p="lines" role="tab" aria-selected="false">LINES</button>
-      <button class="key" data-p="hand" role="tab" aria-selected="false">HAND</button>
+      <button class="key on" data-p="chat" role="tab" aria-selected="true"><svg class="i"><use href="#i-chat"/></svg>CHAT</button>
+      <button class="key" data-p="lines" role="tab" aria-selected="false"><svg class="i"><use href="#i-lines"/></svg>LINES</button>
+      <button class="key" data-p="hand" role="tab" aria-selected="false"><svg class="i"><use href="#i-pen"/></svg>HAND</button>
     </nav>
     <div id="chat" class="panel" aria-label="Chat"></div>
     <div id="lines" class="panel" aria-label="Lines" hidden></div>
@@ -31,13 +64,13 @@
   <section id="docPane" aria-label="Document">
     <div id="vc"><div id="viewer" class="pdfViewer"></div></div>
     <div id="handMain" hidden></div>
-    <div id="empty"><p>Open a PDF, then tell Claude what to write.</p><button class="btn" id="open2">Open PDF</button></div>
+    <div id="empty"><div class="emptybox"><svg class="i big"><use href="#i-page"/></svg><span class="lbl">NO DOCUMENT</span><p>Open a PDF, then tell Claude what to write.</p><button class="btn primary" id="open2"><svg class="i"><use href="#i-open"/></svg>Open PDF</button></div></div>
   </section>
 </main>
-<dialog id="ed"><form method="dialog">
-  <h2>Edit line</h2>
-  <textarea id="edText" rows="4"></textarea>
-  <div class="row"><button class="btn" value="ok">Save</button><button class="btn plain" value="del">Delete line</button><span class="grow"></span><button class="btn plain" value="">Cancel</button></div>
+<dialog id="ed" class="pop"><form method="dialog">
+  <div class="pophead"><svg class="i"><use href="#i-pen"/></svg><span>EDIT LINE</span></div>
+  <textarea id="edText" rows="4" aria-label="Line text"></textarea>
+  <div class="row end"><button class="btn danger" value="del"><svg class="i"><use href="#i-trash"/></svg>Delete</button><span class="grow"></span><button class="btn" value="">Cancel</button><button class="btn primary" value="ok"><svg class="i"><use href="#i-check"/></svg>Save</button></div>
 </form></dialog>
 <script type="module" src="app.js"></script>
 </body>
