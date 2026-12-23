@@ -138,9 +138,11 @@ main{display:grid;grid-template-columns:clamp(360px,var(--chat),60vw) 5px 1fr;mi
 .rname span{font-size:11px;color:var(--mute)}
 .rmeta{font-size:11px;color:var(--mute);flex:none}
 .rrow.gone{cursor:default}.rrow.gone b{color:var(--dim)}.rrow.gone .rmeta{color:var(--red)}
-.nodoc{display:flex;flex-direction:column;align-items:center;gap:10px;padding:48px 20px;text-align:center;color:var(--dim);font-size:12px}
+#chatNone:not([hidden]),#lines:has(.nodoc),#lineList:has(.nodoc){flex:1;display:flex;flex-direction:column}
+.nodoc{flex:1;justify-content:center;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px;text-align:center;color:var(--dim);font-size:12px}
 .nodoc>.i{width:22px;height:22px}
 .nodoc p{margin:0}
+.nodoc .go{height:34px;min-width:140px;justify-content:center;padding:0 16px;font-size:13px}
 .nodoc .warn{display:flex;align-items:center;gap:6px;margin-top:14px;color:var(--red)}
 .emptybox{display:flex;flex-direction:column;align-items:center;gap:10px;padding:28px 36px;border:1px dashed var(--line2);background:var(--panel)}
 .emptybox p{margin:0;color:var(--dim)}

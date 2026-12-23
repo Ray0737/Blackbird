@@ -318,7 +318,7 @@ function rowHTML(n, i, np) {
       <span class="lbl">Ink</span><span class="inks">${INKS.map(c => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" aria-label="Ink ${c}"></button>`).join('')}</span></div></div>`;
 }
 // an empty side panel says what to do first: open a PDF, and draw handwriting if there is none yet
-const noDocHTML = what => `<div class="nodoc">${icon('info')}<p>Open a PDF to ${what}.</p><button class="btn sm" data-go="open">${icon('open')}Open a PDF</button>${Object.keys(G).length ? '' : `<p class="warn">${icon('alert')}No handwriting yet: draw it first.</p><button class="btn sm" data-go="hand">${icon('pen')}Go to Hand</button>`}</div>`;
+const noDocHTML = what => `<div class="nodoc">${icon('info')}<p>Open a PDF to ${what}.</p><button class="btn go" data-go="open">${icon('open')}Open a PDF</button>${Object.keys(G).length ? '' : `<p class="warn">${icon('alert')}No handwriting yet: draw it first.</p><button class="btn go" data-go="hand">${icon('pen')}Go to Hand</button>`}</div>`;
 document.addEventListener('click', e => { const g = e.target.closest('[data-go]')?.dataset.go; if (g === 'open') $('open').click(); else if (g === 'hand') setPanel('hand'); });
 let lq = '', lpg = 0; // Lines search text and page filter (0 = all pages)
 function renderLines() {
