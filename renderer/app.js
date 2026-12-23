@@ -131,6 +131,7 @@ vc.addEventListener('pointerdown', e => {
   if (!el) return select(null);
   e.preventDefault(); select(el.dataset.id);
   const n = lineOf(sel), mode = e.target.classList.contains('hc') ? 'scale' : e.target.classList.contains('hr') ? 'width' : 'move';
+  el.closest('.page').style.zIndex = 3;
   drag = { el, mode, x: e.clientX, y: e.clientY, s: { ...n, h: el.offsetHeight / sfOf(el.closest('.page')) }, n: { ...n }, sf: sfOf(el.closest('.page')) };
 });
 addEventListener('pointermove', e => {
@@ -141,10 +142,18 @@ addEventListener('pointermove', e => {
   else { const k = 1 + (dx * s.w + dy * s.h) / (s.w * s.w + s.h * s.h); if (Number.isFinite(k)) { n.size = Math.min(120, Math.max(6, s.size * k)); n.w = s.w * n.size / s.size; } }
   paintNote(drag.el, n);
 });
-addEventListener('pointerup', () => {
+addEventListener('pointerup', e => {
   if (!drag) return;
-  const { n } = drag, pg = cur().doc.info().pages[n.page - 1]; drag = null;
-  try { cur().doc.edit(n.id, { x: Math.min(Math.max(0, n.x), pg.w), y: Math.min(Math.max(0, n.y), pg.h), w: n.w, size: n.size }); } catch { paintAll(); }
+  const { n, el, mode, sf } = drag; drag = null;
+  el.closest('.page').style.zIndex = '';
+  // moved onto another page: re-measure the line from that page's corner
+  const to = mode === 'move' && document.elementsFromPoint(e.clientX, e.clientY).find(x => x.classList?.contains('page') && x.dataset.pageNumber);
+  if (to && +to.dataset.pageNumber !== n.page) {
+    const r = el.getBoundingClientRect(), pr = to.getBoundingClientRect();
+    n.page = +to.dataset.pageNumber; n.x = (r.left - pr.left) / sf; n.y = (r.top - pr.top) / sf;
+  }
+  const pg = cur().doc.info().pages[n.page - 1];
+  try { cur().doc.edit(n.id, { page: n.page, x: Math.min(Math.max(0, n.x), pg.w - 10), y: Math.min(Math.max(0, n.y), pg.h - 10), w: n.w, size: n.size }); } catch { paintAll(); }
 });
 vc.addEventListener('dblclick', e => { const el = e.target.closest('.note'); if (el) editLine(el.dataset.id); });
 addEventListener('keydown', e => {
@@ -164,16 +173,16 @@ function editLine(id) {
 const INKS = ['#111111', '#6b6b6b', '#234674', '#b3261e', '#2e7d32', '#7b5ea7'];
 const missHTML = miss => `${icon('alert')}<span>Not drawn yet: ${esc(miss.join(' '))}</span>`;
 let linesSig = '';
-function rowHTML(n, i) {
+function rowHTML(n, i, np) {
   const miss = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0 }).missing;
   return `<div class="lrow${n.id === sel ? ' on' : ''}" data-id="${n.id}">
-    <div class="lhead"><span class="num">${String(i + 1).padStart(2, '0')}</span>${n.by === 'ai' ? '<span class="tag">AI</span>' : '<span class="tag you">You</span>'}<span class="grow"></span>
+    <div class="lhead"><span class="num">${String(i + 1).padStart(2, '0')}</span>${n.by === 'ai' ? '<span class="tag">AI</span>' : '<span class="tag you">You</span>'}<span class="grow"></span>${np > 1 ? `<select data-k="page" aria-label="Page">${[...Array(np)].map((_, k) => `<option value="${k + 1}"${k + 1 === n.page ? ' selected' : ''}>Page ${k + 1}</option>`).join('')}</select>` : ''}
       <button class="btn ghost sm sq" data-a="dup" title="Duplicate" aria-label="Duplicate">${icon('copy')}</button><button class="btn ghost sm sq danger" data-a="del" title="Delete" aria-label="Delete">${icon('trash')}</button></div>
     <textarea rows="1" spellcheck="false" aria-label="Line ${i + 1}">${esc(n.text)}</textarea>
     <p class="miss"${miss.length ? '' : ' hidden'}>${missHTML(miss)}</p>
     <div class="lctl"><span class="lbl">Size</span><input type="range" data-k="size" min="6" max="120" step="1" value="${n.size}" aria-label="Size"><span class="val">${Math.round(n.size)}</span>
       <span class="lbl">Spacing</span><input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}" aria-label="Spacing"><span class="val">${(+(n.ls || 0)).toFixed(2)}</span>
-      <span class="inks">${INKS.map(c => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" aria-label="Ink ${c}"></button>`).join('')}</span></div></div>`;
+      <span class="lbl">Ink</span><span class="inks">${INKS.map(c => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" aria-label="Ink ${c}"></button>`).join('')}</span></div></div>`;
 }
 function renderLines() {
   const t = cur(), box = $('lines');
@@ -192,9 +201,9 @@ function renderLines() {
   linesSig = sig;
   const byPage = new Map(); t.doc.lines.forEach(n => byPage.set(n.page, [...(byPage.get(n.page) || []), n]));
   let i = 0;
-  box.innerHTML = [...byPage.keys()].sort((a, b) => a - b).map(p => `<div class="sec"><span class="lbl">Page ${p}</span><span class="n">${byPage.get(p).length}</span></div>` + byPage.get(p).map(n => rowHTML(n, i++)).join('')).join('')
-    + `<button class="btn" id="addLine">${icon('plus')}New line on page ${viewer.currentPageNumber || 1}</button>`;
-  box.querySelectorAll('textarea').forEach(grow);
+  box.innerHTML = [...byPage.keys()].sort((a, b) => a - b).map(p => `<div class="sec"><span class="lbl">Page ${p}</span><span class="n">${byPage.get(p).length}</span></div>` + byPage.get(p).map(n => rowHTML(n, i++, t.pdf.numPages)).join('')).join('')
+    + `<button class="btn" id="addLine" title="Adds it to the page in view; drag it to any page">${icon('plus')}New line</button>`;
+  box.querySelectorAll('textarea').forEach(grow); box.querySelectorAll('select[data-k="page"]').forEach(s => dropdown(s, 'page'));
 }
 const grow = ta => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
 const rowId = e => e.target.closest('.lrow')?.dataset.id;
@@ -206,11 +215,19 @@ $('lines').addEventListener('input', e => {
     const v = e.target.nextElementSibling; if (v?.classList.contains('val')) v.textContent = e.target.dataset.k === 'size' ? Math.round(e.target.value) : (+e.target.value).toFixed(2);
   }
 });
+$('lines').addEventListener('change', e => { const id = rowId(e), t = cur(); if (id && t && e.target.dataset.k === 'page') movePage(t, id, +e.target.value); });
+function movePage(t, id, p) { // keep x/y, pulled inside the new page if it is smaller
+  const n = lineOf(id), pg = t.doc.info().pages[p - 1]; if (!n || n.page === p) return;
+  t.doc.edit(id, { page: p, x: Math.min(n.x, pg.w - 10), y: Math.min(n.y, pg.h - 10) });
+  viewer.currentPageNumber = p;
+}
 $('lines').addEventListener('click', e => {
   const t = cur(); if (!t) return;
   if (e.target.closest('#addLine')) {
-    const p = viewer.currentPageNumber || 1, pg = t.doc.info().pages[p - 1];
-    const { id } = t.doc.write({ page: p, x: Math.round(pg.w * 0.1), y: Math.round(pg.h * 0.4), text: 'New line' });
+    const p = viewer.currentPageNumber || 1, pg = t.doc.info().pages[p - 1], div = viewer.getPageView(p - 1)?.div;
+    let y = pg.h * 0.4;
+    if (div) { const r = div.getBoundingClientRect(), v = vc.getBoundingClientRect(); y = (v.top + v.height / 2 - r.top) / sfOf(div); }
+    const { id } = t.doc.write({ page: p, x: Math.round(pg.w * 0.1), y: Math.round(Math.min(Math.max(y, 0), pg.h - 20)), text: 'New line' });
     select(id); const ta = document.querySelector(`.lrow[data-id="${id}"] textarea`); ta?.focus(); ta?.select(); return;
   }
   const id = rowId(e); if (!id) return;

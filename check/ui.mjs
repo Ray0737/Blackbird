@@ -41,6 +41,17 @@ try {
   await w.click('.lrow [data-a="del"]'); assert.strictEqual((await lines()).length, 1);
   await w.screenshot({ path: join(shots, 'blackbird-lines.png') });
 
+  // any page: the row's page picker, then drag the line from page 2 back onto page 1
+  await w.click('.lrow .dd'); await w.click('.ddmenu button:has-text("Page 2")');
+  L = await lines(); assert.strictEqual(L[0].page, 2, 'page picker did not move the line');
+  await w.evaluate(id => window.__bb.cur().doc.edit(id, { x: 100, y: 10 }), L[0].id);
+  const note = w.locator(`.note[data-id="${L[0].id}"]`); await note.evaluate(n => n.scrollIntoView({ block: "center" })); await w.waitForTimeout(300);
+  const nb = await note.boundingBox();
+  await w.mouse.move(nb.x + nb.width / 2, nb.y + nb.height / 2); await w.mouse.down();
+  await w.mouse.move(nb.x + nb.width / 2, nb.y - 150, { steps: 8 }); await w.mouse.up();
+  L = await lines(); assert.strictEqual(L[0].page, 1, 'drag did not move the line to page 1');
+  assert.ok(L[0].y > 600 && L[0].y < 800, `dropped at y ${L[0].y}, expected near the bottom of page 1`);
+
   // HAND: draw "A" on its card; it saves into Blackbird's own handwriting file
   await w.click('.key[data-p="hand"]');
   assert.ok(await w.isVisible('#handMain'));
