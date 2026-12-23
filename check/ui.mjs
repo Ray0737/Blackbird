@@ -143,8 +143,7 @@ try {
   await w.mouse.move(r.x + r.width * 0.3, r.y + r.height * 0.7); await w.mouse.down();
   await w.mouse.move(r.x + r.width * 0.5, r.y + r.height * 0.35, { steps: 6 }); await w.mouse.move(r.x + r.width * 0.7, r.y + r.height * 0.7, { steps: 6 }); await w.mouse.up();
   await w.fill('#hPenV', '5'); await w.press('#hPenV', 'Enter'); assert.strictEqual(await w.inputValue('#hPen'), '5', 'typed pen width');
-  assert.match(await w.textContent('#hCount'), /^1 \//);
-  assert.match(await w.textContent('#hwStat'), /1 letters/);
+  assert.strictEqual(await w.isHidden('#hwStat'), true, 'the header warning should go once a letter is drawn');
   assert.match(await w.textContent('#hSets button.on'), /1\/26/, 'set counter not updated');
   await w.waitForTimeout(900);
   const own = join(dir, 'handwriting.json');

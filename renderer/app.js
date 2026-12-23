@@ -22,9 +22,8 @@ let penR = 3.2 / 96;
 const joinV = () => localStorage.getItem('bb-join') || 'en';
 const readFile = f => { try { return f && readExport(JSON.parse(f.text)); } catch { return null; } };
 function hwStatus() {
-  const keys = Object.keys(G), letters = keys.filter(k => [...k].length === 1).length;
-  $('hwStat').textContent = keys.length ? `${letters} letters, ${keys.length - letters} words` : 'No handwriting yet: draw it in Hand';
-  $('hwStat').classList.toggle('bad', !keys.length);
+  const keys = Object.keys(G);
+  $('hwStat').textContent = 'No handwriting yet: draw it in Hand'; $('hwStat').hidden = !!keys.length; // only a warning, never a count
 }
 function useHandwriting(x) {
   if (x) { Object.assign(G, x.glyphs); if (x.pen) penR = x.pen; }
@@ -401,7 +400,7 @@ const editor = createHandEditor($('handSide'), $('handMain'), {
   G, pen: () => penR, setPen: r => { penR = r; }, changed: hwChanged, joinOn: () => joinV() !== 'none',
   importFile: async () => {
     const f = await bb.pickHandwriting(), x = readFile(f);
-    if (!x) { if (f) $('hwStat').textContent = 'That file is not a handwriting export'; return false; }
+    if (!x) { if (f) { $('hwStat').textContent = 'That file is not a handwriting export'; $('hwStat').hidden = false; } return false; }
     useHandwriting(x); hwChanged(); return true;
   },
   exportFile: () => bb.exportHandwriting(JSON.stringify({ v: 2, pen: penR, glyphs: G })),

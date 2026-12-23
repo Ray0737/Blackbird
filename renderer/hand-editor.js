@@ -1,6 +1,6 @@
 // My handwriting, ported from Website - Coder/pdf.html: draw every letter (up to 4 versions) and drag join points. Strokes are in cell units (0..1 of the card height), the same as the web tool,
 // so its export files work in both places.
-import { SETS, CORE, GUIDES, thin, isMark, anchors } from './hand.js';
+import { SETS, GUIDES, thin, isMark, anchors } from './hand.js';
 import { icon, ask } from './ui.js';
 
 const VARS = 4, PENPX = 120; // versions per letter; card size the pen slider's px refer to
@@ -12,18 +12,16 @@ const label = c => isMark(c) ? '◌' + c : c;
 export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, importFile, exportFile }) {
   let set = 0, filter = 'all', pts = false, cellPx = 96, active = null, last = null, penSeen = false;
   const gVar = {};
-  const drawn = () => [...CORE].filter(c => G[c]?.length).length;
   const vi = c => Math.min(gVar[c] || 0, G[c]?.length || 0);
 
-  // plain: a count and a thin bar, the sets, the pen, then file actions; no boxes or rules
+  // plain: the sets (each with its count), the pen, then file actions; no boxes or rules
   side.innerHTML = `<div class="hside">
-    <div class="hcount"><span id="hCount"></span><span id="hPct"></span></div><div class="meter"><i id="hMeter"></i></div>
     <span class="hl">Sets</span>
     <div id="hSets"></div>
     <span class="hl">Pen</span>
     <label class="field"><span>Width</span><input type="range" id="hPen" min="1" max="10" step="0.1" aria-label="Pen width"><input class="val" type="number" id="hPenV" min="1" max="10" step="0.1" aria-label="Pen width in px" title="Pen width (px)"></label>
     <button class="toggle" id="hPts" aria-pressed="false" title="Show where each letter's link starts and ends, and drag them"><span>Join points</span><i class="sw"></i></button>
-    <div class="hfoot"><button class="btn" id="hImp" title="Load a handwriting file (also the web tool's)">${icon('open')}Import</button><button class="btn" id="hExp" title="Save your handwriting to a file">${icon('export')}Export</button><span class="grow"></span><button class="btn ghost sm danger" id="hClear" title="Clear all handwriting">${icon('trash')}Clear</button></div></div>`;
+    <div class="hfoot"><button class="btn" id="hImp" title="Load a handwriting file (also the web tool's)">${icon('open')}Import</button><button class="btn" id="hExp" title="Save your handwriting to a file">${icon('export')}Export</button><span class="grow"></span><button class="btn danger" id="hClear" title="Clear all handwriting">${icon('trash')}Clear</button></div></div>`;
   main.innerHTML = `<div class="gbar" id="hBar"><b id="hSetT"></b><span class="lbl" id="hSetN"></span><span class="grow"></span><div class="seg" id="hFilt"><button data-f="all">All</button><button data-f="todo">To draw</button><button data-f="done">Drawn</button></div></div><div id="hGrid"></div>`;
   const $ = id => side.querySelector('#' + id) || main.querySelector('#' + id);
 
@@ -37,7 +35,6 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     return b.length > 1 || on ? b.join('') : '';
   };
   function render() {
-    count();
     $('hClear').disabled = !Object.keys(G).length;
     $('hPen').value = (pen() * PENPX).toFixed(1); if (document.activeElement !== $('hPenV')) $('hPenV').value = (pen() * PENPX).toFixed(1);
     $('hGrid').classList.toggle('big', filter === 'todo'); // To draw: a few big cards per row, room for detail
@@ -79,8 +76,7 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
   }
   const point = (cv, e, h) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / (h ? r.height : r.width), (e.clientY - r.top) / r.height]; };
   const cardRow = card => { const c = card.dataset.ch; card.querySelector('.vars').innerHTML = varsHTML(c); card.querySelector('.st').classList.toggle('done', !!G[c]?.length); };
-  const count = () => { $('hCount').textContent = `${drawn()} / ${CORE.length} letters`; $('hMeter').style.width = $('hPct').textContent = Math.floor(100 * drawn() / CORE.length) + '%'; };
-  const edited = () => { changed(); count(); $('hClear').disabled = !Object.keys(G).length; $('hSets').innerHTML = setsHTML(); setN(); };
+  const edited = () => { changed(); $('hClear').disabled = !Object.keys(G).length; $('hSets').innerHTML = setsHTML(); setN(); };
   const setN = () => { $('hSetN').textContent = `${[...SETS[set][1]].filter(c => G[c]?.length).length} / ${[...SETS[set][1]].length}`; };
 
   // ---- drawing on a card

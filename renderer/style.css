@@ -94,11 +94,8 @@ header{display:flex;align-items:center;gap:8px;height:44px;padding:0 10px;border
 .tab span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .tab button{display:grid;place-items:center;flex:none;border:0;background:none;width:20px;height:20px;cursor:pointer;color:inherit}
 .tab button:hover{color:var(--fg);background:var(--line)}
-.readout,.field{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.readout{height:26px;padding:0 8px;border:1px solid var(--line)}
-#hwStat{font-family:var(--mono);font-size:11px;overflow:hidden;text-overflow:ellipsis;max-width:32vw}
-.readout{min-width:0}
-#hwStat.bad{color:var(--red)}
+.field{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#hwStat{font-size:12px;color:var(--red);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:32vw}
 
 /* ---- layout */
 main{display:grid;grid-template-columns:clamp(360px,var(--chat),60vw) 5px 1fr;min-height:0}
@@ -235,10 +232,8 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 /* ---- HAND: controls on the left, drawing area over the PDF */
 #handMain{position:absolute;inset:0;z-index:20;overflow:auto;background:var(--bg);padding:16px}
 .hside{display:flex;flex-direction:column;gap:6px;padding:12px 10px 16px}
-.hcount{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--dim)}
-.meter{height:2px;background:var(--line);margin-bottom:8px}
-.meter i{display:block;height:100%;background:var(--fg)}
 .hl{font-size:11px;font-weight:700;color:var(--dim);margin:12px 0 2px}
+.hside>.hl:first-child{margin-top:2px}
 .seg{display:flex}
 .seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:26px;border:1px solid var(--line2);background:none;color:var(--dim);font-size:12px;cursor:pointer;margin-left:-1px}
 .seg button:first-child{margin-left:0}
@@ -291,8 +286,7 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 }
 @media (max-width:760px){
   header{gap:6px;padding:0 6px}
-  .readout{display:none}
-  main{grid-template-columns:1fr;grid-template-rows:minmax(200px,45%) 1fr}
+    main{grid-template-columns:1fr;grid-template-rows:minmax(200px,45%) 1fr}
   #grip{display:none}
   #left{border-bottom:1px solid var(--line)}
   #hGrid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
@@ -300,4 +294,4 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
   .gbar{top:-10px;margin:-10px -10px 10px;padding:8px 10px;flex-wrap:wrap}
   .gbar .seg{width:100%}
 }
-.hfoot #hClear{color:var(--red)}
+
