@@ -1,0 +1,84 @@
+/* Plain for now: rectangles, LINE Seed, hover goes darker. Polish later. */
+@font-face{font-family:"LINE Seed";src:url(fonts/lineseedsansth_rg.woff2) format("woff2");font-weight:400}
+@font-face{font-family:"LINE Seed";src:url(fonts/lineseedsansth_bd.woff2) format("woff2");font-weight:700}
+:root{--ink:#111;--text:#4d4d4d;--gray:#f2f2f2;--gray2:#e3e3e3;--line:#e6e6e6;--accent:#234674;--chat:380px}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:13px/1.5 "LINE Seed",system-ui,sans-serif;color:var(--text);display:grid;grid-template-rows:auto 1fr;background:#fff}
+button,select,textarea{font:inherit;color:inherit}
+.grow{flex:1}
+.btn{height:30px;padding:0 12px;border:0;border-radius:0;background:var(--gray);color:var(--ink);font-weight:700;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--gray2)}
+.btn:disabled{opacity:.4;cursor:default;background:var(--gray)}
+.btn.plain{font-weight:400}
+.field{display:flex;align-items:center;gap:6px;white-space:nowrap}
+select{height:30px;border:0;border-radius:0;background:var(--gray);padding:0 6px;cursor:pointer}
+select:hover{background:var(--gray2)}
+
+header{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);min-width:0}
+#tabs{display:flex;gap:2px;min-width:0;overflow-x:auto}
+.tab{display:flex;align-items:center;height:30px;background:var(--gray);cursor:pointer;max-width:220px}
+.tab:hover{background:var(--gray2)}
+.tab.on{background:var(--ink);color:#fff}
+.tab span{padding:0 4px 0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab button{border:0;background:none;width:26px;height:30px;cursor:pointer;color:inherit}
+.tab button:hover{background:#0002}
+#hwStat{font-size:12px;white-space:nowrap}
+#hwStat.bad{color:#b3261e}
+
+main{display:grid;grid-template-columns:var(--chat) 6px 1fr;min-height:0}
+#grip{cursor:ew-resize;background:var(--line)}
+#grip:hover{background:var(--gray2)}
+#docPane{position:relative;min-width:0;background:#f6f6f6}
+#vc{position:absolute;inset:0;overflow:auto}
+#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;background:#f6f6f6}
+#empty[hidden]{display:none}
+.pdfViewer .page{border-image:none;margin:12px auto}
+
+/* handwritten lines over each page, sized in PDF points like pdf.html */
+.hwl{position:absolute;left:0;top:0;pointer-events:none;z-index:5}
+.note{position:absolute;pointer-events:auto;cursor:move;touch-action:none}
+.note svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.note:hover{outline:1px solid #23467455}
+.note.sel{outline:1.5px dashed var(--accent);outline-offset:3px}
+.note.new{animation:land .8s}
+@keyframes land{from{background:#2346742a}to{background:none}}
+.note i{display:none;position:absolute;width:10px;height:10px;background:var(--accent)}
+.note.sel i{display:block}
+.note .hr{right:-5px;top:calc(50% - 5px);cursor:ew-resize}
+.note .hc{right:-5px;bottom:-5px;cursor:nwse-resize}
+
+dialog{border:0;border-radius:0;padding:16px;box-shadow:0 8px 30px #0003;width:min(460px,90vw)}
+dialog h2{margin:0 0 8px;font-size:15px;color:var(--ink)}
+dialog textarea{width:100%;border:0;border-bottom:1.5px solid var(--line);outline:0;resize:vertical;padding:6px 0;font-size:14px;color:var(--ink)}
+dialog textarea:focus{border-bottom-color:var(--accent)}
+.row{display:flex;align-items:center;gap:8px;margin-top:12px}
+
+/* chat, like the VS Code Claude panel */
+#chat{display:flex;flex-direction:column;min-height:0;border-right:0}
+.log{flex:1;overflow:auto;padding:14px 14px 4px;display:flex;flex-direction:column;gap:12px}
+.log .hint{color:#999;text-align:center;margin:auto 0}
+.you{align-self:flex-end;max-width:85%;background:var(--gray);color:var(--ink);padding:8px 12px;white-space:pre-wrap;word-break:break-word}
+.ai{color:var(--ink);word-break:break-word}
+.ai p{margin:0 0 8px}.ai p:last-child{margin-bottom:0}
+.ai pre{background:var(--gray);padding:8px;overflow:auto;margin:0 0 8px}
+.ai code{background:var(--gray);padding:0 3px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.ai pre code{background:none;padding:0}
+.ai ul,.ai ol{margin:0 0 8px;padding-left:20px}
+.ai h1,.ai h2,.ai h3{font-size:14px;margin:0 0 6px}
+.steps{color:var(--text);font-size:12px}
+.steps summary{cursor:pointer;list-style:none;padding:2px 0}
+.steps summary:hover{color:var(--ink)}
+.steps summary::-webkit-details-marker{display:none}
+.steps ul{margin:4px 0 0;padding-left:16px}
+.steps .bad{color:#b3261e}
+.err{color:#b3261e;font-size:12px}
+.busy{color:#999;font-size:12px}
+.box{margin:10px;background:var(--gray);padding:8px 10px}
+.box textarea{width:100%;border:0;outline:0;background:none;resize:none;font-size:14px;color:var(--ink);max-height:200px}
+.box .row{margin-top:4px}
+.box select{height:26px;background:none;font-size:12px}
+.box select:hover{background:var(--gray2)}
+.box .btn{height:28px;background:var(--ink);color:#fff}
+.box .btn:hover{background:#333}
+.box .btn:disabled{background:var(--ink)}

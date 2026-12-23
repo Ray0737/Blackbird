@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data:">
+<title>Blackbird</title>
+<link rel="stylesheet" href="../node_modules/pdfjs-dist/web/pdf_viewer.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button class="btn" id="open">Open PDF</button>
+  <div id="tabs" role="tablist"></div>
+  <span class="grow"></span>
+  <button class="btn plain" id="hw" title="Choose your handwriting file (Export from My handwriting in the PDF tool)">Handwriting…</button>
+  <span id="hwStat"></span>
+  <label class="field">Join <select id="join"><option value="none">Off</option><option value="en">English</option><option value="all">English + Thai</option></select></label>
+  <button class="btn" id="save" disabled>Save PDF</button>
+</header>
+<main>
+  <section id="chat" aria-label="Chat"></section>
+  <div id="grip" title="Drag to resize"></div>
+  <section id="docPane" aria-label="Document">
+    <div id="vc"><div id="viewer" class="pdfViewer"></div></div>
+    <div id="empty"><p>Open a PDF, then tell Claude what to write.</p><button class="btn" id="open2">Open PDF</button></div>
+  </section>
+</main>
+<dialog id="ed"><form method="dialog">
+  <h2>Edit line</h2>
+  <textarea id="edText" rows="4"></textarea>
+  <div class="row"><button class="btn" value="ok">Save</button><button class="btn plain" value="del">Delete line</button><span class="grow"></span><button class="btn plain" value="">Cancel</button></div>
+</form></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

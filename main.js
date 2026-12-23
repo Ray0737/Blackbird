@@ -80,6 +80,7 @@ ipcMain.handle('bb:send', (e, key, text, { model, effort, session } = {}) => {
 });
 ipcMain.handle('bb:stop', (e, key) => turns.get(key)?.stop());
 
+if (process.env.BB_DATA) app.setPath('userData', process.env.BB_DATA); // test hook: a throwaway data folder
 app.whenReady().then(async () => {
   store = createStore({ dataDir: app.getPath('userData'), downloads: app.getPath('downloads') });
   server = await startServer({ token, call: toRenderer });
