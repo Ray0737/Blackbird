@@ -158,7 +158,7 @@ function groupBox() {
     const ns = [...L.querySelectorAll('.note')].filter(n => picked.has(n.dataset.id)); if (!ns.length) continue;
     const o = L.getBoundingClientRect(), sf = sfOf(L.closest('.page')), b = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
     for (const n of ns) { const r = n.getBoundingClientRect(); b.l = Math.min(b.l, r.left); b.t = Math.min(b.t, r.top); b.r = Math.max(b.r, r.right); b.b = Math.max(b.b, r.bottom); }
-    const P = 6, g = Object.assign(document.createElement('div'), { className: 'gbox', innerHTML: '<i class="hc"></i>' });
+    const P = 6, g = Object.assign(document.createElement('div'), { className: 'gbox', innerHTML: `<i class="hc"></i><button class="gdel" title="Delete these ${picked.size} lines (Del)" aria-label="Delete selected lines">${icon('trash')}</button>` });
     g.style.cssText = `left:${calc((b.l - o.left) / sf - P)};top:${calc((b.t - o.top) / sf - P)};width:${calc((b.r - b.l) / sf + 2 * P)};height:${calc((b.b - b.t) / sf + 2 * P)}`;
     L.prepend(g); // behind the lines: a line inside still takes its own click
   }
@@ -169,6 +169,7 @@ function groupBox() {
 // The doc gets one edit per line when the drag ends.
 const boxOf = (a, b) => ({ left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) });
 vc.addEventListener('pointerdown', e => {
+  if (e.target.closest('.gdel')) { e.preventDefault(); return delPicked(); }
   const gb = e.target.closest('.gbox'), add = !gb && (e.shiftKey || e.ctrlKey || e.metaKey);
   const el = e.target.closest('.note') || gb && [...gb.parentElement.querySelectorAll('.note')].find(n => picked.has(n.dataset.id));
   if (!el) {
@@ -234,10 +235,11 @@ addEventListener('pointerup', e => {
 vc.addEventListener('dblclick', e => { const el = e.target.closest('.note'); if (el) editLine(el.dataset.id); });
 addEventListener('keydown', e => {
   if (e.target.closest('textarea,input,dialog')) return;
-  if ((e.key === 'Delete' || e.key === 'Backspace') && picked.size) { const ids = [...picked]; select(null); ids.forEach(id => cur().doc.remove(id)); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && picked.size) delPicked();
   if (e.key === 'Escape') select(null);
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && cur()) { e.preventDefault(); setTimeout(() => getSelection().removeAllRanges()); picked.clear(); cur().doc.lines.forEach(l => picked.add(l.id)); sel = [...picked].at(-1) ?? null; mark(); }
 });
+function delPicked() { const ids = [...picked]; select(null); ids.forEach(id => cur().doc.remove(id)); }
 function editLine(id) {
   const n = lineOf(id); if (!n) return;
   const d = $('ed'); $('edText').value = n.text; d.returnValue = ''; d.showModal(); $('edText').select();

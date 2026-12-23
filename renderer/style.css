@@ -133,6 +133,8 @@ main{display:grid;grid-template-columns:clamp(360px,var(--chat),60vw) 5px 1fr;mi
 .note .hc{right:-5px;bottom:-5px;cursor:nwse-resize}
 /* several picked: one box around them; drag inside it to move all, its corner scales all */
 .gbox{position:absolute;pointer-events:auto;cursor:move;touch-action:none;outline:1px dashed var(--red);background:#e5402f0d}
+.gbox .gdel{position:absolute;right:-1px;top:-27px;width:24px;height:22px;display:grid;place-items:center;border:0;background:var(--red);color:#fff;cursor:pointer}
+.gbox .gdel:hover{background:#ff5544}
 .gbox .hc{position:absolute;right:-6px;bottom:-6px;width:11px;height:11px;background:var(--red);cursor:nwse-resize;z-index:1}
 body.grp .note .hc{display:none!important}
 /* zoom: bottom-right of the document */

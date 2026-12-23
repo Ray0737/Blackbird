@@ -68,6 +68,7 @@ try {
   await w.mouse.move(gb.x + gb.width - 4, gb.y + gb.height / 2); await w.mouse.down(); await w.mouse.move(gb.x + gb.width + 16, gb.y + gb.height / 2, { steps: 4 }); await w.mouse.up();
   const [p1b, q1b] = [await byId(p), await byId(q)];
   assert.ok(p1b.x > p1.x + 10 && Math.abs((p1b.x - p1.x) - (q1b.x - q1.x)) < 0.01, `box drag off: ${p1b.x} ${q1b.x}`);
+  await w.waitForTimeout(200); // the box is redrawn after the drag lands
   pb = await box(p); const hc = await w.locator('.gbox .hc').boundingBox();
   await w.mouse.move(hc.x + 3, hc.y + 3); await w.mouse.down(); await w.mouse.move(hc.x + 80, hc.y + 30, { steps: 5 }); await w.mouse.up();
   const [p2, q2] = [await byId(p), await byId(q)];
@@ -89,8 +90,15 @@ try {
   await w.click('.lbar .dd'); await w.click('.ddmenu button:has-text("All pages")');
   assert.strictEqual(await w.locator('.lrow').count(), 3);
 
-  await w.keyboard.press('Control+a'); await w.keyboard.press('Delete');
+  // box-select while a text box has focus: Delete still removes the picked lines, not text
+  await w.focus('#lq'); pb = await box(p); qb = await box(q);
+  await w.mouse.move(pb.x - 20, pb.y - 20); await w.mouse.down(); await w.mouse.move(Math.max(pb.x + pb.width, qb.x + qb.width) + 10, qb.y + qb.height + 10, { steps: 6 }); await w.mouse.up();
+  await w.keyboard.press('Delete');
   assert.ok(!(await byId(p)) && !(await byId(q)), 'Delete should remove every picked line');
+  // the group box's own delete button
+  await w.evaluate(() => { const d = window.__bb.cur().doc; d.write({ page: 1, x: 100, y: 100, text: 'aa' }); d.write({ page: 1, x: 100, y: 160, text: 'bb' }); });
+  await w.keyboard.press('Control+a'); await w.click('.gbox .gdel');
+  assert.strictEqual((await lines()).length, 0, 'the group delete button should remove them all');
 
   // zoom
   const pct = async () => parseInt(await w.textContent('#zPct'));
