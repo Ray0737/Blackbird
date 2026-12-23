@@ -45,7 +45,8 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn }) {
     if (i < 0) throw new Error(`No line with id ${id}`);
     return i;
   };
-  const missing = l => layoutFn(l.text, glyphs, { size: l.size, width: l.w, spacing: l.ls || 0 }).missing;
+  // what the AI gets back: undrawn characters, and the box the ink fills (points), so it can check the answer fits
+  const box = l => { const r = layoutFn(l.text, glyphs, { size: l.size, width: l.w, spacing: l.ls || 0 }); return { missing: r.missing, w: Math.round(r.width || 0), h: Math.round(r.height || 0) }; };
 
   return {
     get lines() { return list; },
@@ -58,12 +59,12 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn }) {
       const l = check({ id: '', page: a.page, x: 0, y: 0, text: '', size: 16, w: 240, ls: 0, color: '#111111', by: by === 'ai' ? 'ai' : 'you' }, a);
       l.id = 'L' + (++n).toString(36);
       list.push(l); changed();
-      return { id: l.id, missing: missing(l) };
+      return { id: l.id, ...box(l) };
     },
     edit(id, c) {
       const i = find(id);
       list[i] = check(list[i], c); changed();
-      return { id, missing: missing(list[i]) };
+      return { id, ...box(list[i]) };
     },
     remove(id) { list.splice(find(id), 1); changed(); return { removed: id }; },
   };

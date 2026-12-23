@@ -16,7 +16,7 @@ export const TOOLS = [
   { name: 'doc_info', description: 'Pages of the open PDF (size in points) and the handwritten lines already on them.', inputSchema: obj({}) },
   { name: 'page_text', description: `The printed text on a page, each piece with x, y, w, h in ${pos}. Empty for a scanned page: use page_image then.`, inputSchema: obj({ page }, ['page']) },
   { name: 'page_image', description: 'A picture of the page (PNG). Use it to see a scanned page or check how your lines look.', inputSchema: obj({ page }, ['page']) },
-  { name: 'write_line', description: `Write text on a page in the user's handwriting. x, y = top-left of the text box, in ${pos}. Returns the line id and any characters the user has not drawn yet.`,
+  { name: 'write_line', description: `Write text on a page in the user's handwriting. x, y = top-left of the text box, in ${pos}. Returns the line id, any characters the user has not drawn yet, and w/h: the size the handwriting actually fills, in points.`,
     inputSchema: obj({ page, x: num('Left edge, points'), y: num('Top edge, points'), text: { type: 'string', description: 'What to write. \\n starts a new line' }, ...style }, ['page', 'x', 'y', 'text']) },
   { name: 'edit_line', description: 'Change a line you or the user wrote: its text, place, size, width or colour.',
     inputSchema: obj({ id: { type: 'string' }, page, x: num('Left edge, points'), y: num('Top edge, points'), text: { type: 'string' }, ...style }, ['id']) },

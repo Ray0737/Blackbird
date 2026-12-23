@@ -18,12 +18,16 @@ assert.deepStrictEqual(L('x²').strokes, sup, 'undrawn ² should fall back to ^2
 assert.deepStrictEqual(L('x^{10}').strokes.length, 3);
 assert.deepStrictEqual(L('x_f').missing, []); assert.deepStrictEqual(L('x_q').missing, ['q']);
 
-// 1/2 and ½: small 1 up, full slash, small 2 down; 5/0.01 stays full size
-const half = L('1/2').strokes, full = L('5/0.01').strokes;
-assert.ok(tall(half[0]) < tall(half[1]) && tall(half[2]) < tall(half[1]), '1/2 not a fraction');
-assert.ok(ys(half[0])[1] < ys(half[2])[1], 'numerator not above denominator');
+// fractions stack: numerator over a drawn bar over denominator, for 1/2, ½, 5/0.01 and {m v^2}/{2}; dates and units do not
+const half = L('1/2').strokes, [hn, hd, hbar] = half;
+assert.strictEqual(half.length, 3, 'expected 1, 2 and a bar');
+assert.ok(ys(hn)[1] < ys(hbar)[0] && ys(hbar)[1] < ys(hd)[0], 'numerator, bar, denominator not stacked');
+assert.ok(Math.abs(hn[0] - hd[0]) < 1e-9, 'parts not centred over each other');
 assert.deepStrictEqual(L('½').strokes, half);
-assert.ok(full.every(s => Math.abs(tall(s) - tall(full[0])) < 1e-9), '5/0.01 should not shrink');
+assert.strictEqual(L('5/0.01').strokes.length, 6, '5/0.01 should stack (5, 0 . 0 1, bar)');
+assert.strictEqual(L('{m v^2}/{2}').missing.join(), 'm,v', 'braces or ^ leaked into the text');
+assert.strictEqual(L('2026/12/23').strokes.length, 8, 'a date must stay as written'); // 6 and 3 are not drawn here
+assert.ok(L('1/2').height > L('12').height, 'fraction lines need more height');
 // a drawn ² is used as drawn
 assert.deepStrictEqual(layout('x²', { ...G, '²': [{ s: [[0, 0, 0.1, 0.1]] }] }, { size: 10, natural: false, join: 'none' }).strokes[1].length, 4);
 console.log('hand ok');

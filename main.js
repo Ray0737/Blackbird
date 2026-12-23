@@ -15,8 +15,14 @@ const PROMPT = "You fill the PDF that is open in Blackbird, in the user's handwr
   'Find where answers go with page_text (or page_image if page_text is empty), write each answer with write_line under or beside its question, ' +
   'keep inside the page, and tell the user briefly what you placed. Coordinates are PDF points from the top-left of the page. ' +
   'If write_line reports missing characters, tell the user which ones they still need to draw. ' +
-  'Math is written by hand from plain notation: x^2, x^{-1}, x_i, x_{max} draw as small raised or lowered letters and 1/2 as a small fraction, ' +
-  'so write that instead of words like "squared"; use * or · for times and one step per line.';
+  'Math is written by hand from plain notation: x^2, x^{-1}, x_i, x_{max} draw as small raised or lowered letters. ' +
+  'Every fraction is drawn stacked (top, a bar, bottom): write {top}/{bottom}, e.g. {1}/{2}, {m v^2}/{2}, {5}/{0.01}; never a slash for division (units like N/m are fine). ' +
+  'Times is × (or no sign between letters), never * or ·. ' +
+  'For any math, physics or chemistry answer use three parts, each its own write_line: 1) the given values, one per line (k = 500 N/m); ' +
+  '2) the working, exactly one equation per line; 3) one short sentence that states the answer with its unit. ' +
+  'Before writing, find the free space for the answer: from under the question to the next question or the page edge (page_text gives their positions). ' +
+  'Every line must fit on one line inside that space: keep each equation short, and use the returned w and h to check. ' +
+  'If the lines do not all fit going down, start a second column to the right of the first, back at the top of the space, and continue there.';
 
 let win = null, server = null, store = null;
 const token = randomBytes(24).toString('hex');

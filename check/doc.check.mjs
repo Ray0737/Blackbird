@@ -2,13 +2,13 @@
 import assert from 'node:assert';
 import { createDoc } from '../src/doc.js';
 
-const layoutFn = text => ({ missing: [...new Set([...text].filter(c => c === 'Z'))] }); // pretend Z is not drawn
+const layoutFn = text => ({ missing: [...new Set([...text].filter(c => c === 'Z'))], width: text.length * 10, height: 20 }); // pretend Z is not drawn
 const mk = lines => createDoc({ pages: [{ w: 600, h: 800 }, { w: 600, h: 800 }], lines, glyphs: {}, layoutFn });
 
 const d = mk();
 let changes = 0; d.onChange(() => changes++);
 const a = d.write({ page: 1, x: 50, y: 100, text: 'four' });
-assert.match(a.id, /^L\w+$/); assert.deepStrictEqual(a.missing, []);
+assert.match(a.id, /^L\w+$/); assert.deepStrictEqual(a.missing, []); assert.ok(a.w > 0 && a.h === 20, 'write_line must report the box size');
 assert.deepStrictEqual(d.lines[0], { id: a.id, page: 1, x: 50, y: 100, text: 'four', size: 16, w: 240, ls: 0, color: '#111111', by: 'you' });
 assert.deepStrictEqual(d.write({ page: 2, x: 0, y: 0, text: 'aZb' }).missing, ['Z']);
 assert.strictEqual(changes, 2);
