@@ -121,16 +121,22 @@ main{display:grid;grid-template-columns:clamp(360px,var(--chat),60vw) 5px 1fr;mi
 #docPane{position:relative;min-width:0;background-color:var(--bg);background-image:linear-gradient(var(--panel) 1px,transparent 1px),linear-gradient(90deg,var(--panel) 1px,transparent 1px);background-size:32px 32px}
 #vc{position:absolute;inset:0;overflow:auto}
 .pdfViewer .page{border-image:none;margin:16px auto;border:0;box-shadow:0 0 0 1px var(--line2),0 10px 30px #000b}
-#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;overflow:auto}
-#recent{width:min(560px,100%);display:flex;flex-direction:column;gap:6px}
+#empty{position:absolute;inset:0;display:flex;justify-content:center;align-items:center;padding:24px;overflow:auto}
+.start{width:min(520px,100%);display:flex;flex-direction:column;gap:20px}
+.openbox{display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border:1px solid var(--line2);background:none;color:var(--fg);font:inherit;cursor:pointer;text-align:left}
+.openbox:hover{background:var(--hover)}
+.openbox span{flex:1}
+.start kbd{font:11px var(--mono);color:var(--mute)}
+#recent{display:flex;flex-direction:column}
 #recent:empty{display:none}
-.rrow{display:flex;align-items:center;gap:10px;padding:8px 6px 8px 12px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+#recent .lbl{margin-bottom:6px}
+.rrow{display:flex;align-items:center;gap:10px;padding:7px 4px 7px 14px;border-bottom:1px solid var(--line);cursor:pointer}
 .rrow:hover{background:var(--hover)}
-.rrow>.i{color:var(--dim);flex:none}
 .rname{flex:1;min-width:0;display:flex;flex-direction:column}
 .rname b,.rname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rname b{font-weight:400}
 .rname span{font-size:11px;color:var(--mute)}
-.rmeta{font-size:11px;color:var(--dim);flex:none}
+.rmeta{font-size:11px;color:var(--mute);flex:none}
 .rrow.gone{cursor:default}.rrow.gone b{color:var(--dim)}.rrow.gone .rmeta{color:var(--red)}
 .emptybox{display:flex;flex-direction:column;align-items:center;gap:10px;padding:28px 36px;border:1px dashed var(--line2);background:var(--panel)}
 .emptybox p{margin:0;color:var(--dim)}

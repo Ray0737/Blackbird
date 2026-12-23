@@ -124,7 +124,7 @@ $('open').onclick = $('open2').onclick = async () => openFiles(await bb.openPdf(
 async function renderRecent() {
   const list = await bb.recent(), ago = at => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   $('recent').innerHTML = list.length ? `<div class="lbl">Recent</div>` + list.map(r => `<div class="rrow${r.gone ? ' gone' : ''}" data-path="${esc(r.path)}" title="${esc(r.path)}">
-    ${icon('page')}<span class="rname"><b>${esc(r.name)}</b><span>${esc(r.path.slice(0, -r.name.length - 1) || r.path)}</span></span>
+    <span class="rname"><b>${esc(r.name)}</b><span>${esc(r.path.slice(0, -r.name.length - 1) || r.path)}</span></span>
     <span class="rmeta">${r.gone ? 'Not found' : `${r.lines} line${r.lines === 1 ? '' : 's'} · ${ago(r.at)}`}</span>
     <button class="btn ghost sm sq" data-a="forget" title="Remove from Recent" aria-label="Remove ${esc(r.name)} from Recent">${icon('x')}</button></div>`).join('') : '';
 }
