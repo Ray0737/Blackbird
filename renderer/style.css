@@ -282,13 +282,6 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .gcard .vars button{min-width:20px;height:20px;border:1px solid var(--line2);background:none;color:var(--dim);font-family:var(--mono);font-size:10px;cursor:pointer;padding:0}
 .gcard .vars button:hover{background:var(--hover);color:var(--fg)}
 .gcard .vars button.on{background:var(--fg);color:#0b0c0d;border-color:var(--fg)}
-#hWords .bar{display:flex;align-items:center;gap:6px;margin-bottom:12px}
-#wInfo,#wDone{font-family:var(--mono);font-size:11px;color:var(--dim)}
-#wRow{display:flex;flex-wrap:wrap;gap:10px}
-.wbox{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);background:var(--panel);padding:6px}
-.wbox:hover{border-color:var(--line2)}
-.wbox canvas{display:block;background:var(--bg);touch-action:none;cursor:crosshair}
-.wbox .row{font-size:13px}
 
 /* ---- responsive: narrow windows drop header words to icons, then stack the panel over the PDF */
 @media (max-width:1000px){

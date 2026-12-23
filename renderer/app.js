@@ -243,19 +243,42 @@ addEventListener('pointerup', e => {
     const r = items[0].el.getBoundingClientRect(), pr = to.getBoundingClientRect(), n = items[0].n;
     n.page = +to.dataset.pageNumber; n.x = (r.left - pr.left) / sf; n.y = (r.top - pr.top) / sf;
   }
-  for (const { n } of items) {
+  cur().doc.batch(() => { for (const { n } of items) {
     const pg = cur().doc.info().pages[n.page - 1];
     try { cur().doc.edit(n.id, { page: n.page, x: Math.min(Math.max(0, n.x), pg.w - 10), y: Math.min(Math.max(0, n.y), pg.h - 10), w: n.w, size: n.size }); } catch { paintAll(); }
-  }
+  } });
 });
 vc.addEventListener('dblclick', e => { const el = e.target.closest('.note'); if (el) editLine(el.dataset.id); });
+// keyboard: the first group works anywhere, the rest only when you are not typing (README lists them all)
 addEventListener('keydown', e => {
-  if (e.target.closest('textarea,input,dialog')) return;
-  if ((e.key === 'Delete' || e.key === 'Backspace') && picked.size) delPicked();
-  if (e.key === 'Escape') select(null);
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && cur()) { e.preventDefault(); setTimeout(() => getSelection().removeAllRanges()); picked.clear(); cur().doc.lines.forEach(l => picked.add(l.id)); sel = [...picked].at(-1) ?? null; mark(); }
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), t = cur(), stop = () => e.preventDefault();
+  if (mod && !e.altKey) {
+    if (k === 'o') return stop(), $('open').click();
+    if (k === 's') return stop(), $('save').click();
+    if (['1', '2', '3'].includes(k)) return stop(), setPanel(['chat', 'lines', 'hand'][k - 1]);
+    if (k === 'f' && t) return stop(), setPanel('lines'), $('lq').focus();
+    if (k === 'tab' && tabs.length > 1) return stop(), show((active + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length);
+    if (k === 'w' && t) return stop(), close(active);
+    if (k === 'n' && t) return stop(), setPanel('chat'), t.chat.el.querySelector('[data-a="new"]').click();
+    if (k === '=' || k === '+') return stop(), zoomBy(1.2);
+    if (k === '-') return stop(), zoomBy(1 / 1.2);
+    if (k === '0') return stop(), $('zFit').click();
+  }
+  if (e.target.closest('textarea,input,dialog,select') || !t) return;
+  if (k === 'escape') return select(null);
+  if (mod && k === 'a') { stop(); picked.clear(); t.doc.lines.forEach(l => picked.add(l.id)); sel = [...picked].at(-1) ?? null; return mark(); }
+  if (k === 'pagedown' || k === 'pageup') return stop(), jump(viewer.currentPageNumber + (k === 'pagedown' ? 1 : -1));
+  if (k === 'home' || k === 'end') return stop(), jump(k === 'home' ? 1 : t.pdf.numPages);
+  if (!picked.size) return;
+  if (k === 'delete' || k === 'backspace') return stop(), delPicked();
+  if (mod && k === 'd') { stop(); const ids = t.doc.batch(() => [...picked].map(id => { const n = lineOf(id), pg = t.doc.info().pages[n.page - 1]; return t.doc.write({ page: n.page, x: Math.min(n.x + 14, pg.w - 10), y: Math.min(n.y + 14, pg.h - 10), text: n.text, size: n.size, width: n.w, spacing: n.ls || 0, color: n.color }).id; })); picked.clear(); ids.forEach(id => picked.add(id)); sel = ids.at(-1); return mark(); }
+  const arrow = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+  if (arrow) { // nudge: 1 point, Shift = 10
+    stop(); const s = e.shiftKey ? 10 : 1;
+    t.doc.batch(() => [...picked].forEach(id => { const n = lineOf(id), pg = t.doc.info().pages[n.page - 1]; t.doc.edit(id, { x: Math.min(Math.max(0, n.x + arrow[0] * s), pg.w - 10), y: Math.min(Math.max(0, n.y + arrow[1] * s), pg.h - 10) }); }));
+  }
 });
-function delPicked() { const ids = [...picked]; select(null); ids.forEach(id => cur().doc.remove(id)); }
+function delPicked() { const ids = [...picked]; select(null); cur().doc.batch(() => ids.forEach(id => cur().doc.remove(id))); }
 function editLine(id) {
   const n = lineOf(id); if (!n) return;
   const d = $('ed'); $('edText').value = n.text; d.returnValue = ''; d.showModal(); $('edText').select();
@@ -338,6 +361,8 @@ function movePage(t, id, p) { // keep x/y, pulled inside the new page if it is s
   t.doc.edit(id, { page: p, x: Math.min(n.x, pg.w - 10), y: Math.min(n.y, pg.h - 10) });
   viewer.currentPageNumber = p;
 }
+let anchor = null; // the row a Shift+click range starts from
+$('lines').addEventListener('mousedown', e => { if (e.shiftKey && !e.target.closest('textarea,input')) e.preventDefault(); }); // no text highlight on Shift+click
 $('lines').addEventListener('click', e => {
   const t = cur(); if (!t) return;
   if (e.target.closest('#addLine')) {
@@ -353,6 +378,11 @@ $('lines').addEventListener('click', e => {
   if (a === 'del') { picked.delete(id); if (sel === id) sel = null; return t.doc.remove(id); }
   if (a === 'dup') { const n = lineOf(id); const r = t.doc.write({ page: n.page, x: Math.min(n.x + 14, t.doc.info().pages[n.page - 1].w), y: Math.min(n.y + 14, t.doc.info().pages[n.page - 1].h), text: n.text, size: n.size, width: n.w, spacing: n.ls || 0, color: n.color }); return select(r.id); }
   if (c) return t.doc.edit(id, { color: c }), renderLines();
+  if (e.shiftKey && anchor) { // Shift: every row from the last one clicked to this one, as listed
+    const ids = [...document.querySelectorAll('.lrow')].map(r => r.dataset.id), a = ids.indexOf(anchor), b = ids.indexOf(id);
+    if (a >= 0 && b >= 0) { if (!e.ctrlKey && !e.metaKey) picked.clear(); ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => picked.add(x)); sel = id; return mark(); }
+  }
+  anchor = id;
   if (e.shiftKey || e.ctrlKey || e.metaKey) return select(id, true);
   if (sel !== id || picked.size > 1) { select(id); const n = lineOf(id); viewer.currentPageNumber = n.page; setTimeout(() => document.querySelector(`.note[data-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200); }
 });
@@ -369,7 +399,6 @@ function setPanel(p) {
 document.querySelector('.keys').onclick = e => { const k = e.target.closest('.key'); if (k) setPanel(k.dataset.p); };
 const editor = createHandEditor($('handSide'), $('handMain'), {
   G, pen: () => penR, setPen: r => { penR = r; }, changed: hwChanged, joinOn: () => joinV() !== 'none',
-  texts: () => tabs.flatMap(t => t.doc.lines.map(l => l.text)), // ponytail: open PDFs only; upgrade = also read saved states of closed ones
   importFile: async () => {
     const f = await bb.pickHandwriting(), x = readFile(f);
     if (!x) { if (f) $('hwStat').textContent = 'That file is not a handwriting export'; return false; }

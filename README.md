@@ -8,7 +8,7 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 
 ## What it does
 
-- **Your handwriting.** In the Hand panel you draw every letter: Thai (consonants, vowels, tone marks, digits), A–Z, a–z, bullets, symbols, Greek and math signs. You can draw several versions of a letter so the writing doesn't look stamped. The Words row practises the words that appear most in your own PDFs.
+- **Your handwriting.** In the Hand panel you draw every letter: Thai (consonants, vowels, tone marks, digits), A–Z, a–z, bullets, symbols, Greek and math signs. You can draw several versions of a letter so the writing doesn't look stamped.
 - **Chat that writes on the page.** Each PDF has its own chat and its own history. Past chats can be reopened from the history list.
 - **Math written properly.** `x^2`, `x_i` and `{top}/{bottom}` come out as raised and lowered letters and stacked fractions with a straight bar. Math, physics and chemistry answers follow a fixed layout: the given values, then one equation per line, then a one-line answer with its unit.
 - **Thai done right.** Vowels and tone marks are measured so they sit clear of the letter below them.
@@ -19,6 +19,26 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
   - Size, spacing and pen width can be typed or dragged.
 - **Viewer.** Zoom (buttons, a typed percent or Ctrl+scroll), fit to width, and jump to a page.
 - **Save.** Gives the original PDF with your handwriting added as vector strokes.
+
+## Keyboard shortcuts
+
+| Keys | Does |
+|---|---|
+| Ctrl+O / Ctrl+S | Open a PDF / save it with your handwriting |
+| Ctrl+1 / 2 / 3 | Chat / Lines / Hand |
+| Ctrl+F | Search the lines |
+| Ctrl+N | New chat |
+| Ctrl+Tab, Ctrl+Shift+Tab / Ctrl+W | Next, previous PDF / close it |
+| Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / out / fit width (Ctrl+scroll too) |
+| PageUp, PageDown, Home, End | Previous, next, first, last page |
+| Ctrl+A | Select every line |
+| Ctrl+click / Shift+click | Add one line to the selection / in Lines, select the whole range |
+| Arrow keys (Shift = ×10) | Nudge the selected lines by 1 point |
+| Ctrl+D | Duplicate the selected lines |
+| Delete / Esc | Delete the selected lines / clear the selection |
+| Ctrl+Z (in Hand) | Undo the last stroke |
+
+The selection keys work when you are not typing in a box.
 
 ## The AI engines
 

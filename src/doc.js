@@ -6,7 +6,8 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn }) {
   const list = lines.map(l => ({ ...l }));
   const subs = [];
   let n = Math.max(0, ...list.map(l => parseInt(l.id?.slice(1), 36) || 0));
-  const changed = () => subs.forEach(f => f());
+  let quiet = 0, dirty = false; // inside batch(): one change report at the end
+  const changed = () => { if (quiet) dirty = true; else subs.forEach(f => f()); };
 
   const range = (v, name, lo, hi) => {
     if (!Number.isFinite(v) || v < lo || v > hi) throw new Error(`${name} must be a number from ${lo} to ${hi}, got ${v}`);
@@ -56,6 +57,7 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn }) {
   return {
     get lines() { return list; },
     onChange: f => subs.push(f),
+    batch(f) { quiet++; try { return f(); } finally { if (!--quiet && dirty) { dirty = false; changed(); } } },
     info: () => ({ pages: pages.map((p, i) => ({ page: i + 1, w: p.w, h: p.h })), lines: list.map(l => ({ ...l })) }),
     // by = who wrote it: 'you' (the person, from the Lines tab) or 'ai' (a tool call); it never changes afterwards
     write(a, by = 'you') {

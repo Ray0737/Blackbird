@@ -1,6 +1,6 @@
 // Blackbird main process: the window, files, saved state, one claude CLI turn at a time per tab,
 // and the localhost MCP endpoint whose tool calls run in the renderer (which owns the open document).
-import { app, BrowserWindow, ipcMain, dialog, safeStorage } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, safeStorage, Menu } from 'electron';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -151,6 +151,9 @@ app.whenReady().then(async () => {
   const cipher = { available: () => safeStorage.isEncryptionAvailable(), encrypt: t => safeStorage.encryptString(t), decrypt: b => safeStorage.decryptString(b) };
   store = createStore({ cipher, dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
   server = await startServer({ token, call: toRenderer });
+  // no app menu: its Select All grabbed all PDF text on Ctrl+A (slow), and the page has its own shortcuts.
+  // Copy, paste and undo in text boxes are Chromium's own on Windows. ponytail: a Mac build needs an Edit menu back
+  Menu.setApplicationMenu(null);
   win = new BrowserWindow({
     width: 1400, height: 900, minWidth: 480, minHeight: 420, title: 'Blackbird', autoHideMenuBar: true, backgroundColor: '#080808',
     webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },

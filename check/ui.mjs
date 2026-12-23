@@ -103,6 +103,18 @@ try {
   await w.mouse.move(pb.x - 20, pb.y - 20); await w.mouse.down(); await w.mouse.move(Math.max(pb.x + pb.width, qb.x + qb.width) + 10, qb.y + qb.height + 10, { steps: 6 }); await w.mouse.up();
   await w.keyboard.press('Delete');
   assert.ok(!(await byId(p)) && !(await byId(q)), 'Delete should remove every picked line');
+  // Lines: click a row, Shift+click another = the range between; arrows nudge, Ctrl+D duplicates, Ctrl+2 / Ctrl+1 switch panels
+  const four = await w.evaluate(() => { const d = window.__bb.cur().doc; return [1, 2, 3, 4].map(i => d.write({ page: 1, x: 100, y: 100 + i * 50, text: 'r' + i }).id); });
+  await w.keyboard.press('Control+2'); assert.ok(await w.isVisible('#lines'), 'Ctrl+2 should open Lines');
+  const num = i => w.locator(`.lrow[data-id="${four[i]}"] .num`);
+  await num(0).click(); await num(2).click({ modifiers: ['Shift'] });
+  assert.deepStrictEqual(await w.$$eval('.lrow.on', rs => rs.map(r => r.dataset.id)), four.slice(0, 3), 'Shift+click should pick the range');
+  await w.keyboard.press('ArrowRight'); await w.keyboard.press('Shift+ArrowDown');
+  assert.deepStrictEqual((await lines()).filter(l => four.slice(0, 3).includes(l.id)).map(l => [l.x, l.y]), [[101, 160], [101, 210], [101, 260]], 'arrow nudge');
+  const before = (await lines()).length; await w.keyboard.press('Control+d'); assert.strictEqual((await lines()).length, before + 3, 'Ctrl+D duplicates the picked lines');
+  await w.keyboard.press('Control+a'); await w.keyboard.press('Delete'); assert.strictEqual((await lines()).length, 0);
+  await w.keyboard.press('Control+1'); assert.ok(await w.isVisible('#chat'));
+
   // the group box's own delete button
   await w.evaluate(() => { const d = window.__bb.cur().doc; d.write({ page: 1, x: 100, y: 100, text: 'aa' }); d.write({ page: 1, x: 100, y: 160, text: 'bb' }); });
   await w.keyboard.press('Control+a'); await w.click('.gbox .gdel');
@@ -138,7 +150,6 @@ try {
   const own = join(dir, 'handwriting.json');
   assert.ok(existsSync(own), 'own handwriting file not saved');
   assert.strictEqual(JSON.parse(readFileSync(own, 'utf8')).glyphs.A[0].s.length, 1);
-  assert.strictEqual(await w.isDisabled('.seg [data-m="words"]'), true, 'Words open before every letter is drawn');
   await w.screenshot({ path: join(shots, 'blackbird-hand.png') });
 
   assert.ok(await w.$eval('#hSets button.on', b => { b.classList.add('done'); const c = getComputedStyle(b); return c.color !== c.backgroundColor; }), 'a done set is unreadable when active');

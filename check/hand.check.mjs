@@ -70,12 +70,3 @@ assert.ok(ys(T('ท่')[1])[1] < ys(T('ท่')[0])[0], 'tone mark touches the 
 const [nyo, u] = T('ญุ'); assert.ok(ys(u)[0] > ys(nyo)[1], 'below vowel overlaps the tail');
 console.log('thai ok');
 
-// From your PDFs: most used first, longer words weigh more, drawn words, numbers and math notation skipped
-import { suggestWords } from '../renderer/hand-words.js';
-const texts = ['the spring force is the force of the spring', 'W = 1/2 k (x_i^2) = 500 N', 'ที่นี่เป็นบ้าน ที่นี่ดี', 'force'];
-const sw = suggestWords(texts, { 'the': [{ s: [] }] });
-assert.strictEqual(sw[0], 'force', `expected force first, got ${sw}`);          // 3 x 4
-assert.ok(sw.includes('spring') && sw.includes('ที่') && sw.includes('บ้าน'), `missing words: ${sw}`);
-assert.ok(!sw.includes('the') && !sw.includes('500') && !sw.some(w => /[_^]/.test(w)) && !sw.includes('W'), `bad picks: ${sw}`);
-assert.strictEqual(suggestWords(texts, {}, 3).length, 3);
-console.log('suggest ok');

@@ -65,4 +65,13 @@ assert.throws(() => d3.write({ page: 1, x: 1, y: 1, text: ' ——— ' }, 'ai')
 assert.throws(() => d3.edit(s1.id, { text: '-----' }, 'ai'), /\{top\}\/\{bottom\}/);
 assert.ok(d3.write({ page: 1, x: 1, y: 1, text: '__________' }).id, 'a person can still draw a blank');
 assert.ok(d3.write({ page: 1, x: 1, y: 1, text: 'x = 3 - 1' }, 'ai').id);
+// batch: many changes, one redraw (moving or deleting 40 lines must not repaint 40 times); a throw still ends the batch
+{
+  const d4 = mk(); let n4 = 0; d4.onChange(() => n4++);
+  const ids = [1, 2, 3].map(i => d4.write({ page: 1, x: i, y: i, text: 'x' }).id); n4 = 0;
+  d4.batch(() => { ids.forEach(id => d4.edit(id, { x: 50 })); d4.remove(ids[0]); });
+  assert.strictEqual(n4, 1); assert.strictEqual(d4.lines.length, 2);
+  assert.throws(() => d4.batch(() => { d4.edit(ids[1], { x: 60 }); d4.edit('nope', { x: 1 }); }));
+  assert.strictEqual(n4, 2, 'a failed batch still reports what it changed'); d4.edit(ids[1], { x: 70 }); assert.strictEqual(n4, 3);
+}
 console.log('doc ok');
