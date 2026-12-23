@@ -379,7 +379,7 @@ const TOOLS = {
   page_text: (t, a) => pageText(t, a.page),
   page_image: (t, a) => pageImage(t, a.page),
   write_line: (t, a) => { const r = t.doc.write(a, 'ai'); t.fresh.add(r.id); if (t === cur()) { viewer.currentPageNumber = a.page; paintLayer(a.page); } return r; },
-  edit_line: (t, a) => { const { id, ...c } = a; return t.doc.edit(id, c); },
+  edit_line: (t, a) => { const { id, ...c } = a; return t.doc.edit(id, c, 'ai'); },
   delete_line: (t, a) => t.doc.remove(a.id),
 };
 bb.onTool(async (id, key, name, args) => {

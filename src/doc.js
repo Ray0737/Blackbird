@@ -40,6 +40,11 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn }) {
     range(l.x, 'x', 0, pg.w); range(l.y, 'y', 0, pg.h);
     return l;
   }
+  // a line that is only a bar is a fraction drawn the old way (top, bar, bottom as three lines): the AI must write it whole
+  const noBar = (c, by) => {
+    if (by === 'ai' && typeof c.text === 'string' && /^[\s_\-‐-―‾]+$/.test(c.text) && c.text.trim().length >= 3)
+      throw new Error('Do not draw a fraction bar as its own line. Write the whole fraction in one write_line as {top}/{bottom}, e.g. d = {100×0.3}/{66.7}, and delete any lines you wrote as just a top or bottom.');
+  };
   const find = id => {
     const i = list.findIndex(l => l.id === id);
     if (i < 0) throw new Error(`No line with id ${id}`);
@@ -56,13 +61,14 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn }) {
     write(a, by = 'you') {
       if (a.text === undefined) throw new Error('text must be 1 to 2000 characters');
       if (a.x === undefined || a.y === undefined) throw new Error('x and y are needed');
+      noBar(a, by);
       const l = check({ id: '', page: a.page, x: 0, y: 0, text: '', size: 16, w: 240, ls: 0, color: '#111111', by: by === 'ai' ? 'ai' : 'you' }, a);
       l.id = 'L' + (++n).toString(36);
       list.push(l); changed();
       return { id: l.id, ...box(l) };
     },
-    edit(id, c) {
-      const i = find(id);
+    edit(id, c, by = 'you') {
+      const i = find(id); noBar(c, by);
       list[i] = check(list[i], c); changed();
       return { id, ...box(list[i]) };
     },

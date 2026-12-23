@@ -59,4 +59,10 @@ assert.strictEqual(d3.lines[1].by, 'you'); assert.strictEqual(d3.lines[1].ls, 0)
 d3.edit(s1.id, { spacing: -0.1 }); assert.strictEqual(d3.lines[0].ls, -0.1);
 assert.throws(() => d3.edit(s1.id, { spacing: 3 }), /spacing/);
 assert.throws(() => d3.edit(s1.id, { by: 'you' }), /by/); // the AI cannot relabel a line
+// the AI may not draw a fraction bar as its own line (it must write {top}/{bottom}); a person may draw blanks
+assert.throws(() => d3.write({ page: 1, x: 1, y: 1, text: '__________' }, 'ai'), /\{top\}\/\{bottom\}/);
+assert.throws(() => d3.write({ page: 1, x: 1, y: 1, text: ' ——— ' }, 'ai'), /\{top\}\/\{bottom\}/);
+assert.throws(() => d3.edit(s1.id, { text: '-----' }, 'ai'), /\{top\}\/\{bottom\}/);
+assert.ok(d3.write({ page: 1, x: 1, y: 1, text: '__________' }).id, 'a person can still draw a blank');
+assert.ok(d3.write({ page: 1, x: 1, y: 1, text: 'x = 3 - 1' }, 'ai').id);
 console.log('doc ok');
