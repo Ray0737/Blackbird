@@ -40,6 +40,11 @@ try {
   assert.ok(await w.$('.note'), 'line not drawn');
   console.log('reply:', (await w.$eval('.log', l => [...l.querySelectorAll('.ai')].map(a => a.textContent).join(' | '))).slice(0, 300));
   console.log('steps:', await w.$eval('.log', l => [...l.querySelectorAll('.steps li')].map(a => a.textContent).join(' / ')));
+  // page_image (for scans): a PNG of the page; bad page numbers are refused
+  const img = await w.evaluate(() => window.__bb.tool('page_image', { page: 1 }));
+  assert.ok(Buffer.from(img.image, 'base64').subarray(1, 4).toString() === 'PNG', 'page_image is not a PNG');
+  assert.match(await w.evaluate(() => window.__bb.tool('page_image', { page: 9 }).then(() => '', e => e.message)), /no page 9/);
+  assert.strictEqual((await w.evaluate(() => window.__bb.tool('page_text', { page: 1 }))).items[0].str, '1. What is 2+2?');
   // Save: the PDF gets the handwriting as extra drawing on page 1
   const out = await PDFDocument.load(new Uint8Array(await w.evaluate(() => window.__bb.outBytes())));
   assert.strictEqual(out.getPageCount(), 1);

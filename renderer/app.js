@@ -213,4 +213,4 @@ if (localStorage.getItem('bb-chat')) document.body.style.setProperty('--chat', l
 useHandwriting(await bb.findHandwriting());
 show(-1);
 openFiles(await bb.initialFiles());
-window.__bb = { tabs, cur, outBytes: async () => [...await outBytes(cur())] }; // for the end-to-end check
+window.__bb = { tabs, cur, outBytes: async () => [...await outBytes(cur())], tool: (name, args) => TOOLS[name](cur(), args) }; // for the end-to-end check
