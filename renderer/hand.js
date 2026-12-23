@@ -86,14 +86,32 @@ function bbox(v) {
   return b;
 }
 
-// pick a variant and the width for one cluster; k keeps the choice stable while the text is edited elsewhere
-function measure(c, glyphs, k, missing, spacing) {
-  const m = { c, k, adv: 0, base: null, marks: [] };
-  if (c.ch && /\s/.test(c.ch)) m.adv = c.ch === '\t' ? SPACE * 4 : SPACE;
+// math, written the way a person writes it: x^2, x^{10}, x_i, x_{max} and 1/2 come out as small raised or lowered
+// copies of the user's own letters, so no extra drawing is needed. A drawn ², ₁ or ½ is used as it is; an undrawn one
+// falls back to the same small copy. Private-use marks carry the mode through word splitting: [scale, shift in cells].
+const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ', SUP_P = '0123456789+-=()ni', SUB = '₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₓ', SUB_P = '0123456789+-=()x';
+const FRAC = { '½': '12', '⅓': '13', '¼': '14', '¾': '34' };
+const SCRIPT = { '\uE000': [0.62, -0.17], '\uE001': [0.62, 0.1], '\uE002': [0.6, -0.13], '\uE003': [0.6, 0.06] }, END = '\uE004';
+const frac = (a, b) => '\uE002' + a + END + '/' + '\uE003' + b + END;
+function mathMarks(t, glyphs) {
+  const has = c => glyphs[c]?.length;
+  return t.replace(/[⁰¹²³⁴-⁹⁺⁻⁼⁽⁾ⁿⁱ]/g, c => has(c) ? c : '\uE000' + SUP_P[SUP.indexOf(c)] + END)
+    .replace(/[₀-₎ₓ]/g, c => has(c) ? c : '\uE001' + SUB_P[SUB.indexOf(c)] + END)
+    .replace(/[½⅓¼¾]/g, c => has(c) ? c : frac(...FRAC[c]))
+    .replace(/\^(?:\{([^{}]*)\}|([+-]?[\p{L}\p{N}]+))/gu, (_, a, b) => '\uE000' + (a ?? b) + END)
+    .replace(/_(?:\{([^{}]*)\}|([\p{L}\p{N}]+))/gu, (_, a, b) => '\uE001' + (a ?? b) + END)
+    .replace(/(?<![\d.\/])(\d{1,2})\/(\d{1,2})(?![\d.\/])/g, (_, a, b) => frac(a, b)); // 1/2 yes; 5/0.01 and 2026/12/23 no
+}
+
+// pick a variant and the width for one cluster; k keeps the choice stable while the text is edited elsewhere.
+// sc = [scale, shift] for a raised or lowered letter, or null
+function measure(c, glyphs, k, missing, spacing, sc) {
+  const s = sc ? sc[0] : 1, m = { c, k, adv: 0, base: null, marks: [], sk: s, sy: sc ? sc[1] : 0 };
+  if (c.ch && /\s/.test(c.ch)) m.adv = (c.ch === '\t' ? SPACE * 4 : SPACE) * s;
   else if (c.ch) {
     const list = glyphs[c.ch];
-    if (list?.length) { const v = list[hash(k) % list.length], b = bbox(v); m.base = { v, b }; m.adv = Math.max(0.02, b.x1 - b.x0 + GAP + spacing); }
-    else { missing.add(c.ch); m.adv = MISSING; }
+    if (list?.length) { const v = list[hash(k) % list.length], b = bbox(v); m.base = { v, b }; m.adv = Math.max(0.02, (b.x1 - b.x0 + GAP) * s + spacing); }
+    else { missing.add(c.ch); m.adv = MISSING * s; }
   }
   for (const mk of c.marks) {
     const list = glyphs[mk];
@@ -118,8 +136,8 @@ export function anchors(v) {
 
 function draw(m, x, line, out, natural) {
   const h = hash(m.k), step = (sh, n) => natural ? ((h >>> sh) % (2 * n + 1)) - n : 0;
-  const ty = line * LINE - TRIM + step(8, 4) * WOBBLE.y;                   // tiny baseline wobble
-  const k = 1 + step(13, 2) * WOBBLE.scale, sl = step(18, 2) * WOBBLE.slant / 2; // a little size and lean
+  const ty = line * LINE - TRIM + step(8, 4) * WOBBLE.y + m.sy;            // tiny baseline wobble (+ raised/lowered)
+  const k = (1 + step(13, 2) * WOBBLE.scale) * m.sk, sl = step(18, 2) * WOBBLE.slant / 2; // a little size and lean
   // marks share the base letter's transform, so stacks stay lined up
   const put = (s, dx, dy) => out.push(place(s, dx, dy, x, ty + GUIDES.base, k, sl));
   let right = x, ends = null;
@@ -132,6 +150,7 @@ function draw(m, x, line, out, natural) {
   }
   if (TALL.includes(m.c.ch)) right -= TALL_SHIFT;
   const raise = m.c.marks.some(c => UPPER.includes(c)) ? RAISE : 0, drop = DESC.includes(m.c.ch) ? DROP : 0;
+  right = x + (right - x) * m.sk;
   for (const mk of m.marks) {
     const dy = ty + (TONE.includes(mk.ch) ? raise : LOWER.includes(mk.ch) ? drop : 0);
     for (const s of mk.v.s) if (s.length) put(s, right - (mk.v.r ?? 0.6), dy);
@@ -153,7 +172,7 @@ function connector([x1, y1], [x2, y2]) {
 // spacing = extra gap between letters, in font sizes (negative packs them tighter); natural = small per-letter wobble
 // join = connectors between letters that touch: 'none', 'en' (English only) or 'all' (English and Thai)
 export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natural = true, join = 'en' }) {
-  text = text.replace(SAME_RE, c => SAME[c]);
+  text = mathMarks(text.replace(SAME_RE, c => SAME[c]), glyphs);
   const cell = size * CELL, W = width / cell;
   const missing = new Set(), strokes = [];
   const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null;
@@ -161,7 +180,7 @@ export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natu
   const max = longest(glyphs);
   text.split('\n').forEach((para, pi) => {
     if (pi) line++;
-    let x = 0;
+    let x = 0, mode = null, run = null, last = null; // raised or lowered run in progress, and the one just closed
     const words = [];
     for (const w of seg ? Array.from(seg.segment(para), s => s.segment) : para.split(/(\s+)/)) {
       const prev = words.at(-1);
@@ -171,17 +190,30 @@ export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natu
     }
     for (const word of words) {
       if (!word) continue;
-      const cs = units(word, glyphs, max).map(c => measure(c, glyphs, k++, missing, spacing / CELL));
+      const cs = units(word, glyphs, max).map(c => {
+        if (c.ch === END || SCRIPT[c.ch]) { mode = SCRIPT[c.ch] || null; return { skip: true, open: c.ch, adv: 0 }; }
+        return measure(c, glyphs, k++, missing, spacing / CELL, mode);
+      });
       const w = cs.reduce((a, c) => a + c.adv, 0);
       if (!word.trim()) { if (x > 0) x += w; continue; }      // spaces: none at the start of a line
       if (x > 0 && x + w > W) { line++; x = 0; }              // word does not fit: next line
       let prev = null;
       for (const c of cs) {
+        if (c.skip) { // x_i^2: the sup goes over the sub, not after it
+          if (c.open === END) { if (run) { run.end = x = Math.max(x, run.over ?? x); last = run; run = null; } }
+          else {
+            const stack = last && last.end === x && last.line === line && last.open !== c.open && '\uE000\uE001'.includes(c.open) && '\uE000\uE001'.includes(last.open);
+            run = { open: c.open, start: stack ? last.start : x, line, over: stack ? x : null, dy: stack && last.tall ? (c.open === '\uE000' ? -0.08 : 0.06) : 0 };
+            x = run.start; last = null;
+          }
+          continue;
+        }
+        if (run) { c.sy += run.dy; if (/[A-Z0-9bdfhklt]/.test(c.c.ch)) run.tall = true; } // a tall subscript pushes the stacked one away
         if (x > 0 && x + c.adv > W) { line++; x = 0; }        // word wider than the box: break inside it
-        const n = strokes.length, ends = draw(c, x, line, strokes, natural), sc = script(c.c.ch[0]);
+        const n = strokes.length, ends = draw(c, x, line, strokes, natural), sc = c.sk === 1 ? script(c.c.ch[0]) : null; // small letters never join
         if (prev && ends && prev.line === line && prev.sc === sc && joins(join, sc) && Math.hypot(ends.entry[0] - prev.exit[0], ends.entry[1] - prev.exit[1]) < JOIN_MAX)
           strokes.splice(n, 0, connector(prev.exit, ends.entry));
-        prev = ends && { exit: ends.exit, line, sc: script(c.c.ch.at(-1)) };
+        prev = ends && { exit: ends.exit, line, sc: c.sk === 1 ? script(c.c.ch.at(-1)) : null };
         x += c.adv; maxX = Math.max(maxX, x - (c.base ? GAP + spacing / CELL : 0));
       }
     }

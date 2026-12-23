@@ -1,0 +1,38 @@
+// Math in the handwriting engine: x^2, x_i, 1/2 and undrawn ² ½ come out small, raised or lowered.
+import assert from 'node:assert';
+import { layout } from '../renderer/hand.js';
+
+// every glyph is one stroke from the cap line to the baseline, 0.2 wide
+const G = Object.fromEntries([...'xik25/01.f'].map(c => [c, [{ s: [[0.1, 0.35, 0.3, 0.7]] }]]));
+const L = t => layout(t, G, { size: 10, natural: false, join: 'none' });
+const ys = s => [Math.min(s[1], s[3]), Math.max(s[1], s[3])];
+const tall = s => ys(s)[1] - ys(s)[0];
+
+const plain = L('x2').strokes, sup = L('x^2').strokes, sub = L('x_2').strokes;
+assert.strictEqual(sup.length, 2); assert.deepStrictEqual(L('x^2').missing, [], '^ must not be asked for');
+assert.ok(tall(sup[1]) < tall(plain[1]) * 0.7, 'superscript not smaller');
+assert.ok(ys(sup[1])[1] < ys(plain[1])[1] - 1, 'superscript not raised');
+assert.ok(ys(sub[1])[1] > ys(plain[1])[1], 'subscript not lowered');
+assert.ok(L('x^2').width < L('x2').width, 'superscript takes full width');
+assert.deepStrictEqual(L('x²').strokes, sup, 'undrawn ² should fall back to ^2');
+assert.deepStrictEqual(L('x^{10}').strokes.length, 3);
+assert.deepStrictEqual(L('x_f').missing, []); assert.deepStrictEqual(L('x_q').missing, ['q']);
+
+// 1/2 and ½: small 1 up, full slash, small 2 down; 5/0.01 stays full size
+const half = L('1/2').strokes, full = L('5/0.01').strokes;
+assert.ok(tall(half[0]) < tall(half[1]) && tall(half[2]) < tall(half[1]), '1/2 not a fraction');
+assert.ok(ys(half[0])[1] < ys(half[2])[1], 'numerator not above denominator');
+assert.deepStrictEqual(L('½').strokes, half);
+assert.ok(full.every(s => Math.abs(tall(s) - tall(full[0])) < 1e-9), '5/0.01 should not shrink');
+// a drawn ² is used as drawn
+assert.deepStrictEqual(layout('x²', { ...G, '²': [{ s: [[0, 0, 0.1, 0.1]] }] }, { size: 10, natural: false, join: 'none' }).strokes[1].length, 4);
+console.log('hand ok');
+
+// x_i^2: the 2 sits over the i (same x), not after it
+const st = L('x_i^2').strokes;
+assert.ok(Math.abs(Math.min(st[1][0], st[1][2]) - Math.min(st[2][0], st[2][2])) < 1e-9, 'sup not stacked over sub');
+assert.ok(L('x_i^2').width < L('x_i2').width + 1e-9 && L('x_i^2').width === L('x_i').width, 'stack should not add width');
+console.log('stack ok');
+const tf = L('x_f^2').strokes, ti = L('x_i^2').strokes;
+assert.ok(ys(tf[2])[1] < ys(ti[2])[1], 'sup over a tall subscript should sit higher');
+console.log('tall ok');

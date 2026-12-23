@@ -14,7 +14,9 @@ const MODELS = new Set(['opus', 'sonnet', 'haiku']), EFFORTS = new Set(['low', '
 const PROMPT = "You fill the PDF that is open in Blackbird, in the user's handwriting. Use only the doc tools. " +
   'Find where answers go with page_text (or page_image if page_text is empty), write each answer with write_line under or beside its question, ' +
   'keep inside the page, and tell the user briefly what you placed. Coordinates are PDF points from the top-left of the page. ' +
-  'If write_line reports missing characters, tell the user which ones they still need to draw.';
+  'If write_line reports missing characters, tell the user which ones they still need to draw. ' +
+  'Math is written by hand from plain notation: x^2, x^{-1}, x_i, x_{max} draw as small raised or lowered letters and 1/2 as a small fraction, ' +
+  'so write that instead of words like "squared"; use * or · for times and one step per line.';
 
 let win = null, server = null, store = null;
 const token = randomBytes(24).toString('hex');

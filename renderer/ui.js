@@ -48,9 +48,9 @@ export function dropdown(sel, ico) {
 // a popup question: ask({ title, text, ok, cancel, danger }) -> Promise<boolean>
 export function ask({ title, text = '', ok = 'OK', cancel = 'Cancel', danger = false }) {
   const d = document.createElement('dialog');
-  d.className = 'pop' + (danger ? ' danger' : '');
-  d.innerHTML = `<form method="dialog"><div class="pophead">${icon(danger ? 'alert' : 'info')}<span>${title}</span></div>
-    <p>${text}</p>${danger ? `<div class="popwarn">${icon('alert')}This can't be undone.</div>` : ''}<div class="row end"><button class="btn" value="">${cancel}</button><button class="btn ${danger ? 'danger solid' : 'primary'}" value="ok">${ok}</button></div></form>`;
+  d.className = 'pop';
+  d.innerHTML = `<form method="dialog"><div class="pophead"><span>${title}</span></div>
+    <p>${text}</p><div class="row end"><button class="btn" value="">${cancel}</button><button class="btn ${danger ? 'danger solid' : 'primary'}" value="ok">${ok}</button></div></form>`;
   document.body.append(d); d.showModal();
   return new Promise(res => d.addEventListener('close', () => { res(d.returnValue === 'ok'); d.remove(); }, { once: true }));
 }

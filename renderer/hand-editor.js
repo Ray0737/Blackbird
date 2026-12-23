@@ -191,7 +191,7 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     else if (b.id === 'hImp') { if (await importFile()) render(); }
     else if (b.id === 'hExp') exportFile();
     else if (b.id === 'hClear') {
-      if (!await ask({ title: 'Clear all handwriting', text: 'Every letter and word you drew will be erased. Export first if you want a copy.', ok: 'Erase everything', danger: true })) return;
+      if (!await ask({ title: 'Clear all handwriting', text: 'Every letter and word you drew will be erased. This can\'t be undone, so export first if you want a copy.', ok: 'Erase everything', danger: true })) return;
       for (const k of Object.keys(G)) delete G[k];
       edited(); render();
     }
