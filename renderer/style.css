@@ -6,7 +6,7 @@
   --bg:#080808;--panel:#101010;--raise:#171717;--hover:#1f1f1f;
   --line:#2b2b2b;--line2:#4a4a4a;--fg:#ececec;--dim:#8c8c8c;--mute:#5e5e5e;
   --amber:var(--fg);--red:#e5402f;
-  --blue:#043299;--blue2:#1428a0;--navy:#292d7a;--lilac:#f5cfff;--mint:#a5f2cc; /* chat accents, exact hex from the support palette */
+  --cy:#fff48c;--cr:#f5423d;--cg:#8acd6e; /* chat accents, exact hex from the support palette */
   --lit:var(--fg);--chat:380px;
   --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
 }
@@ -157,35 +157,35 @@ body.grp .note .hc{display:none!important}
 
 /* ---- chat */
 #chat{display:flex;flex-direction:column}
-.log{flex:1;overflow:auto;padding:12px 12px 4px;display:flex;flex-direction:column;gap:12px}
+.log{font-size:12px;flex:1;overflow:auto;padding:12px 12px 4px;display:flex;flex-direction:column;gap:12px}
 .log .hint{margin:auto 0;color:var(--mute);text-align:center;padding:16px}
-.you{align-self:flex-end;max-width:85%;background:var(--navy);color:#fff;padding:7px 10px;white-space:pre-wrap;word-break:break-word}
-.ai{word-break:break-word;padding-left:10px;border-left:2px solid var(--lilac)}
+.you{align-self:flex-end;max-width:85%;background:var(--cr);color:#fff;padding:7px 10px;white-space:pre-wrap;word-break:break-word}
+.ai{word-break:break-word;padding-left:10px;border-left:2px solid var(--cg)}
 .ai p{margin:0 0 8px}.ai p:last-child{margin-bottom:0}
 .ai pre{background:var(--bg);border:1px solid var(--line);padding:8px;overflow:auto;margin:0 0 8px}
 .ai code{font-family:var(--mono);font-size:12px;color:var(--amber)}
 .ai pre code{color:var(--fg)}
 .ai ul,.ai ol{margin:0 0 8px;padding-left:18px}
 .ai h1,.ai h2,.ai h3{font-size:13px;margin:0 0 6px}
-.ai b{color:var(--lilac)}
+.ai b{color:var(--cg)}
 .steps{font-size:11px;color:var(--dim)}
-.steps summary{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border:1px solid var(--line2);color:var(--mint);cursor:pointer;list-style:none;font-family:var(--mono)}
+.steps summary{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border:1px solid var(--line2);color:var(--cg);cursor:pointer;list-style:none;font-family:var(--mono)}
 .steps summary:hover{background:var(--hover);color:var(--fg)}
 .steps summary::-webkit-details-marker{display:none}
 .steps details[open] summary .i{transform:rotate(90deg)}
-.steps ul{margin:6px 0 0;padding:0;list-style:none;border-left:2px solid var(--mint);padding-left:10px}
+.steps ul{margin:6px 0 0;padding:0;list-style:none;border-left:2px solid var(--cg);padding-left:10px}
 .steps li{display:flex;gap:6px;align-items:center;padding:1px 0}
-.steps li .i{width:11px;height:11px;color:var(--mint)}
+.steps li .i{width:11px;height:11px;color:var(--cg)}
 .steps li.bad,.steps li.bad .i{color:var(--red)}
 .err{display:flex;gap:6px;align-items:flex-start;color:var(--red);font-size:12px;border:1px solid #7a2a22;padding:6px 8px}
 .busy{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:11px}
-.busy::before{content:'';width:8px;height:8px;background:var(--mint);animation:blink 1s steps(2) infinite}
+.busy::before{content:'';width:8px;height:8px;background:var(--cy);animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:.2}}
 .box{margin:8px 10px 10px;border:1px solid var(--line2);background:var(--bg);padding:8px}
-.box:focus-within{border-color:var(--blue2)}
-.box .send.primary{background:var(--blue);border-color:var(--blue);color:#fff}
-.box .send.primary:hover{background:var(--blue2);border-color:var(--blue2)}
-.box textarea{width:100%;border:0;outline:0;background:none;resize:none;font-size:13px;max-height:200px;color:var(--fg)}
+.box:focus-within{border-color:var(--cy)}
+.box .send.primary{background:var(--cy);border-color:var(--cy);color:#0b0c0d}
+.box .send.primary:hover{background:#fff;border-color:#fff}
+.box textarea{width:100%;border:0;outline:0;background:none;resize:none;font-size:12px;max-height:200px;color:var(--fg)}
 .box textarea::placeholder{color:var(--mute)}
 .box .row{margin-top:6px}
 /* narrow sidebar: the pickers shrink (label cut with …), Send never does */
