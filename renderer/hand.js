@@ -13,12 +13,10 @@ export const GUIDES = { top: 0.2, cap: 0.35, mid: 0.5, base: 0.7, desc: 0.86 };
 const TRIM = 0.18;                    // empty cell area above TOP that a line does not need
 const LINE = 0.62;                    // line height in cells
 const BOTTOM = 0.92;                  // lowest ink of a line (below-vowels, descenders)
-const GAP = 0.03, SPACE = 0.12, MISSING = 0.2;
-const RAISE = -0.1;                   // tone mark goes up when an upper vowel is already on the consonant
+const GAP = 0.045, SPACE = 0.12, MISSING = 0.2;
+const VGAP = 0.03;                    // least space between a Thai mark and the ink under or over it
 const TALL = 'ปฝฟฬ';                  // consonants with a tall right stem: marks shift left
 const TALL_SHIFT = 0.05;
-const DESC = 'ฎฏญฐ';                  // consonants with a tail under the line: below-vowels drop under it
-const DROP = 0.11;
 const JOIN_MAX = 0.35;                // longest gap a connector bridges, in cells
 const WOBBLE = { y: 0.003, scale: 0.012, slant: 0.03 }; // per-letter variation steps, so repeats don't look stamped
 
@@ -78,9 +76,9 @@ const boxes = new WeakMap();
 function bbox(v) {
   let b = boxes.get(v);
   if (!b) {
-    b = { x0: Infinity, x1: -Infinity };
-    for (const s of v.s) for (let i = 0; i < s.length; i += 2) { b.x0 = Math.min(b.x0, s[i]); b.x1 = Math.max(b.x1, s[i]); }
-    if (b.x0 === Infinity) b = { x0: 0, x1: MISSING };
+    b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+    for (const s of v.s) for (let i = 0; i < s.length; i += 2) { b.x0 = Math.min(b.x0, s[i]); b.x1 = Math.max(b.x1, s[i]); b.y0 = Math.min(b.y0, s[i + 1]); b.y1 = Math.max(b.y1, s[i + 1]); }
+    if (b.x0 === Infinity) b = { x0: 0, x1: MISSING, y0: GUIDES.mid, y1: GUIDES.base };
     boxes.set(v, b);
   }
   return b;
@@ -149,11 +147,16 @@ function draw(m, x, line, out, natural) {
     if (a) { const p = place(a, x - b.x0, ty, x, ty + GUIDES.base, k, sl); ends = { entry: p.slice(0, 2), exit: p.slice(2) }; }
   }
   if (TALL.includes(m.c.ch)) right -= TALL_SHIFT;
-  const raise = m.c.marks.some(c => UPPER.includes(c)) ? RAISE : 0, drop = DESC.includes(m.c.ch) ? DROP : 0;
   right = x + (right - x) * m.sk;
+  // marks keep the height they were drawn at, unless that touches the ink they sit on: then they move just clear of it.
+  // Upper marks stack (vowel, then tone over it); a tall stem (ป) is passed on the side, so it does not count.
+  const b = m.base?.b;
+  let top = b && !TALL.includes(m.c.ch) ? b.y0 : GUIDES.mid, bot = b ? Math.max(GUIDES.base, b.y1) : GUIDES.base;
   for (const mk of m.marks) {
-    const dy = ty + (TONE.includes(mk.ch) ? raise : LOWER.includes(mk.ch) ? drop : 0);
-    for (const s of mk.v.s) if (s.length) put(s, right - (mk.v.r ?? 0.6), dy);
+    const mb = bbox(mk.v), low = LOWER.includes(mk.ch);
+    const dy = low ? Math.max(0, bot + VGAP - mb.y0) : Math.min(0, top - VGAP - mb.y1);
+    if (low) bot = mb.y1 + dy; else top = mb.y0 + dy;
+    for (const s of mk.v.s) if (s.length) put(s, right - (mk.v.r ?? 0.6), ty + dy);
   }
   return ends;
 }

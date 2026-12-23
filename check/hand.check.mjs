@@ -36,3 +36,13 @@ console.log('stack ok');
 const tf = L('x_f^2').strokes, ti = L('x_i^2').strokes;
 assert.ok(ys(tf[2])[1] < ys(ti[2])[1], 'sup over a tall subscript should sit higher');
 console.log('tall ok');
+
+// Thai marks: drawn too low, ี then ่ on ท each end up clear of the ink below; ุ under ญ (tail) goes under the tail
+const TH = { 'ท': [{ s: [[0.1, 0.5, 0.3, 0.7]] }], 'ญ': [{ s: [[0.1, 0.5, 0.3, 0.8]] }], 'ี': [{ s: [[0.1, 0.45, 0.3, 0.52]] }], '่': [{ s: [[0.2, 0.42, 0.2, 0.5]] }], 'ุ': [{ s: [[0.2, 0.72, 0.2, 0.78]] }] };
+const T = t => layout(t, TH, { size: 10, natural: false, join: 'none' }).strokes;
+const [base, vow, tone] = T('ที่');
+assert.ok(ys(vow)[1] < ys(base)[0], 'upper vowel touches the consonant');
+assert.ok(ys(tone)[1] < ys(vow)[0], 'tone mark touches the upper vowel');
+assert.ok(ys(T('ท่')[1])[1] < ys(T('ท่')[0])[0], 'tone mark touches the consonant');
+const [nyo, u] = T('ญุ'); assert.ok(ys(u)[0] > ys(nyo)[1], 'below vowel overlaps the tail');
+console.log('thai ok');
