@@ -19,7 +19,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh }) {
   const el = document.createElement('div');
   el.style.cssText = 'display:flex;flex-direction:column;min-height:0;flex:1';
   const pick = (id, list, key, def) => `<select data-k="${key}" aria-label="${id}">${list.map(([v, t]) => `<option value="${v}"${(localStorage.getItem(key) || def) === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
-  el.innerHTML = `<div class="chead"><select data-k="hist" aria-label="Chat history"></select><button class="btn sm" data-a="new" title="Start a new chat">${icon('plus')}New chat</button></div>
+  el.innerHTML = `<div class="chead"><select data-k="hist" aria-label="Chat history"></select><button class="btn" data-a="new" title="Start a new chat">${icon('plus')}New chat</button></div>
     <div class="log">${HINT}</div>
     <div class="box"><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
     <div class="row">${pick('Model', MODELS, 'bb-model', 'sonnet')}${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}<span class="grow"></span><button class="btn primary send" title="Send (Enter)">${icon('send')}Send</button></div></div>`;
