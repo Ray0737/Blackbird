@@ -54,12 +54,18 @@ ipcMain.on('bb:toolReply', (e, id, r) => {
 });
 
 const keyOf = bytes => createHash('sha256').update(bytes).digest('hex');
-const readPdf = path => { const bytes = readFileSync(path); return { name: basename(path), bytes: new Uint8Array(bytes), key: keyOf(bytes) }; };
+const readPdf = path => { const bytes = readFileSync(path), key = keyOf(bytes); store.addRecent(path, key); return { name: basename(path), bytes: new Uint8Array(bytes), key }; };
 
 ipcMain.handle('bb:openPdf', async () => {
   const r = await dialog.showOpenDialog(win, { filters: [{ name: 'PDF', extensions: ['pdf'] }], properties: ['openFile', 'multiSelections'] });
   return r.canceled ? [] : r.filePaths.map(readPdf);
 });
+ipcMain.handle('bb:recent', () => store.recent());
+ipcMain.handle('bb:openRecent', (e, path) => {
+  if (!store.isRecent(path)) throw new Error('That file is not in the recent list');
+  return [readPdf(path)];
+});
+ipcMain.handle('bb:forgetRecent', (e, path) => store.forgetRecent(path));
 // test hook: BB_OPEN=path opens that PDF at start
 ipcMain.handle('bb:initialFiles', () => process.env.BB_OPEN ? [readPdf(process.env.BB_OPEN)] : []);
 ipcMain.handle('bb:loadState', (e, key) => store.loadState(key));

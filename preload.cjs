@@ -5,6 +5,9 @@ const call = (ch, ...a) => ipcRenderer.invoke('bb:' + ch, ...a);
 contextBridge.exposeInMainWorld('bb', {
   openPdf: () => call('openPdf'),
   initialFiles: () => call('initialFiles'),
+  recent: () => call('recent'),
+  openRecent: path => call('openRecent', path),
+  forgetRecent: path => call('forgetRecent', path),
   loadState: key => call('loadState', key),
   saveState: (key, state) => call('saveState', key, state),
   savePdf: (name, bytes) => call('savePdf', name, bytes),

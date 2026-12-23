@@ -1,7 +1,7 @@
 // What Blackbird keeps between runs: each PDF's lines and chat session (by a hash of the PDF bytes),
 // and which handwriting file to use.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 
 // cipher = Electron's safeStorage (Windows' per-user encryption): API keys are only ever written encrypted
 export function createStore({ dataDir, downloads, cipher }) {
@@ -16,6 +16,7 @@ export function createStore({ dataDir, downloads, cipher }) {
   };
   const settings = () => readJson(settingsFile, {});
   const aiFile = join(dataDir, 'ai.json'), ai = () => readJson(aiFile, {});
+  const recentFile = join(dataDir, 'recent.json'), recentRaw = () => [].concat(readJson(recentFile, []));
 
   return {
     // what the page may know: which keys are set, never the keys
@@ -42,6 +43,12 @@ export function createStore({ dataDir, downloads, cipher }) {
     loadState: key => ({ lines: [], chats: [], cid: null, ...readJson(docFile(key), {}) }),
     // chats: every conversation on the PDF with its log; an older file's lone "session" is read once by the page
     saveState: (key, state) => writeJson(docFile(key), { lines: state.lines, chats: Array.isArray(state.chats) ? state.chats : [], cid: state.cid ?? null }),
+    // recent PDFs for the start page: path, name, key (its saved lines), when; newest first, 12 kept
+    recent: () => recentRaw().map(r => ({ ...r, gone: !existsSync(r.path), lines: readJson(join(docs, r.key + '.json'), {}).lines?.length || 0 })),
+    addRecent: (path, key) => writeJson(recentFile, [{ path, name: basename(path), key, at: Date.now() }, ...recentRaw().filter(r => r.path !== path)].slice(0, 12)),
+    forgetRecent: path => writeJson(recentFile, recentRaw().filter(r => r.path !== path)),
+    // the page may only reopen a path that is on the list
+    isRecent: path => recentRaw().some(r => r.path === path),
     rememberHandwriting: path => writeJson(settingsFile, { ...settings(), handwriting: path }),
     // handwriting drawn or imported in Blackbird: its own copy, used before any other file
     saveHandwriting: text => { writeFileSync(ownHw + '.tmp', text); renameSync(ownHw + '.tmp', ownHw); },

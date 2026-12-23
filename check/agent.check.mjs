@@ -92,5 +92,15 @@ try {
   st.saveHandwriting('{"v":2,"glyphs":{"c":[]}}');
   assert.deepStrictEqual(JSON.parse(st.findHandwriting().text).glyphs, { c: [] });
   assert.match(st.findHandwriting().path, /handwriting\.json$/);
+  // recent PDFs: newest first, no repeats, a missing file is marked, only listed paths can be reopened
+  const pa = join(dir, 'a.pdf'), pb = join(dir, 'b.pdf'); writeFileSync(pa, 'x'); writeFileSync(pb, 'y');
+  assert.deepStrictEqual(st.recent(), []);
+  st.addRecent(pa, 'abcdef12'); st.addRecent(pb, 'abcdef34'); st.addRecent(pa, 'abcdef12');
+  assert.deepStrictEqual(st.recent().map(r => [r.name, r.lines, r.gone]), [['a.pdf', 1, false], ['b.pdf', 0, false]]);
+  rmSync(pb); assert.strictEqual(st.recent()[1].gone, true);
+  assert.ok(st.isRecent(pa)); assert.ok(!st.isRecent(join(dir, 'other.pdf')));
+  st.forgetRecent(pb); assert.deepStrictEqual(st.recent().map(r => r.name), ['a.pdf']);
+  for (let i = 0; i < 20; i++) st.addRecent(join(dir, i + '.pdf'), 'abcdef12');
+  assert.strictEqual(st.recent().length, 12, 'keeps the 12 newest');
 } finally { rmSync(dir, { recursive: true, force: true }); }
 console.log('agent ok');

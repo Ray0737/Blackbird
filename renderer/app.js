@@ -105,7 +105,7 @@ const chatOf = t => t.chats.find(c => c.cid === t.cid);
 function show(i) {
   active = i; select(null);
   const t = cur();
-  $('empty').hidden = !!t; $('save').disabled = !t; $('zoom').hidden = !t;
+  $('empty').hidden = !!t; $('save').disabled = !t; $('zoom').hidden = !t; if (!t) renderRecent();
   viewer.setDocument(t?.pdf ?? null); link.setDocument(t?.pdf ?? null, null);
   for (const x of tabs) x.chat.el.hidden = x !== t;
   renderTabs(); renderLines();
@@ -120,6 +120,19 @@ function renderTabs() {
 }
 $('tabs').onclick = e => { const tab = e.target.closest('.tab'); if (!tab) return; e.target.closest('button') ? close(+tab.dataset.i) : show(+tab.dataset.i); };
 $('open').onclick = $('open2').onclick = async () => openFiles(await bb.openPdf());
+// start page: the PDFs opened before, newest first; a moved or deleted one says so and can be removed
+async function renderRecent() {
+  const list = await bb.recent(), ago = at => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  $('recent').innerHTML = list.length ? `<div class="lbl">Recent</div>` + list.map(r => `<div class="rrow${r.gone ? ' gone' : ''}" data-path="${esc(r.path)}" title="${esc(r.path)}">
+    ${icon('page')}<span class="rname"><b>${esc(r.name)}</b><span>${esc(r.path.slice(0, -r.name.length - 1) || r.path)}</span></span>
+    <span class="rmeta">${r.gone ? 'Not found' : `${r.lines} line${r.lines === 1 ? '' : 's'} · ${ago(r.at)}`}</span>
+    <button class="btn ghost sm sq" data-a="forget" title="Remove from Recent" aria-label="Remove ${esc(r.name)} from Recent">${icon('x')}</button></div>`).join('') : '';
+}
+$('recent').onclick = async e => {
+  const row = e.target.closest('.rrow'); if (!row) return;
+  if (e.target.closest('[data-a="forget"]')) return bb.forgetRecent(row.dataset.path).then(renderRecent);
+  if (!row.classList.contains('gone')) openFiles(await bb.openRecent(row.dataset.path));
+};
 
 // ---- lines on the pages (same drawing as pdf.html)
 let sel = null, drag = null, band = null;
@@ -506,5 +519,5 @@ refreshAI(); bb.ocModels().then(l => { ocList = l; refreshAI(); });
 
 useHandwriting(readFile(await bb.findHandwriting()));
 show(-1);
-openFiles(await bb.initialFiles());
+await openFiles(await bb.initialFiles()); if (!tabs.length) renderRecent();
 window.__bb = { tabs, cur, outBytes: async () => [...await outBytes(cur())], tool: (name, args) => TOOLS[name](cur(), args) }; // for the end-to-end check

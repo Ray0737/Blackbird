@@ -17,6 +17,7 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
   - Drag a line anywhere on any page, or change its page from the list.
   - Select several lines (Ctrl or Shift + click, a dragged box, or Ctrl+A), then move, resize or delete them together.
   - Size, spacing and pen width can be typed or dragged.
+- **Recent files.** With no PDF open, the start page lists the last 12 PDFs you opened, with their folder and line count. Click one to open it again.
 - **Viewer.** Zoom (buttons, a typed percent or Ctrl+scroll), fit to width, and jump to a page.
 - **Save.** Gives the original PDF with your handwriting added as vector strokes.
 
@@ -83,6 +84,7 @@ Everything is in Electron's user-data folder (`%APPDATA%/blackbird` on Windows):
 - `handwriting.json`: your drawn letters.
 - `docs/<hash>.json`: the lines and chats for each PDF, keyed by a hash of the PDF's contents.
 - `ai.json`: AI settings, with keys encrypted.
+- `recent.json`: the paths of the last 12 PDFs you opened. Only these paths can be reopened from the start page.
 
 PDFs are never changed in place. Save always writes a new file.
 
