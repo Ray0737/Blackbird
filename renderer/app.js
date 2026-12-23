@@ -317,11 +317,15 @@ function rowHTML(n, i, np) {
       <span class="lbl">Spacing</span><input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}" aria-label="Spacing"><input class="val" type="number" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${fmtK('spacing', n.ls || 0)}" aria-label="Spacing value">
       <span class="lbl">Ink</span><span class="inks">${INKS.map(c => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" aria-label="Ink ${c}"></button>`).join('')}</span></div></div>`;
 }
+// an empty side panel says what to do first: open a PDF, and draw handwriting if there is none yet
+const noDocHTML = what => `<div class="nodoc">${icon('info')}<p>Open a PDF to ${what}.</p><button class="btn sm" data-go="open">${icon('open')}Open a PDF</button>${Object.keys(G).length ? '' : `<p class="warn">${icon('alert')}No handwriting yet: draw it first.</p><button class="btn sm" data-go="hand">${icon('pen')}Go to Hand</button>`}</div>`;
+document.addEventListener('click', e => { const g = e.target.closest('[data-go]')?.dataset.go; if (g === 'open') $('open').click(); else if (g === 'hand') setPanel('hand'); });
 let lq = '', lpg = 0; // Lines search text and page filter (0 = all pages)
 function renderLines() {
   const t = cur(), box = $('lineList');
   $('lines').querySelector('.lbar').hidden = !t;
-  if (!t) { box.innerHTML = `<div class="emptybox sm">${icon('lines')}<p>Open a PDF to see its lines here.</p></div>`; linesSig = ''; return; }
+  $('chatNone').hidden = !!t; $('lines').querySelector('.lbar').hidden = !t;
+  if (!t) { $('chatNone').innerHTML = noDocHTML('start a chat'); box.innerHTML = noDocHTML('see and edit its lines'); linesSig = ''; return; }
   const pg = $('lpg'), np = t.pdf.numPages;
   if (+pg.dataset.n !== np) { // another PDF: its own page list
     pg.innerHTML = `<option value="0">All pages</option>` + [...Array(np)].map((_, k) => `<option value="${k + 1}">Page ${k + 1}</option>`).join('');

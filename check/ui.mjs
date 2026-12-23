@@ -184,6 +184,7 @@ try {
   console.log('error shown:', await w.textContent('#chat .err'));
   // start page: closing the last PDF shows it under Recent, and a click opens it again
   await w.keyboard.press('Control+w'); await w.waitForSelector('#recent .rrow');
+  assert.match(await w.textContent('#chatNone'), /Open a PDF to start a chat/, 'empty chat panel says what to do');
   assert.match(await w.textContent('#recent .rrow'), /\.pdf/);
   await w.click('#recent .rrow .rname'); await w.waitForFunction(() => window.__bb.cur());
   assert.match(await w.evaluate(() => bb.openRecent('C:/Windows/win.ini').then(() => '', e => e.message)), /not in the recent list/);
