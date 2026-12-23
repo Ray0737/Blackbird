@@ -3,6 +3,7 @@
 import { layout, pathD, readExport, fixThai, CELL } from './hand.js';
 import { createDoc } from '../src/doc.js';
 import { createChat } from './chat.js';
+import { createHandEditor } from './hand-editor.js';
 
 const PDFJS = '../node_modules/pdfjs-dist/';
 const pdfjsLib = await import(PDFJS + 'build/pdf.mjs');
@@ -14,21 +15,27 @@ const LOAD = { cMapUrl: PDFJS + 'cmaps/', cMapPacked: true, standardFontDataUrl:
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-// ---- handwriting: from the pdf.html export file
-let G = {}, penR = 3.2 / 96;
+// ---- handwriting: drawn in the HAND panel or imported from a pdf.html export. G is edited in place, never replaced.
+const G = {};
+let penR = 3.2 / 96;
 const joinV = () => localStorage.getItem('bb-join') || 'en';
-function useHandwriting(found) {
-  const x = found && (() => { try { return readExport(JSON.parse(found.text)); } catch { return null; } })();
-  G = x?.glyphs || {}; if (x?.pen) penR = x.pen;
+const readFile = f => { try { return f && readExport(JSON.parse(f.text)); } catch { return null; } };
+function hwStatus() {
   const keys = Object.keys(G), letters = keys.filter(k => [...k].length === 1).length;
-  $('hwStat').textContent = x ? `${letters} letters, ${keys.length - letters} words` : found ? 'That file is not a handwriting export' : 'No handwriting file';
-  $('hwStat').classList.toggle('bad', !x);
-  $('hwStat').title = found?.path || 'In the PDF tool, open My handwriting and press Export';
-  paintAll();
+  $('hwStat').textContent = keys.length ? `${letters} letters, ${keys.length - letters} words` : 'No handwriting yet: draw it in HAND';
+  $('hwStat').classList.toggle('bad', !keys.length);
 }
-$('hw').onclick = async () => { const f = await bb.pickHandwriting(); if (f) useHandwriting(f); };
+function useHandwriting(x) {
+  if (x) { Object.assign(G, x.glyphs); if (x.pen) penR = x.pen; }
+  hwStatus(); paintAll(); renderLines();
+}
+let hwT = 0;
+const hwChanged = () => { // every stroke: redraw, and keep Blackbird's own copy (debounced)
+  hwStatus(); paintAll(); renderLines();
+  clearTimeout(hwT); hwT = setTimeout(() => bb.saveHandwriting(JSON.stringify({ v: 2, pen: penR, glyphs: G })), 500);
+};
 $('join').value = joinV();
-$('join').onchange = e => { localStorage.setItem('bb-join', e.target.value); paintAll(); };
+$('join').onchange = e => { localStorage.setItem('bb-join', e.target.value); paintAll(); renderLines(); };
 
 // ---- viewer: one pdf.js viewer, the active tab's PDF in it
 const bus = new EventBus(), link = new PDFLinkService({ eventBus: bus });
@@ -51,7 +58,7 @@ async function openFiles(files) {
     const st = await bb.loadState(f.key);
     const t = { ...f, pdf, session: st.session, fresh: new Set() };
     t.doc = createDoc({ pages, lines: st.lines, glyphs: G, layoutFn: (text, g, o) => layout(text, G, { ...o, join: joinV() }) });
-    t.doc.onChange(() => { save(t); if (t === cur()) paintAll(); });
+    t.doc.onChange(() => { save(t); if (t === cur()) { paintAll(); renderLines(); } });
     t.chat = createChat($('chat'), {
       send: (text, opts) => bb.send(t.key, text, { ...opts, session: t.session }),
       stop: () => bb.stop(t.key),
@@ -67,7 +74,7 @@ function show(i) {
   $('empty').hidden = !!t; $('save').disabled = !t;
   viewer.setDocument(t?.pdf ?? null); link.setDocument(t?.pdf ?? null, null);
   for (const x of tabs) x.chat.el.hidden = x !== t;
-  renderTabs();
+  renderTabs(); renderLines();
 }
 function close(i) {
   const t = tabs[i]; bb.stop(t.key); t.chat.el.remove(); t.pdf.destroy();
@@ -85,7 +92,7 @@ let sel = null, drag = null;
 const calc = v => `calc(var(--scale-factor)*${v}px)`;
 const sfOf = div => parseFloat(getComputedStyle(div).getPropertyValue('--scale-factor')) || 1;
 function render(n) {
-  const r = layout(n.text, G, { size: n.size, width: n.w, join: joinV() });
+  const r = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0, join: joinV() });
   return { r, d: r.strokes.map(s => pathD(s)).join('') };
 }
 function paintNote(el, n) {
@@ -109,7 +116,12 @@ function paintLayer(num) {
 }
 const paintAll = () => { if (cur()) for (let i = 1; i <= cur().pdf.numPages; i++) paintLayer(i); };
 const lineOf = id => cur()?.doc.lines.find(l => l.id === id);
-function select(id) { sel = id; document.querySelectorAll('.note').forEach(x => x.classList.toggle('sel', x.dataset.id === sel)); }
+function select(id) {
+  sel = id;
+  document.querySelectorAll('.note').forEach(x => x.classList.toggle('sel', x.dataset.id === sel));
+  document.querySelectorAll('.lrow').forEach(x => x.classList.toggle('on', x.dataset.id === sel));
+  if (id) document.querySelector(`.lrow[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+}
 
 // move, change width (text re-wraps), or scale from the corner; the doc gets one edit when the drag ends
 vc.addEventListener('pointerdown', e => {
@@ -145,6 +157,84 @@ function editLine(id) {
   }, { once: true });
 }
 
+
+// ---- LINES panel: every line on the PDF like the Desmos list. Type in a row and the page redraws as you type.
+const INKS = ['#111111', '#6b6b6b', '#234674', '#b3261e', '#2e7d32', '#7b5ea7'];
+let linesSig = '';
+function rowHTML(n, i) {
+  const miss = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0 }).missing;
+  return `<div class="lrow${n.id === sel ? ' on' : ''}" data-id="${n.id}">
+    <div class="lhead"><b>${i + 1}</b>${n.by === 'ai' ? '<span class="tag">AI</span>' : ''}<span class="grow"></span>
+      <button class="btn plain sm" data-a="dup" title="Duplicate">Copy</button><button class="btn plain sm" data-a="del" title="Delete">Delete</button></div>
+    <textarea rows="1" spellcheck="false" aria-label="Line ${i + 1}">${esc(n.text)}</textarea>
+    <p class="miss"${miss.length ? '' : ' hidden'}>Not drawn yet: ${esc(miss.join(' '))}</p>
+    <div class="lctl"><label>Size <input type="range" data-k="size" min="6" max="120" step="1" value="${n.size}"></label>
+      <label>Spacing <input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}"></label>
+      <span class="inks">${INKS.map(c => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" aria-label="Ink ${c}"></button>`).join('')}</span></div></div>`;
+}
+function renderLines() {
+  const t = cur(), box = $('lines');
+  if (!t) { box.innerHTML = '<p class="hint">Open a PDF to see its lines here.</p>'; linesSig = ''; return; }
+  const sig = t.key + t.doc.lines.map(l => l.id + l.page).join();
+  // a row being typed in keeps its focus: only rebuild when lines were added, removed or moved to another page
+  if (sig === linesSig && box.contains(document.activeElement)) {
+    for (const n of t.doc.lines) {
+      const r = box.querySelector(`.lrow[data-id="${n.id}"]`); if (!r) continue;
+      const ta = r.querySelector('textarea'); if (ta !== document.activeElement) ta.value = n.text;
+      const miss = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0 }).missing, m = r.querySelector('.miss');
+      m.hidden = !miss.length; m.textContent = 'Not drawn yet: ' + miss.join(' ');
+    }
+    return;
+  }
+  linesSig = sig;
+  const byPage = new Map(); t.doc.lines.forEach(n => byPage.set(n.page, [...(byPage.get(n.page) || []), n]));
+  let i = 0;
+  box.innerHTML = [...byPage.keys()].sort((a, b) => a - b).map(p => `<h3>Page ${p}</h3>` + byPage.get(p).map(n => rowHTML(n, i++)).join('')).join('')
+    + `<button class="btn" id="addLine">+ New line on page ${viewer.currentPageNumber || 1}</button>`;
+  box.querySelectorAll('textarea').forEach(grow);
+}
+const grow = ta => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+const rowId = e => e.target.closest('.lrow')?.dataset.id;
+$('lines').addEventListener('input', e => {
+  const id = rowId(e), t = cur(); if (!id || !t) return;
+  if (e.target.tagName === 'TEXTAREA') { grow(e.target); if (e.target.value.trim()) t.doc.edit(id, { text: e.target.value }); }
+  else if (e.target.dataset.k) t.doc.edit(id, { [e.target.dataset.k]: +e.target.value });
+});
+$('lines').addEventListener('click', e => {
+  const t = cur(); if (!t) return;
+  if (e.target.id === 'addLine') {
+    const p = viewer.currentPageNumber || 1, pg = t.doc.info().pages[p - 1];
+    const { id } = t.doc.write({ page: p, x: Math.round(pg.w * 0.1), y: Math.round(pg.h * 0.4), text: 'New line' });
+    select(id); const ta = document.querySelector(`.lrow[data-id="${id}"] textarea`); ta?.focus(); ta?.select(); return;
+  }
+  const id = rowId(e); if (!id) return;
+  const a = e.target.closest('[data-a]')?.dataset.a, c = e.target.closest('.ink')?.dataset.c;
+  if (a === 'del') { if (sel === id) sel = null; return t.doc.remove(id); }
+  if (a === 'dup') { const n = lineOf(id); const r = t.doc.write({ page: n.page, x: Math.min(n.x + 14, t.doc.info().pages[n.page - 1].w), y: Math.min(n.y + 14, t.doc.info().pages[n.page - 1].h), text: n.text, size: n.size, width: n.w, spacing: n.ls || 0, color: n.color }); return select(r.id); }
+  if (c) return t.doc.edit(id, { color: c }), renderLines();
+  if (sel !== id) { select(id); const n = lineOf(id); viewer.currentPageNumber = n.page; setTimeout(() => document.querySelector(`.note[data-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200); }
+});
+
+// ---- the switch: CHAT · LINES · HAND
+let panel = 'chat';
+function setPanel(p) {
+  panel = p;
+  document.querySelectorAll('.key').forEach(k => { k.classList.toggle('on', k.dataset.p === p); k.setAttribute('aria-selected', k.dataset.p === p); });
+  $('chat').hidden = p !== 'chat'; $('lines').hidden = p !== 'lines'; $('handSide').hidden = $('handMain').hidden = p !== 'hand';
+  if (p === 'lines') renderLines();
+  if (p === 'hand') editor.render();
+}
+document.querySelector('.keys').onclick = e => { const k = e.target.closest('.key'); if (k) setPanel(k.dataset.p); };
+const editor = createHandEditor($('handSide'), $('handMain'), {
+  G, pen: () => penR, setPen: r => { penR = r; }, changed: hwChanged, joinOn: () => joinV() !== 'none',
+  importFile: async () => {
+    const f = await bb.pickHandwriting(), x = readFile(f);
+    if (!x) { if (f) $('hwStat').textContent = 'That file is not a handwriting export'; return false; }
+    useHandwriting(x); hwChanged(); return true;
+  },
+  exportFile: () => bb.exportHandwriting(JSON.stringify({ v: 2, pen: penR, glyphs: G })),
+});
+
 // ---- the AI's tools: run on the tab the CLI turn belongs to, even when another tab is on screen
 async function pageText(t, page) {
   if (!Number.isInteger(page) || page < 1 || page > t.pdf.numPages) throw new Error(`There is no page ${page}: the PDF has ${t.pdf.numPages} pages`);
@@ -171,7 +261,7 @@ const TOOLS = {
   doc_info: t => t.doc.info(),
   page_text: (t, a) => pageText(t, a.page),
   page_image: (t, a) => pageImage(t, a.page),
-  write_line: (t, a) => { const r = t.doc.write(a); t.fresh.add(r.id); if (t === cur()) { viewer.currentPageNumber = a.page; paintLayer(a.page); } return r; },
+  write_line: (t, a) => { const r = t.doc.write(a, 'ai'); t.fresh.add(r.id); if (t === cur()) { viewer.currentPageNumber = a.page; paintLayer(a.page); } return r; },
   edit_line: (t, a) => { const { id, ...c } = a; return t.doc.edit(id, c); },
   delete_line: (t, a) => t.doc.remove(a.id),
 };
@@ -191,7 +281,7 @@ async function outBytes(t) {
   const { PDFDocument, rgb, LineCapStyle } = await import('../node_modules/pdf-lib/dist/pdf-lib.esm.min.js');
   const out = await PDFDocument.load(t.bytes, { ignoreEncryption: true }), pages = out.getPages();
   for (const n of t.doc.lines) {
-    const { strokes } = layout(n.text, G, { size: n.size, width: n.w, join: joinV() });
+    const { strokes } = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0, join: joinV() });
     if (!strokes.length) continue;
     const vp = (await t.pdf.getPage(n.page)).getViewport({ scale: 1 });
     const d = strokes.map(s => pathD(s, (x, y) => { const [px, py] = vp.convertToPdfPoint(n.x + x, n.y + y); return [px, -py]; })).join('');
@@ -210,7 +300,7 @@ $('grip').onpointerdown = e => {
 };
 if (localStorage.getItem('bb-chat')) document.body.style.setProperty('--chat', localStorage.getItem('bb-chat') + 'px');
 
-useHandwriting(await bb.findHandwriting());
+useHandwriting(readFile(await bb.findHandwriting()));
 show(-1);
 openFiles(await bb.initialFiles());
 window.__bb = { tabs, cur, outBytes: async () => [...await outBytes(cur())], tool: (name, args) => TOOLS[name](cur(), args) }; // for the end-to-end check

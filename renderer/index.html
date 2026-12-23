@@ -12,16 +12,25 @@
   <button class="btn" id="open">Open PDF</button>
   <div id="tabs" role="tablist"></div>
   <span class="grow"></span>
-  <button class="btn plain" id="hw" title="Choose your handwriting file (Export from My handwriting in the PDF tool)">Handwriting…</button>
   <span id="hwStat"></span>
   <label class="field">Join <select id="join"><option value="none">Off</option><option value="en">English</option><option value="all">English + Thai</option></select></label>
   <button class="btn" id="save" disabled>Save PDF</button>
 </header>
 <main>
-  <section id="chat" aria-label="Chat"></section>
+  <section id="left">
+    <nav class="keys" role="tablist" aria-label="Panels">
+      <button class="key on" data-p="chat" role="tab" aria-selected="true">CHAT</button>
+      <button class="key" data-p="lines" role="tab" aria-selected="false">LINES</button>
+      <button class="key" data-p="hand" role="tab" aria-selected="false">HAND</button>
+    </nav>
+    <div id="chat" class="panel" aria-label="Chat"></div>
+    <div id="lines" class="panel" aria-label="Lines" hidden></div>
+    <div id="handSide" class="panel" aria-label="My handwriting" hidden></div>
+  </section>
   <div id="grip" title="Drag to resize"></div>
   <section id="docPane" aria-label="Document">
     <div id="vc"><div id="viewer" class="pdfViewer"></div></div>
+    <div id="handMain" hidden></div>
     <div id="empty"><p>Open a PDF, then tell Claude what to write.</p><button class="btn" id="open2">Open PDF</button></div>
   </section>
 </main>

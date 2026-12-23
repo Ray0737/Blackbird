@@ -7,7 +7,8 @@
   "scripts": {
     "start": "electron .",
     "check": "node check/run.mjs",
-    "e2e": "node check/e2e.mjs"
+    "e2e": "node check/e2e.mjs",
+    "ui": "node check/ui.mjs"
   },
   "dependencies": {
     "pdf-lib": "1.17.1",

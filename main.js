@@ -92,7 +92,8 @@ ipcMain.handle('bb:stop', (e, key) => turns.get(key)?.stop());
 
 if (process.env.BB_DATA) app.setPath('userData', process.env.BB_DATA); // test hook: a throwaway data folder
 app.whenReady().then(async () => {
-  store = createStore({ dataDir: app.getPath('userData'), downloads: app.getPath('downloads') });
+  // with the BB_DATA test hook, Downloads is ignored too, so a test never picks up the user's real handwriting
+  store = createStore({ dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
   server = await startServer({ token, call: toRenderer });
   win = new BrowserWindow({
     width: 1400, height: 900, title: 'Blackbird', autoHideMenuBar: true, backgroundColor: '#ffffff',
