@@ -415,7 +415,7 @@ $('save').onclick = async () => { const t = cur(); if (t) await bb.savePdf(t.nam
 // chat pane width: drag the grip, remembered
 $('grip').onpointerdown = e => {
   $('grip').setPointerCapture(e.pointerId);
-  const move = ev => { const w = Math.min(Math.max(ev.clientX, 280), innerWidth * 0.6); document.body.style.setProperty('--chat', w + 'px'); localStorage.setItem('bb-chat', w); };
+  const move = ev => { const w = Math.min(Math.max(ev.clientX, 360), innerWidth * 0.6); document.body.style.setProperty('--chat', w + 'px'); localStorage.setItem('bb-chat', w); };
   $('grip').onpointermove = move; $('grip').onpointerup = () => { $('grip').onpointermove = null; };
 };
 if (localStorage.getItem('bb-chat')) document.body.style.setProperty('--chat', localStorage.getItem('bb-chat') + 'px');

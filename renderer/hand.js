@@ -92,7 +92,7 @@ const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ', SUP_P = '0123456
 const FRAC = { '½': '12', '⅓': '13', '¼': '14', '¾': '34' };
 const NUM = '\uE002', DEN = '\uE003', END = '\uE004', NBS = '\uE005';
 const SCRIPT = { '\uE000': [0.62, -0.17], '\uE001': [0.62, 0.1], [NUM]: [0.72, 0], [DEN]: [0.72, 0] };
-const BAR = 0.6, NUM_DY = -0.15, DEN_DY = 0.2, FPAD = 0.03, FRAC_LINE = 1.45; // bar height, part shifts, bar overhang, taller lines
+const BAR = 0.6, FGAP = 0.06, FPAD = 0.03, FRAC_LINE = 1.45; // bar height, ink gap to the bar, bar overhang, taller lines
 const frac = (a, b) => NUM + a.replace(/ /g, NBS) + END + DEN + b.replace(/ /g, NBS) + END;
 const PART = '\\{((?:[^{}]|\\{[^{}]*\\})*)\\}'; // {…} with one level of {} inside, for {m v^{2}}/{2}
 function mathMarks(t, glyphs) {
@@ -233,14 +233,18 @@ export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natu
           }
           continue;
         }
-        if (c.frac) { // a over a bar over b, each part centred
+        if (c.frac) { // a over a straight bar over b, each part centred, its real ink kept FGAP clear of the bar
           if (x > 0 && x + c.adv > W) { line++; x = 0; }
-          for (const [part, pw, dy] of [[c.num, c.nw, NUM_DY], [c.den, c.dw, DEN_DY]]) {
-            let px = x + (c.w - pw) / 2;
-            for (const p of part) if (!p.skip) { p.sy += dy; draw(p, px, line * LH, strokes, natural); px += p.adv; }
+          const by = line * LH - TRIM + BAR;
+          for (const [part, pw, up] of [[c.num, c.nw, true], [c.den, c.dw, false]]) {
+            const ink = []; let px = x + (c.w - pw) / 2;
+            for (const p of part) if (!p.skip) { draw(p, px, line * LH, ink, natural); px += p.adv; }
+            let lo = Infinity, hi = -Infinity;
+            for (const st of ink) for (let i = 1; i < st.length; i += 2) { lo = Math.min(lo, st[i]); hi = Math.max(hi, st[i]); }
+            const dy = up ? by - FGAP - hi : by + FGAP - lo;
+            for (const st of ink) strokes.push(st.map((v, i) => i % 2 ? v + dy : v));
           }
-          const by = line * LH - TRIM + BAR, wob = natural ? (hash(k) % 5 - 2) * 0.003 : 0;
-          strokes.push([x + FPAD / 2, by, x + c.w / 2, by + wob, x + c.w - FPAD / 2, by - wob]);
+          strokes.push([x + FPAD / 2, by, x + c.w - FPAD / 2, by]);
           prev = null; x += c.adv; maxX = Math.max(maxX, x - GAP); continue;
         }
         if (run) { c.sy += run.dy; if (/[A-Z0-9bdfhklt]/.test(c.c.ch)) run.tall = true; } // a tall subscript pushes the stacked one away
@@ -253,10 +257,12 @@ export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natu
       }
     }
   });
+  let deep = -Infinity; // a deep denominator makes the box taller
+  for (const st of strokes) for (let i = 1; i < st.length; i += 2) deep = Math.max(deep, st[i] + 0.04);
   return {
     strokes: strokes.map(s => s.map(v => v * cell)),
     width: Math.max(0, maxX) * cell,
-    height: (line * LH + BOTTOM - TRIM + (LH > LINE ? DEN_DY : 0)) * cell,
+    height: Math.max(line * LH + BOTTOM - TRIM, deep) * cell,
     missing: [...missing],
   };
 }

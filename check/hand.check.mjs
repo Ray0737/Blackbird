@@ -28,6 +28,15 @@ assert.strictEqual(L('5/0.01').strokes.length, 6, '5/0.01 should stack (5, 0 . 0
 assert.strictEqual(L('{m v^2}/{2}').missing.join(), 'm,v', 'braces or ^ leaked into the text');
 assert.strictEqual(L('2026/12/23').strokes.length, 8, 'a date must stay as written'); // 6 and 3 are not drawn here
 assert.ok(L('1/2').height > L('12').height, 'fraction lines need more height');
+// powers inside a part never touch the bar: each part is measured and kept clear of it, and the bar is dead straight
+for (const t of ['{x}/{10^{10}x}', '{f^{2}}/{2}', '{x_{i}}/{k}']) {
+  const st = L(t).strokes, bar = st.at(-1), yb = bar.filter((_, i) => i % 2);
+  assert.ok(yb.every(v => v === yb[0]), 'bar should be straight');
+  const ink = st.slice(0, -1).map(ys), up = ink.filter(([, b2]) => b2 < yb[0]), down = ink.filter(([a2]) => a2 > yb[0]);
+  assert.strictEqual(up.length + down.length, ink.length, `${t}: a part touches the bar`);
+  assert.ok(up.length && down.length, `${t}: missing a part`);
+  assert.ok(Math.min(...down.map(d => d[0])) - yb[0] < 1.5 && yb[0] - Math.max(...up.map(u => u[1])) < 1.5, `${t}: parts float far from the bar`);
+}
 // a drawn ² is used as drawn
 assert.deepStrictEqual(layout('x²', { ...G, '²': [{ s: [[0, 0, 0.1, 0.1]] }] }, { size: 10, natural: false, join: 'none' }).strokes[1].length, 4);
 console.log('hand ok');

@@ -93,7 +93,7 @@ header{display:flex;align-items:center;gap:8px;height:44px;padding:0 10px;border
 #hwStat.bad{color:var(--red)}
 
 /* ---- layout */
-main{display:grid;grid-template-columns:clamp(260px,var(--chat),60vw) 5px 1fr;min-height:0}
+main{display:grid;grid-template-columns:clamp(360px,var(--chat),60vw) 5px 1fr;min-height:0}
 #grip{cursor:ew-resize;background:var(--line)}
 #grip:hover{background:var(--amber)}
 #left{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--panel)}
