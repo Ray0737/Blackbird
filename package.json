@@ -1,6 +1,6 @@
 {
   "name": "blackbird",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "license": "MIT",
   "description": "Chat with Claude to fill PDFs in your own handwriting",
   "type": "module",
@@ -9,7 +9,8 @@
     "start": "electron .",
     "check": "node check/run.mjs",
     "e2e": "node check/e2e.mjs",
-    "ui": "node check/ui.mjs"
+    "ui": "node check/ui.mjs",
+    "dist": "electron-builder --win nsis"
   },
   "dependencies": {
     "pdf-lib": "1.17.1",
@@ -17,6 +18,30 @@
   },
   "devDependencies": {
     "electron": "^39.0.0",
+    "electron-builder": "^26.18.0",
     "playwright-core": "^1.57.0"
+  },
+  "author": "Ray (Ray0737)",
+  "homepage": "https://learnc0de.vercel.app/blackbird",
+  "build": {
+    "appId": "com.ray0737.blackbird",
+    "productName": "Blackbird",
+    "files": [
+      "main.js",
+      "preload.cjs",
+      "src/**",
+      "renderer/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "renderer/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "artifactName": "Blackbird-Setup.${ext}",
+    "publish": null
   }
 }

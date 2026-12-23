@@ -161,7 +161,7 @@ app.whenReady().then(async () => {
   // Copy, paste and undo in text boxes are Chromium's own on Windows. ponytail: a Mac build needs an Edit menu back
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({
-    width: 1400, height: 900, minWidth: 480, minHeight: 420, title: 'Blackbird', autoHideMenuBar: true, backgroundColor: '#080808',
+    width: 1400, height: 900, minWidth: 480, minHeight: 420, title: 'Blackbird', icon: join(HERE, 'renderer', 'icon.png'), autoHideMenuBar: true, backgroundColor: '#080808',
     webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

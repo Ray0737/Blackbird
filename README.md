@@ -1,3 +1,5 @@
+<img src="renderer/icon.svg" width="56" alt="">
+
 # Blackbird
 
 Fill PDF worksheets in your own handwriting by chatting with an AI.
@@ -5,6 +7,8 @@ Fill PDF worksheets in your own handwriting by chatting with an AI.
 You draw your alphabet once. Then you open a PDF and ask, "answer all the questions on page 9". The AI reads the page, finds where each answer goes and writes it in your handwriting. You can move, resize or change any line yourself, then save a normal PDF.
 
 Blackbird is a desktop app (Electron) that runs on your own computer. Your handwriting and your documents stay on your machine.
+
+**Download:** [Blackbird-Setup.exe for Windows](https://github.com/Ray0737/Blackbird/releases/latest) · **Project page:** [learnc0de.vercel.app/blackbird](https://learnc0de.vercel.app/blackbird), where you can also draw your handwriting in the browser.
 
 ## What it does
 
@@ -61,7 +65,9 @@ API keys are encrypted with Windows' own per-user encryption (Electron `safeStor
 
 ## Getting started
 
-You need Node.js 20 or newer, and Windows (the only system tested so far).
+The easy way: download `Blackbird-Setup.exe` from the [latest release](https://github.com/Ray0737/Blackbird/releases/latest) and run it. Windows may warn that the app is from an unknown publisher, because the installer is not code-signed; choose More info, then Run anyway.
+
+To run it from source you need Node.js 20 or newer, and Windows (the only system tested so far).
 
 ```sh
 npm install
@@ -107,6 +113,14 @@ renderer/
   hand-editor.js   the Hand panel
 check/             checks (see below)
 ```
+
+## Building the installer
+
+```sh
+npm run dist
+```
+
+This writes `dist/Blackbird-Setup.exe` (electron-builder, NSIS). The app icon is `renderer/icon.png`, drawn from `renderer/icon.svg`.
 
 ## Checks
 
