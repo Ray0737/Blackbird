@@ -1,0 +1,41 @@
+// Self-check for the MCP JSON-RPC handler: node check/mcp.check.mjs
+import assert from 'node:assert';
+import { handleRpc, TOOLS } from '../src/mcp.js';
+
+const calls = [];
+const call = async (name, args) => {
+  calls.push([name, args]);
+  if (name === 'page_image') return { image: 'iVBOR' };
+  if (name === 'delete_line') throw new Error('No line with id x');
+  return { id: 'L1', missing: [] };
+};
+const rpc = (method, params, id = 1) => handleRpc({ jsonrpc: '2.0', id, method, params }, call);
+
+const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude' } });
+assert.strictEqual(init.result.protocolVersion, '2025-06-18');
+assert.deepStrictEqual(init.result.capabilities, { tools: {} });
+assert.strictEqual(init.result.serverInfo.name, 'blackbird');
+assert.strictEqual(await handleRpc({ jsonrpc: '2.0', method: 'notifications/initialized' }, call), null);
+
+const list = await rpc('tools/list');
+assert.deepStrictEqual(list.result.tools.map(t => t.name), ['doc_info', 'page_text', 'page_image', 'write_line', 'edit_line', 'delete_line']);
+assert.ok(TOOLS.every(t => t.description && t.inputSchema?.type === 'object'));
+
+const w = await rpc('tools/call', { name: 'write_line', arguments: { page: 1, x: 50, y: 80, text: '4' } }, 7);
+assert.strictEqual(w.id, 7);
+assert.deepStrictEqual(w.result, { content: [{ type: 'text', text: '{"id":"L1","missing":[]}' }] });
+assert.deepStrictEqual(calls.at(-1), ['write_line', { page: 1, x: 50, y: 80, text: '4' }]);
+
+const img = await rpc('tools/call', { name: 'page_image', arguments: { page: 1 } });
+assert.deepStrictEqual(img.result.content, [{ type: 'image', data: 'iVBOR', mimeType: 'image/png' }]);
+
+const bad = await rpc('tools/call', { name: 'delete_line', arguments: { id: 'x' } });
+assert.deepStrictEqual(bad.result, { content: [{ type: 'text', text: 'No line with id x' }], isError: true });
+
+const unknownTool = await rpc('tools/call', { name: 'rm_rf', arguments: {} });
+assert.strictEqual(unknownTool.result.isError, true);
+assert.strictEqual(calls.at(-1)[0], 'delete_line', 'unknown tool reached the document');
+
+assert.strictEqual((await rpc('resources/list')).error.code, -32601);
+assert.strictEqual((await rpc('ping')).result && typeof (await rpc('ping')).result, 'object');
+console.log('mcp ok');
