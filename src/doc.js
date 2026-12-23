@@ -27,7 +27,9 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn }) {
       if (typeof c.text !== 'string' || !c.text.trim() || c.text.length > 2000) throw new Error('text must be 1 to 2000 characters');
       l.text = c.text;
     }
+    if (c.by !== undefined) throw new Error('by cannot be changed');
     if (c.size !== undefined) l.size = range(c.size, 'size', 4, 200);
+    if (c.spacing !== undefined) l.ls = range(c.spacing, 'spacing', -0.5, 2);
     if (c.width !== undefined) l.w = range(c.width, 'width', 10, 5000);
     if (c.w !== undefined) l.w = range(c.w, 'width', 10, 5000);
     if (c.color !== undefined) {
@@ -43,16 +45,17 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn }) {
     if (i < 0) throw new Error(`No line with id ${id}`);
     return i;
   };
-  const missing = l => layoutFn(l.text, glyphs, { size: l.size, width: l.w }).missing;
+  const missing = l => layoutFn(l.text, glyphs, { size: l.size, width: l.w, spacing: l.ls || 0 }).missing;
 
   return {
     get lines() { return list; },
     onChange: f => subs.push(f),
     info: () => ({ pages: pages.map((p, i) => ({ page: i + 1, w: p.w, h: p.h })), lines: list.map(l => ({ ...l })) }),
-    write(a) {
+    // by = who wrote it: 'you' (the person, from the Lines tab) or 'ai' (a tool call); it never changes afterwards
+    write(a, by = 'you') {
       if (a.text === undefined) throw new Error('text must be 1 to 2000 characters');
       if (a.x === undefined || a.y === undefined) throw new Error('x and y are needed');
-      const l = check({ id: '', page: a.page, x: 0, y: 0, text: '', size: 16, w: 240, color: '#111111' }, a);
+      const l = check({ id: '', page: a.page, x: 0, y: 0, text: '', size: 16, w: 240, ls: 0, color: '#111111', by: by === 'ai' ? 'ai' : 'you' }, a);
       l.id = 'L' + (++n).toString(36);
       list.push(l); changed();
       return { id: l.id, missing: missing(l) };

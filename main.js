@@ -56,6 +56,16 @@ ipcMain.handle('bb:savePdf', async (e, name, bytes) => {
   return r.filePath;
 });
 ipcMain.handle('bb:findHandwriting', () => store.findHandwriting());
+ipcMain.handle('bb:saveHandwriting', (e, text) => {
+  if (typeof text !== 'string' || text.length > 50e6) throw new Error('bad handwriting');
+  store.saveHandwriting(text);
+});
+ipcMain.handle('bb:exportHandwriting', async (e, text) => {
+  const r = await dialog.showSaveDialog(win, { defaultPath: join(app.getPath('downloads'), 'my-handwriting.json'), filters: [{ name: 'Handwriting export', extensions: ['json'] }] });
+  if (r.canceled) return null;
+  writeFileSync(r.filePath, String(text));
+  return r.filePath;
+});
 ipcMain.handle('bb:pickHandwriting', async () => {
   const r = await dialog.showOpenDialog(win, { filters: [{ name: 'Handwriting export', extensions: ['json'] }], properties: ['openFile'] });
   if (r.canceled) return null;

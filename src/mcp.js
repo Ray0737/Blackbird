@@ -7,6 +7,7 @@ const page = { type: 'integer', minimum: 1, description: 'Page number, from 1' }
 const style = {
   size: num('Handwriting size in points, 4 to 200. Default 16, about a normal pen'),
   width: num('Box width in points, 10 to 5000. Text wraps inside it. Default 240'),
+  spacing: num('Extra gap between letters in font sizes, -0.5 to 2. Default 0'),
   color: { type: 'string', description: 'Ink colour as #rrggbb. Default #111111' },
 };
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });

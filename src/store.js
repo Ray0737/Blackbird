@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSy
 import { join } from 'node:path';
 
 export function createStore({ dataDir, downloads }) {
-  const docs = join(dataDir, 'docs'), settingsFile = join(dataDir, 'settings.json');
+  const docs = join(dataDir, 'docs'), settingsFile = join(dataDir, 'settings.json'), ownHw = join(dataDir, 'handwriting.json');
   mkdirSync(docs, { recursive: true });
   const readJson = (f, def) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return def; } };
   // write a temp file then rename, so a crash mid-write never leaves half a file
@@ -19,9 +19,11 @@ export function createStore({ dataDir, downloads }) {
     loadState: key => ({ lines: [], session: null, ...readJson(docFile(key), {}) }),
     saveState: (key, state) => writeJson(docFile(key), { lines: state.lines, session: state.session ?? null }),
     rememberHandwriting: path => writeJson(settingsFile, { ...settings(), handwriting: path }),
+    // handwriting drawn or imported in Blackbird: its own copy, used before any other file
+    saveHandwriting: text => { writeFileSync(ownHw + '.tmp', text); renameSync(ownHw + '.tmp', ownHw); },
     // -> { path, text } or null
     findHandwriting() {
-      const pick = [settings().handwriting];
+      const pick = [ownHw, settings().handwriting];
       if (existsSync(downloads)) pick.push(readdirSync(downloads).filter(n => /^my-handwriting.*\.json$/i.test(n))
         .map(n => join(downloads, n)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]);
       const path = pick.find(p => p && existsSync(p));

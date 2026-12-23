@@ -9,7 +9,7 @@ const d = mk();
 let changes = 0; d.onChange(() => changes++);
 const a = d.write({ page: 1, x: 50, y: 100, text: 'four' });
 assert.match(a.id, /^L\w+$/); assert.deepStrictEqual(a.missing, []);
-assert.deepStrictEqual(d.lines[0], { id: a.id, page: 1, x: 50, y: 100, text: 'four', size: 16, w: 240, color: '#111111' });
+assert.deepStrictEqual(d.lines[0], { id: a.id, page: 1, x: 50, y: 100, text: 'four', size: 16, w: 240, ls: 0, color: '#111111', by: 'you' });
 assert.deepStrictEqual(d.write({ page: 2, x: 0, y: 0, text: 'aZb' }).missing, ['Z']);
 assert.strictEqual(changes, 2);
 
@@ -49,4 +49,14 @@ assert.strictEqual(d.lines.length, n);
 const d2 = mk(d.lines.map(l => ({ ...l })));
 assert.notStrictEqual(d2.write({ page: 1, x: 1, y: 1, text: 'x' }).id, a.id);
 assert.strictEqual(new Set(d2.lines.map(l => l.id)).size, d2.lines.length);
+// spacing (letter gap in font sizes) and who wrote the line
+const d3 = mk();
+const s1 = d3.write({ page: 1, x: 1, y: 1, text: 'x', spacing: 0.3 }, 'ai');
+assert.strictEqual(d3.lines[0].ls, 0.3); assert.strictEqual(d3.lines[0].by, 'ai');
+assert.strictEqual(d3.lines[0].ls, 0.3);
+d3.write({ page: 1, x: 1, y: 1, text: 'y' });
+assert.strictEqual(d3.lines[1].by, 'you'); assert.strictEqual(d3.lines[1].ls, 0);
+d3.edit(s1.id, { spacing: -0.1 }); assert.strictEqual(d3.lines[0].ls, -0.1);
+assert.throws(() => d3.edit(s1.id, { spacing: 3 }), /spacing/);
+assert.throws(() => d3.edit(s1.id, { by: 'you' }), /by/); // the AI cannot relabel a line
 console.log('doc ok');

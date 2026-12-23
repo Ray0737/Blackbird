@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('bb', {
   savePdf: (name, bytes) => call('savePdf', name, bytes),
   findHandwriting: () => call('findHandwriting'),
   pickHandwriting: () => call('pickHandwriting'),
+  saveHandwriting: text => call('saveHandwriting', text),
+  exportHandwriting: text => call('exportHandwriting', text),
   send: (key, text, opts) => call('send', key, text, opts),
   stop: key => call('stop', key),
   onItem: f => ipcRenderer.on('bb:item', (e, key, item) => f(key, item)),

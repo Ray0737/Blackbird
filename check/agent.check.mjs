@@ -54,5 +54,9 @@ try {
   const mine = join(dir, 'mine.json'); writeFileSync(mine, '{"v":1,"glyphs":{"b":[]}}');
   st.rememberHandwriting(mine);
   assert.deepStrictEqual(JSON.parse(st.findHandwriting().text).glyphs, { b: [] });
+  // handwriting drawn in Blackbird is kept in its own file and wins over everything else
+  st.saveHandwriting('{"v":2,"glyphs":{"c":[]}}');
+  assert.deepStrictEqual(JSON.parse(st.findHandwriting().text).glyphs, { c: [] });
+  assert.match(st.findHandwriting().path, /handwriting\.json$/);
 } finally { rmSync(dir, { recursive: true, force: true }); }
 console.log('agent ok');

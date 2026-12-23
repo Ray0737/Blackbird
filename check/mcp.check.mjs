@@ -20,6 +20,7 @@ assert.strictEqual(await handleRpc({ jsonrpc: '2.0', method: 'notifications/init
 const list = await rpc('tools/list');
 assert.deepStrictEqual(list.result.tools.map(t => t.name), ['doc_info', 'page_text', 'page_image', 'write_line', 'edit_line', 'delete_line']);
 assert.ok(TOOLS.every(t => t.description && t.inputSchema?.type === 'object'));
+assert.ok(TOOLS.find(t => t.name === 'write_line').inputSchema.properties.spacing, 'no spacing on write_line');
 
 const w = await rpc('tools/call', { name: 'write_line', arguments: { page: 1, x: 50, y: 80, text: '4' } }, 7);
 assert.strictEqual(w.id, 7);
