@@ -16,8 +16,9 @@ export function createStore({ dataDir, downloads }) {
   const settings = () => readJson(settingsFile, {});
 
   return {
-    loadState: key => ({ lines: [], session: null, ...readJson(docFile(key), {}) }),
-    saveState: (key, state) => writeJson(docFile(key), { lines: state.lines, session: state.session ?? null }),
+    loadState: key => ({ lines: [], chats: [], cid: null, ...readJson(docFile(key), {}) }),
+    // chats: every conversation on the PDF with its log; an older file's lone "session" is read once by the page
+    saveState: (key, state) => writeJson(docFile(key), { lines: state.lines, chats: Array.isArray(state.chats) ? state.chats : [], cid: state.cid ?? null }),
     rememberHandwriting: path => writeJson(settingsFile, { ...settings(), handwriting: path }),
     // handwriting drawn or imported in Blackbird: its own copy, used before any other file
     saveHandwriting: text => { writeFileSync(ownHw + '.tmp', text); renameSync(ownHw + '.tmp', ownHw); },

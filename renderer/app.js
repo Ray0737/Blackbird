@@ -46,6 +46,12 @@ link.setViewer(viewer);
 bus.on('pagesinit', () => { viewer.currentScaleValue = 'page-width'; });
 bus.on('pagerendered', e => paintLayer(e.pageNumber));
 new ResizeObserver(() => { if (cur()) viewer.currentScaleValue = viewer.currentScaleValue; }).observe(vc);
+// zoom: - and + step 20%, the % button fits the width again, Ctrl+scroll zooms too
+const zoomBy = f => { if (cur()) viewer.currentScale = Math.min(4, Math.max(0.25, viewer.currentScale * f)); };
+$('zIn').onclick = () => zoomBy(1.2); $('zOut').onclick = () => zoomBy(1 / 1.2);
+$('zPct').onclick = () => { if (cur()) viewer.currentScaleValue = 'page-width'; };
+bus.on('scalechanging', e => { $('zPct').textContent = Math.round(e.scale * 100) + '%'; });
+vc.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1); } }, { passive: false });
 
 // ---- tabs
 const tabs = []; let active = -1;
@@ -58,22 +64,33 @@ async function openFiles(files) {
     const pages = [];
     for (let i = 1; i <= pdf.numPages; i++) { const v = (await pdf.getPage(i)).getViewport({ scale: 1 }); pages.push({ w: v.width, h: v.height }); }
     const st = await bb.loadState(f.key);
-    const t = { ...f, pdf, session: st.session, fresh: new Set() };
+    // chats: every conversation on this PDF, { cid, sid (the CLI session to resume), title, at, log: chat items }
+    const chats = st.chats?.length ? st.chats : st.session ? [{ cid: 'c0', sid: st.session, title: 'Earlier chat', at: Date.now(), log: [] }] : [];
+    const t = { ...f, pdf, chats, cid: chats.some(c => c.cid === st.cid) ? st.cid : chats.at(-1)?.cid ?? null, fresh: new Set() };
     t.doc = createDoc({ pages, lines: st.lines, glyphs: G, layoutFn: (text, g, o) => layout(text, G, { ...o, join: joinV() }) });
     t.doc.onChange(() => { save(t); if (t === cur()) { paintAll(); renderLines(); } });
     t.chat = createChat($('chat'), {
-      send: (text, opts) => bb.send(t.key, text, { ...opts, session: t.session }),
+      send: (text, opts) => {
+        let c = chatOf(t);
+        if (!c) { c = { cid: Date.now().toString(36), sid: null, title: text.replace(/\s+/g, ' ').slice(0, 48), at: Date.now(), log: [] }; t.chats.push(c); t.cid = c.cid; }
+        c.log.push({ kind: 'you', text }); c.at = Date.now(); t.turn = c; save(t); t.chat.setHist(t.chats, t.cid);
+        return bb.send(t.key, text, { ...opts, session: c.sid });
+      },
       stop: () => bb.stop(t.key),
+      pick: cid => { t.cid = cid; t.chat.load(chatOf(t)?.log ?? []); t.chat.setHist(t.chats, t.cid); save(t); },
+      fresh: () => { t.cid = null; t.chat.load([]); t.chat.setHist(t.chats, null); save(t); },
     });
+    t.chat.load(chatOf(t)?.log ?? []); t.chat.setHist(t.chats, t.cid);
     tabs.push(t); show(tabs.length - 1);
   }
 }
 let saveT = new Map();
-const save = t => { clearTimeout(saveT.get(t)); saveT.set(t, setTimeout(() => bb.saveState(t.key, { lines: t.doc.lines, session: t.session }), 300)); };
+const save = t => { clearTimeout(saveT.get(t)); saveT.set(t, setTimeout(() => bb.saveState(t.key, { lines: t.doc.lines, chats: t.chats, cid: t.cid }), 300)); };
+const chatOf = t => t.chats.find(c => c.cid === t.cid);
 function show(i) {
   active = i; select(null);
   const t = cur();
-  $('empty').hidden = !!t; $('save').disabled = !t;
+  $('empty').hidden = !!t; $('save').disabled = !t; $('zoom').hidden = !t;
   viewer.setDocument(t?.pdf ?? null); link.setDocument(t?.pdf ?? null, null);
   for (const x of tabs) x.chat.el.hidden = x !== t;
   renderTabs(); renderLines();
@@ -115,7 +132,7 @@ function paintLayer(num) {
     el.className = 'note' + (picked.has(n.id) ? ' sel' : '') + (t.fresh.has(n.id) ? ' new' : ''); el.dataset.id = n.id;
     paintNote(el, n); return el;
   }));
-  t.fresh.clear();
+  t.fresh.clear(); groupBox();
 }
 const paintAll = () => { if (cur()) for (let i = 1; i <= cur().pdf.numPages; i++) paintLayer(i); };
 const lineOf = id => cur()?.doc.lines.find(l => l.id === id);
@@ -130,6 +147,21 @@ function mark() { // show the selection on the page and in Lines
   document.querySelectorAll('.note').forEach(x => x.classList.toggle('sel', picked.has(x.dataset.id)));
   document.querySelectorAll('.lrow').forEach(x => x.classList.toggle('on', picked.has(x.dataset.id)));
   if (sel) document.querySelector(`.lrow[data-id="${sel}"]`)?.scrollIntoView({ block: 'nearest' });
+  groupBox();
+}
+// two or more picked: one box around them on each page (dragging inside it moves them all, its corner scales them all)
+function groupBox() {
+  document.querySelectorAll('.gbox').forEach(b => b.remove());
+  document.body.classList.toggle('grp', picked.size > 1);
+  if (picked.size < 2) return;
+  for (const L of document.querySelectorAll('.hwl')) {
+    const ns = [...L.querySelectorAll('.note')].filter(n => picked.has(n.dataset.id)); if (!ns.length) continue;
+    const o = L.getBoundingClientRect(), sf = sfOf(L.closest('.page')), b = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
+    for (const n of ns) { const r = n.getBoundingClientRect(); b.l = Math.min(b.l, r.left); b.t = Math.min(b.t, r.top); b.r = Math.max(b.r, r.right); b.b = Math.max(b.b, r.bottom); }
+    const P = 6, g = Object.assign(document.createElement('div'), { className: 'gbox', innerHTML: '<i class="hc"></i>' });
+    g.style.cssText = `left:${calc((b.l - o.left) / sf - P)};top:${calc((b.t - o.top) / sf - P)};width:${calc((b.r - b.l) / sf + 2 * P)};height:${calc((b.b - b.t) / sf + 2 * P)}`;
+    L.prepend(g); // behind the lines: a line inside still takes its own click
+  }
 }
 
 // Shift/Ctrl+click or drag a box on the page to pick several lines. Dragging any picked line moves them all;
@@ -137,7 +169,8 @@ function mark() { // show the selection on the page and in Lines
 // The doc gets one edit per line when the drag ends.
 const boxOf = (a, b) => ({ left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) });
 vc.addEventListener('pointerdown', e => {
-  const el = e.target.closest('.note'), add = e.shiftKey || e.ctrlKey || e.metaKey;
+  const gb = e.target.closest('.gbox'), add = !gb && (e.shiftKey || e.ctrlKey || e.metaKey);
+  const el = e.target.closest('.note') || gb && [...gb.parentElement.querySelectorAll('.note')].find(n => picked.has(n.dataset.id));
   if (!el) {
     if (!add) select(null);
     if (!e.target.closest('.page') || e.button) return;
@@ -155,22 +188,25 @@ vc.addEventListener('pointerdown', e => {
   }).filter(Boolean);
   const anchor = {}; // the group's top-left on each page: scaling keeps it still
   for (const { s } of items) { const a = anchor[s.page] ||= { x: s.x, y: s.y }; a.x = Math.min(a.x, s.x); a.y = Math.min(a.y, s.y); }
+  const main = items.find(it => it.s.id === sel), ext = { w: 0, h: 0 }; // the group's size on the dragged line's page
+  for (const { s } of items) if (s.page === main?.s.page) { const a = anchor[s.page]; ext.w = Math.max(ext.w, s.x + s.w - a.x); ext.h = Math.max(ext.h, s.y + s.h - a.y); }
   items.forEach(it => { it.el.closest('.page').style.zIndex = 3; });
-  drag = { id: el.dataset.id, mode, x: e.clientX, y: e.clientY, sf, items, anchor, main: items.find(it => it.s.id === sel), moved: false };
+  drag = { id: el.dataset.id, mode, x: e.clientX, y: e.clientY, sf, items, anchor, main, ext, box: !!gb, moved: false };
 });
 addEventListener('pointermove', e => {
   if (band) { const r = boxOf(band, { x: e.clientX, y: e.clientY }); Object.assign(band.el.style, { left: r.left + 'px', top: r.top + 'px', width: r.right - r.left + 'px', height: r.bottom - r.top + 'px' }); return; }
   if (!drag?.main) return;
-  const { mode, items, anchor } = drag, dx = (e.clientX - drag.x) / drag.sf, dy = (e.clientY - drag.y) / drag.sf, ms = drag.main.s;
+  const { mode, items, anchor, ext } = drag, dx = (e.clientX - drag.x) / drag.sf, dy = (e.clientY - drag.y) / drag.sf, ms = drag.main.s;
   drag.moved ||= Math.hypot(dx, dy) > 1;
   let k = 1;
-  if (mode === 'scale') { k = 1 + (dx * ms.w + dy * ms.h) / (ms.w * ms.w + ms.h * ms.h); if (!Number.isFinite(k)) return; k = Math.min(120 / ms.size, Math.max(6 / ms.size, k)); }
+  if (mode === 'scale') { k = 1 + (dx * ext.w + dy * ext.h) / (ext.w * ext.w + ext.h * ext.h); if (!Number.isFinite(k)) return; k = Math.min(120 / ms.size, Math.max(6 / ms.size, k)); }
   for (const { s, n, el } of items) {
     if (mode === 'move') { n.x = s.x + dx; n.y = s.y + dy; }
     else if (mode === 'width') n.w = Math.max(n.size * CELL * 0.4, s.w + dx);
     else { const a = anchor[s.page]; n.size = Math.min(200, Math.max(4, s.size * k)); n.w = Math.max(10, s.w * k); n.x = a.x + (s.x - a.x) * k; n.y = a.y + (s.y - a.y) * k; }
     paintNote(el, n);
   }
+  groupBox();
 });
 addEventListener('pointerup', e => {
   if (band) { // pick every line the box touches
@@ -181,9 +217,9 @@ addEventListener('pointerup', e => {
     sel = [...picked].at(-1) ?? null; return mark();
   }
   if (!drag) return;
-  const { mode, sf, items, moved, id } = drag; drag = null;
+  const { mode, sf, items, moved, id, box } = drag; drag = null;
   items.forEach(it => { it.el.closest('.page').style.zIndex = ''; });
-  if (!moved) { if (items.length > 1 && mode === 'move') select(id); return; } // a plain click on a picked line: just that one
+  if (!moved) { if (items.length > 1 && mode === 'move' && !box) select(id); return; } // a plain click on a picked line: just that one
   // one line dropped on another page moves there (ponytail: a group stays on its own pages)
   const to = mode === 'move' && items.length === 1 && document.elementsFromPoint(e.clientX, e.clientY).find(x => x.classList?.contains('page') && x.dataset.pageNumber);
   if (to && +to.dataset.pageNumber !== items[0].n.page) {
@@ -200,6 +236,7 @@ addEventListener('keydown', e => {
   if (e.target.closest('textarea,input,dialog')) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && picked.size) { const ids = [...picked]; select(null); ids.forEach(id => cur().doc.remove(id)); }
   if (e.key === 'Escape') select(null);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && cur()) { e.preventDefault(); setTimeout(() => getSelection().removeAllRanges()); picked.clear(); cur().doc.lines.forEach(l => picked.add(l.id)); sel = [...picked].at(-1) ?? null; mark(); }
 });
 function editLine(id) {
   const n = lineOf(id); if (!n) return;
@@ -226,10 +263,17 @@ function rowHTML(n, i, np) {
       <span class="lbl">Spacing</span><input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}" aria-label="Spacing"><span class="val">${(+(n.ls || 0)).toFixed(2)}</span>
       <span class="lbl">Ink</span><span class="inks">${INKS.map(c => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" aria-label="Ink ${c}"></button>`).join('')}</span></div></div>`;
 }
+let lq = '', lpg = 0; // Lines search text and page filter (0 = all pages)
 function renderLines() {
-  const t = cur(), box = $('lines');
+  const t = cur(), box = $('lineList');
+  $('lines').querySelector('.lbar').hidden = !t;
   if (!t) { box.innerHTML = `<div class="emptybox sm">${icon('lines')}<p>Open a PDF to see its lines here.</p></div>`; linesSig = ''; return; }
-  const sig = t.key + t.doc.lines.map(l => l.id + l.page).join();
+  const pg = $('lpg'), np = t.pdf.numPages;
+  if (+pg.dataset.n !== np) { // another PDF: its own page list
+    pg.innerHTML = `<option value="0">All pages</option>` + [...Array(np)].map((_, k) => `<option value="${k + 1}">Page ${k + 1}</option>`).join('');
+    pg.dataset.n = np; if (lpg > np) lpg = 0; pg.value = lpg; pg.dd?.paint();
+  }
+  const sig = t.key + lq + '|' + lpg + t.doc.lines.map(l => l.id + l.page).join();
   // a row being typed in keeps its focus: only rebuild when lines were added, removed or moved to another page
   if (sig === linesSig && box.contains(document.activeElement)) {
     for (const n of t.doc.lines) {
@@ -241,12 +285,17 @@ function renderLines() {
     return;
   }
   linesSig = sig;
-  const byPage = new Map(); t.doc.lines.forEach(n => byPage.set(n.page, [...(byPage.get(n.page) || []), n]));
-  let i = 0;
-  box.innerHTML = [...byPage.keys()].sort((a, b) => a - b).map(p => `<div class="sec"><span class="lbl">Page ${p}</span><span class="n">${byPage.get(p).length}</span></div>` + byPage.get(p).map(n => rowHTML(n, i++, t.pdf.numPages)).join('')).join('')
+  const all = [...t.doc.lines].sort((a, b) => a.page - b.page), q = lq.trim().toLowerCase(); // numbers stay the same while filtering
+  const byPage = new Map();
+  all.forEach((n, i) => { if ((!lpg || n.page === lpg) && (!q || n.text.toLowerCase().includes(q))) byPage.set(n.page, [...(byPage.get(n.page) || []), [n, i]]); });
+  box.innerHTML = (all.length && !byPage.size ? `<div class="emptybox sm">${icon('search')}<p>No line matches${q ? ` "${esc(lq.trim())}"` : ''}${lpg ? ` on page ${lpg}` : ''}.</p></div>` : '')
+    + [...byPage.keys()].sort((a, b) => a - b).map(p => `<div class="sec"><span class="lbl">Page ${p}</span><span class="n">${byPage.get(p).length}</span></div>` + byPage.get(p).map(([n, i]) => rowHTML(n, i, np)).join('')).join('')
     + `<button class="btn" id="addLine" title="Adds it to the page in view; drag it to any page">${icon('plus')}New line</button>`;
   box.querySelectorAll('textarea').forEach(grow); box.querySelectorAll('select[data-k="page"]').forEach(s => dropdown(s, 'page'));
 }
+$('lq').oninput = e => { lq = e.target.value; renderLines(); };
+$('lpg').onchange = e => { lpg = +e.target.value; renderLines(); if (lpg) viewer.currentPageNumber = lpg; };
+dropdown($('lpg'), 'page');
 const grow = ta => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
 const rowId = e => e.target.closest('.lrow')?.dataset.id;
 $('lines').addEventListener('input', e => {
@@ -266,7 +315,8 @@ function movePage(t, id, p) { // keep x/y, pulled inside the new page if it is s
 $('lines').addEventListener('click', e => {
   const t = cur(); if (!t) return;
   if (e.target.closest('#addLine')) {
-    const p = viewer.currentPageNumber || 1, pg = t.doc.info().pages[p - 1], div = viewer.getPageView(p - 1)?.div;
+    lq = $('lq').value = ''; // a search could hide the new line
+    const p = lpg || viewer.currentPageNumber || 1, pg = t.doc.info().pages[p - 1], div = viewer.getPageView(p - 1)?.div;
     let y = pg.h * 0.4;
     if (div) { const r = div.getBoundingClientRect(), v = vc.getBoundingClientRect(); y = (v.top + v.height / 2 - r.top) / sfOf(div); }
     const { id } = t.doc.write({ page: p, x: Math.round(pg.w * 0.1), y: Math.round(Math.min(Math.max(y, 0), pg.h - 20)), text: 'New line' });
@@ -339,8 +389,11 @@ bb.onTool(async (id, key, name, args) => {
 });
 bb.onItem((key, item) => {
   const t = tabOf(key); if (!t) return;
-  if (item.kind === 'init' && item.session) { t.session = item.session; save(t); }
-  t.chat.add(item);
+  const c = t.turn; // the chat this turn was sent from (switching chats waits until it is done)
+  if (item.kind === 'init') { if (c && item.session) c.sid = item.session; }
+  else c?.log.push(item);
+  if (item.kind === 'done') t.turn = null;
+  save(t); t.chat.add(item);
 });
 
 // ---- save: the original PDF plus every line drawn in as vector strokes (same as pdf.html)

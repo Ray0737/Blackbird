@@ -11,16 +11,24 @@ const stepText = (name, a = {}) => {
   return a.page ? `${base} ${a.page}${a.text ? ': ' + String(a.text).slice(0, 40) : ''}` : base;
 };
 
-// send(text, { model, effort }) starts a turn; stop() ends it. Returns { el, add(item) } — add() takes parse.js items.
-export function createChat(parent, { send, stop }) {
+// send(text, { model, effort }) starts a turn; stop() ends it. pick(cid) / fresh() switch chats from the history list.
+// Returns { el, add(item), load(items), setHist(chats, cid) }. add() takes parse.js items plus { kind: 'you', text }.
+const HINT = '<p class="hint">Tell Claude what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."</p>';
+const when = at => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+export function createChat(parent, { send, stop, pick: pickChat, fresh }) {
   const el = document.createElement('div');
   el.style.cssText = 'display:flex;flex-direction:column;min-height:0;flex:1';
   const pick = (id, list, key, def) => `<select data-k="${key}" aria-label="${id}">${list.map(([v, t]) => `<option value="${v}"${(localStorage.getItem(key) || def) === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
-  el.innerHTML = `<div class="log"><p class="hint">Tell Claude what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."</p></div>
+  el.innerHTML = `<div class="chead"><select data-k="hist" aria-label="Chat history"></select><button class="btn sm" data-a="new" title="Start a new chat">${icon('plus')}New chat</button></div>
+    <div class="log">${HINT}</div>
     <div class="box"><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
     <div class="row">${pick('Model', MODELS, 'bb-model', 'sonnet')}${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}<span class="grow"></span><button class="btn primary send" title="Send (Enter)">${icon('send')}Send</button></div></div>`;
   parent.append(el);
   const log = el.querySelector('.log'), ta = el.querySelector('textarea'), btn = el.querySelector('.send');
+  const hist = el.querySelector('[data-k="hist"]'), newBtn = el.querySelector('[data-a="new"]');
+  dropdown(hist, 'clock');
+  hist.onchange = () => pickChat(hist.value);
+  newBtn.onclick = () => fresh();
   dropdown(el.querySelector('[data-k="bb-model"]'), 'chip'); dropdown(el.querySelector('[data-k="bb-effort"]'), 'gauge');
   let busy = false, block = null, steps = null; // block = the reply being written; steps = the open steps group
 
@@ -29,6 +37,7 @@ export function createChat(parent, { send, stop }) {
   const setBusy = b => {
     busy = b; btn.innerHTML = b ? `${icon('stop')}Stop` : `${icon('send')}Send`; btn.className = b ? 'btn danger solid send' : 'btn primary send'; btn.title = b ? 'Stop Claude' : 'Send (Enter)';
     log.querySelector('.busy')?.remove();
+    newBtn.disabled = hist.nextElementSibling.disabled = b; // one chat at a time while Claude works
     if (b) put('busy', 'Working…'); else ta.focus();
   };
   const keepBusyLast = () => { const w = log.querySelector('.busy'); if (w) { log.append(w); scroll(); } };
@@ -36,16 +45,17 @@ export function createChat(parent, { send, stop }) {
   function go() {
     if (busy) return stop();
     const text = ta.value.trim(); if (!text) return;
-    ta.value = ''; block = steps = null;
-    put('you', esc(text)); setBusy(true);
+    ta.value = '';
     send(text, { model: el.querySelector('[data-k="bb-model"]').value, effort: el.querySelector('[data-k="bb-effort"]').value });
+    add({ kind: 'you', text }); setBusy(true);
   }
   btn.onclick = go;
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } });
-  el.querySelectorAll('select').forEach(s => s.onchange = () => localStorage.setItem(s.dataset.k, s.value));
+  el.querySelectorAll('.row select').forEach(s => s.onchange = () => localStorage.setItem(s.dataset.k, s.value));
 
   function add(it) {
-    if (it.kind === 'text') {
+    if (it.kind === 'you') { put('you', esc(it.text)); block = steps = null; }
+    else if (it.kind === 'text') {
       if (!block) { block = put('ai', ''); block.src = ''; steps = null; }
       block.src += (block.src ? '\n\n' : '') + it.text; block.innerHTML = md(block.src);
     } else if (it.kind === 'tool') {
@@ -61,5 +71,11 @@ export function createChat(parent, { send, stop }) {
     }
     keepBusyLast();
   }
-  return { el, add };
+  const load = items => { log.innerHTML = HINT; block = steps = null; items.forEach(add); scroll(); };
+  const setHist = (chats, cid) => {
+    hist.innerHTML = (cid ? '' : '<option value="">New chat</option>') + chats.slice().reverse()
+      .map(c => `<option value="${esc(c.cid)}">${esc(c.title)} · ${when(c.at)}</option>`).join('');
+    hist.value = cid || ''; hist.dd.paint();
+  };
+  return { el, add, load, setHist };
 }

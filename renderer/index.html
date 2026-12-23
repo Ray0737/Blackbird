@@ -36,6 +36,10 @@
     <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2-5M5 4v4h4"/></symbol>
     <symbol id="i-chip" viewBox="0 0 24 24"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
     <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0M12 18l4-6"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 0 0 12 6 6 0 1 0 0-12zM15 15l5 5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16zM12 8v4l3 2"/></symbol>
     <symbol id="i-ink" viewBox="0 0 24 24"><path d="M12 3l6 9a6 6 0 1 1-12 0z"/></symbol>
   </defs>
 </svg>
@@ -56,12 +60,13 @@
       <button class="key" data-p="hand" role="tab" aria-selected="false"><svg class="i"><use href="#i-pen"/></svg>Hand</button>
     </nav>
     <div id="chat" class="panel" aria-label="Chat"></div>
-    <div id="lines" class="panel" aria-label="Lines" hidden></div>
+    <div id="lines" class="panel" aria-label="Lines" hidden><div class="lbar"><svg class="i"><use href="#i-search"/></svg><input id="lq" type="search" placeholder="Search lines" aria-label="Search lines" spellcheck="false"><select id="lpg" aria-label="Show page"><option value="0">All pages</option></select></div><div id="lineList"></div></div>
     <div id="handSide" class="panel" aria-label="My handwriting" hidden></div>
   </section>
   <div id="grip" title="Drag to resize"></div>
   <section id="docPane" aria-label="Document">
     <div id="vc"><div id="viewer" class="pdfViewer"></div></div>
+    <div id="zoom" hidden><button class="btn sq" id="zOut" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out"><svg class="i"><use href="#i-minus"/></svg></button><button class="btn" id="zPct" title="Fit to width">100%</button><button class="btn sq" id="zIn" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in"><svg class="i"><use href="#i-plus"/></svg></button></div>
     <div id="handMain" hidden></div>
     <div id="empty"><div class="emptybox"><svg class="i big"><use href="#i-page"/></svg><span class="lbl">No document</span><p>Open a PDF, then tell Claude what to write.</p><button class="btn primary" id="open2"><svg class="i"><use href="#i-open"/></svg>Open PDF</button></div></div>
   </section>

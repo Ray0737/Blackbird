@@ -43,9 +43,10 @@ try {
   // store: lines per PDF survive, handwriting = remembered file, else newest Downloads/my-handwriting*.json
   const dl = join(dir, 'Downloads'); mkdirSync(dl);
   const st = createStore({ dataDir: join(dir, 'data'), downloads: dl });
-  assert.deepStrictEqual(st.loadState('abcdef12'), { lines: [], session: null });
-  st.saveState('abcdef12', { lines: [{ id: 'L1' }], session: 's1' });
-  assert.deepStrictEqual(createStore({ dataDir: join(dir, 'data'), downloads: dl }).loadState('abcdef12'), { lines: [{ id: 'L1' }], session: 's1' });
+  assert.deepStrictEqual(st.loadState('abcdef12'), { lines: [], chats: [], cid: null });
+  const chats = [{ cid: 'a', sid: 's1', title: 'hi', at: 1, log: [{ kind: 'you', text: 'hi' }, { kind: 'done', ok: true }] }];
+  st.saveState('abcdef12', { lines: [{ id: 'L1' }], chats, cid: 'a' });
+  assert.deepStrictEqual(createStore({ dataDir: join(dir, 'data'), downloads: dl }).loadState('abcdef12'), { lines: [{ id: 'L1' }], chats, cid: 'a' });
   assert.throws(() => st.loadState('../evil'), /key/);
   assert.strictEqual(st.findHandwriting(), null);
   writeFileSync(join(dl, 'my-handwriting.json'), '{"v":2,"glyphs":{}}'); utimesSync(join(dl, 'my-handwriting.json'), 1, 1);

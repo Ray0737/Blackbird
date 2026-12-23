@@ -2,7 +2,7 @@
 // HAND (draw a letter, it saves to Blackbird's own handwriting file).
 import assert from 'node:assert';
 import { _electron as electron } from 'playwright-core';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,7 +63,12 @@ try {
   const [p1, q1] = [await byId(p), await byId(q)];
   assert.ok(p1.x > 110 && Math.abs((p1.x - 100) - (q1.x - 100)) < 0.01, `group move off: ${p1.x} ${q1.x}`);
   assert.strictEqual(await w.locator('.note.sel').count(), 2, 'selection lost after the move');
-  pb = await box(p); const hc = await w.locator(`.note[data-id="${p}"] .hc`).boundingBox();
+  assert.strictEqual(await w.locator('.gbox').count(), 1, 'no group box around the picked lines');
+  const gb = await w.locator('.gbox').boundingBox(); // drag the box itself, in a gap between the lines
+  await w.mouse.move(gb.x + gb.width - 4, gb.y + gb.height / 2); await w.mouse.down(); await w.mouse.move(gb.x + gb.width + 16, gb.y + gb.height / 2, { steps: 4 }); await w.mouse.up();
+  const [p1b, q1b] = [await byId(p), await byId(q)];
+  assert.ok(p1b.x > p1.x + 10 && Math.abs((p1b.x - p1.x) - (q1b.x - q1.x)) < 0.01, `box drag off: ${p1b.x} ${q1b.x}`);
+  pb = await box(p); const hc = await w.locator('.gbox .hc').boundingBox();
   await w.mouse.move(hc.x + 3, hc.y + 3); await w.mouse.down(); await w.mouse.move(hc.x + 80, hc.y + 30, { steps: 5 }); await w.mouse.up();
   const [p2, q2] = [await byId(p), await byId(q)];
   assert.ok(p2.size > 16 && Math.abs(p2.size - q2.size) < 0.01, `group scale off: ${p2.size} ${q2.size}`);
@@ -72,8 +77,25 @@ try {
   pb = await box(p); qb = await box(q);
   await w.mouse.move(pb.x - 20, pb.y - 20); await w.mouse.down(); await w.mouse.move(qb.x + qb.width + 10, qb.y + qb.height + 10, { steps: 6 }); await w.mouse.up();
   assert.strictEqual(await w.locator('.note.sel').count(), 2, 'box select missed');
-  await w.keyboard.press('Delete');
+  await w.keyboard.press('Escape'); await w.keyboard.press('Control+a');
+  assert.strictEqual(await w.locator('.note.sel').count(), (await lines()).length, 'Ctrl+A should pick every line');
+
+  // Lines: search and page filter
+  await w.evaluate(id => window.__bb.cur().doc.edit(id, { text: 'zebra' }), q);
+  await w.fill('#lq', 'zeb'); assert.strictEqual(await w.locator('.lrow').count(), 1, 'search should leave one row');
+  await w.fill('#lq', 'nothing like it'); assert.match(await w.textContent('#lineList'), /No line matches/);
+  await w.fill('#lq', ''); await w.click('.lbar .dd'); await w.click('.ddmenu button:has-text("Page 2")');
+  assert.strictEqual(await w.locator('.lrow').count(), 0, 'page 2 has no lines');
+  await w.click('.lbar .dd'); await w.click('.ddmenu button:has-text("All pages")');
+  assert.strictEqual(await w.locator('.lrow').count(), 3);
+
+  await w.keyboard.press('Control+a'); await w.keyboard.press('Delete');
   assert.ok(!(await byId(p)) && !(await byId(q)), 'Delete should remove every picked line');
+
+  // zoom
+  const pct = async () => parseInt(await w.textContent('#zPct'));
+  const z0 = await pct(); await w.click('#zIn'); assert.ok(await pct() > z0, 'zoom in'); await w.click('#zOut'); await w.click('#zOut'); assert.ok(await pct() < z0, 'zoom out');
+  await w.click('#zPct'); assert.strictEqual(await pct(), z0, 'fit width');
 
   // HAND: draw "A" on its card; it saves into Blackbird's own handwriting file
   await w.click('.key[data-p="hand"]');
@@ -92,9 +114,18 @@ try {
   assert.strictEqual(await w.isDisabled('.seg [data-m="words"]'), true, 'Words open before every letter is drawn');
   await w.screenshot({ path: join(shots, 'blackbird-hand.png') });
 
-  // back to CHAT
+  assert.ok(await w.$eval('#hSets button.on', b => { b.classList.add('done'); const c = getComputedStyle(b); return c.color !== c.backgroundColor; }), 'a done set is unreadable when active');
+
+  // back to CHAT: an earlier chat comes back from the history list, New chat empties it, both are saved
   await w.click('.key[data-p="chat"]');
   assert.ok(await w.isVisible('.box textarea') && !(await w.isVisible('#handMain')));
+  await w.evaluate(() => { const t = window.__bb.cur(); t.chats.push({ cid: 'x', sid: null, title: 'Old one', at: 1, log: [{ kind: 'you', text: 'hello' }, { kind: 'text', text: 'hi **back**' }, { kind: 'done', ok: true }] }); t.chat.setHist(t.chats, null); });
+  await w.click('.chead .dd'); await w.click('.ddmenu button:has-text("Old one")');
+  assert.strictEqual(await w.textContent('#chat .you'), 'hello'); assert.match(await w.innerHTML('#chat .ai'), /<b>back<\/b>|<strong>back<\/strong>/);
+  await w.click('.chead [data-a="new"]'); assert.strictEqual(await w.locator('#chat .you').count(), 0, 'New chat should be empty');
+  await w.waitForTimeout(500);
+  const saved = JSON.parse(readFileSync(join(dir, 'docs', readdirSync(join(dir, 'docs'))[0]), 'utf8'));
+  assert.strictEqual(saved.chats[0].title, 'Old one'); assert.strictEqual(saved.cid, null);
   assert.deepStrictEqual(errs, []);
   console.log('ui ok');
 } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }

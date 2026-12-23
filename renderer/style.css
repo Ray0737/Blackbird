@@ -29,7 +29,7 @@ button,select,textarea,input{font:inherit;color:inherit}
 /* ---- buttons: small outlined rectangles; every one has a hover */
 .btn{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px solid var(--line2);border-radius:0;background:transparent;color:var(--fg);font-size:12px;cursor:pointer;white-space:nowrap;transition:background-color .12s,border-color .12s,color .12s}
 .btn:hover{background:var(--hover);border-color:var(--fg)}
-.btn:active{background:#2a3036}
+.btn:active{background:#2a2a2a}
 .btn:disabled{opacity:.35;cursor:default;background:transparent;border-color:var(--line2)}
 .btn.primary{background:var(--fg);border-color:var(--fg);color:#0b0c0d;font-weight:700}
 .btn.primary:hover{background:#fff}
@@ -40,6 +40,7 @@ button,select,textarea,input{font:inherit;color:inherit}
 .btn.danger.solid:hover{background:#ff5544}
 .btn.ghost{border-color:transparent;color:var(--dim)}
 .btn.ghost:hover{border-color:var(--line2);color:var(--fg);background:var(--hover)}
+.btn.ghost.danger:hover{color:var(--red);border-color:var(--red);background:#2a1210}
 .btn.sq{width:26px;padding:0;justify-content:center}
 .btn.sm{height:22px;padding:0 6px;font-size:11px}
 .btn.sm.sq{width:22px}
@@ -49,8 +50,9 @@ button,select,textarea,input{font:inherit;color:inherit}
 .dd{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 6px 0 8px;border:1px solid var(--line2);background:transparent;color:var(--fg);font-size:12px;cursor:pointer;white-space:nowrap}
 .dd:hover,.dd[aria-expanded=true]{background:var(--hover);border-color:var(--fg)}
 .dd .chev{width:12px;height:12px;color:var(--dim)}
-.ddmenu{position:fixed;z-index:100;background:var(--raise);border:1px solid var(--fg);padding:3px;display:flex;flex-direction:column;box-shadow:0 8px 24px #000a}
-.ddmenu button{display:flex;align-items:center;gap:8px;height:26px;padding:0 10px 0 6px;border:0;background:none;color:var(--fg);font-size:12px;text-align:left;cursor:pointer;white-space:nowrap}
+.ddmenu{position:fixed;z-index:100;max-width:min(420px,90vw);max-height:60vh;overflow:auto;background:var(--raise);border:1px solid var(--fg);padding:3px;display:flex;flex-direction:column;box-shadow:0 8px 24px #000a}
+.ddmenu button span{overflow:hidden;text-overflow:ellipsis}
+.ddmenu button{flex:none;display:flex;align-items:center;gap:8px;height:26px;padding:0 10px 0 6px;border:0;background:none;color:var(--fg);font-size:12px;text-align:left;cursor:pointer;white-space:nowrap}
 .ddmenu button:hover,.ddmenu button:focus{background:var(--hover);outline:0}
 .ddmenu .tick{width:12px;height:12px;visibility:hidden;color:var(--lit)}
 .ddmenu .on .tick{visibility:visible;color:#0b0c0d}
@@ -129,6 +131,15 @@ main{display:grid;grid-template-columns:clamp(260px,var(--chat),60vw) 5px 1fr;mi
 .note.sel i{display:block}
 .note .hr{right:-5px;top:calc(50% - 5px);cursor:ew-resize}
 .note .hc{right:-5px;bottom:-5px;cursor:nwse-resize}
+/* several picked: one box around them; drag inside it to move all, its corner scales all */
+.gbox{position:absolute;pointer-events:auto;cursor:move;touch-action:none;outline:1px dashed var(--red);background:#e5402f0d}
+.gbox .hc{position:absolute;right:-6px;bottom:-6px;width:11px;height:11px;background:var(--red);cursor:nwse-resize;z-index:1}
+body.grp .note .hc{display:none!important}
+/* zoom: bottom-right of the document */
+#zoom{position:absolute;right:16px;bottom:16px;z-index:10;display:flex;gap:0;background:var(--panel);border:1px solid var(--line2);box-shadow:0 6px 20px #000a}
+#zoom .btn{border:0;height:28px}
+#zoom .btn.sq{width:28px}
+#zPct{min-width:54px;justify-content:center;font-family:var(--mono);font-size:11px}
 
 /* ---- chat */
 #chat{display:flex;flex-direction:column}
@@ -161,9 +172,21 @@ main{display:grid;grid-template-columns:clamp(260px,var(--chat),60vw) 5px 1fr;mi
 .box textarea{width:100%;border:0;outline:0;background:none;resize:none;font-size:13px;max-height:200px;color:var(--fg)}
 .box textarea::placeholder{color:var(--mute)}
 .box .row{margin-top:6px}
+.chead{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.chead .dd{flex:1;min-width:0;border-color:var(--line)}
+.chead .dd span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.chead .dd:disabled{opacity:.4;cursor:default}
 
 /* ---- LINES */
 #lines{padding:0 10px 16px}
+.lbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:10px 0 8px;background:var(--panel)}
+.lbar>.i{color:var(--dim)}
+.lbar input{flex:1;min-width:0;border:0;border-bottom:1px solid var(--line2);outline:0;background:none;padding:4px 0;font-size:12px}
+.lbar input:hover{border-bottom-color:var(--dim)}
+.lbar input:focus{border-bottom-color:var(--fg)}
+.lbar input::placeholder{color:var(--mute)}
+.lbar input::-webkit-search-cancel-button{filter:grayscale(1) invert(1);cursor:pointer}
+.lbar .dd{height:24px;font-size:11px;border-color:var(--line)}
 .lrow{border:1px solid transparent;background:var(--raise);padding:8px 10px 10px;margin-bottom:6px;cursor:default}
 .lrow:hover{border-color:var(--line2)}
 .lrow.on{border-color:var(--fg)}
@@ -203,11 +226,11 @@ main{display:grid;grid-template-columns:clamp(260px,var(--chat),60vw) 5px 1fr;mi
 .seg button:disabled{opacity:.35;cursor:default;background:none}
 #hSets{display:flex;flex-direction:column;gap:2px}
 #hSets button{display:flex;align-items:center;gap:8px;height:26px;padding:0 8px;border:1px solid transparent;background:none;color:var(--dim);cursor:pointer;text-align:left}
+#hSets button.done{color:var(--fg)}
 #hSets button:hover{border-color:var(--line2);color:var(--fg);background:var(--hover)}
 #hSets button.on{background:var(--fg);color:#0b0c0d;border-color:var(--fg)}
 #hSets button span{flex:1}
 #hSets small{font-family:var(--mono);font-size:10px}
-#hSets button.done{color:var(--fg)}
 #hSets button .i{width:12px;height:12px}
 .hside .field{gap:8px}
 .hside .field input{flex:1}
