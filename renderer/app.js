@@ -71,7 +71,7 @@ async function openFiles(files) {
 let saveT = new Map();
 const save = t => { clearTimeout(saveT.get(t)); saveT.set(t, setTimeout(() => bb.saveState(t.key, { lines: t.doc.lines, session: t.session }), 300)); };
 function show(i) {
-  active = i; sel = null;
+  active = i; select(null);
   const t = cur();
   $('empty').hidden = !!t; $('save').disabled = !t;
   viewer.setDocument(t?.pdf ?? null); link.setDocument(t?.pdf ?? null, null);
@@ -90,7 +90,8 @@ $('tabs').onclick = e => { const tab = e.target.closest('.tab'); if (!tab) retur
 $('open').onclick = $('open2').onclick = async () => openFiles(await bb.openPdf());
 
 // ---- lines on the pages (same drawing as pdf.html)
-let sel = null, drag = null;
+let sel = null, drag = null, band = null;
+const picked = new Set(); // every selected line; sel = the one clicked last
 const calc = v => `calc(var(--scale-factor)*${v}px)`;
 const sfOf = div => parseFloat(getComputedStyle(div).getPropertyValue('--scale-factor')) || 1;
 function render(n) {
@@ -111,53 +112,94 @@ function paintLayer(num) {
   L.style.width = calc(v.width); L.style.height = calc(v.height);
   L.replaceChildren(...t.doc.lines.filter(n => n.page === num).map(n => {
     const el = document.createElement('div');
-    el.className = 'note' + (n.id === sel ? ' sel' : '') + (t.fresh.has(n.id) ? ' new' : ''); el.dataset.id = n.id;
+    el.className = 'note' + (picked.has(n.id) ? ' sel' : '') + (t.fresh.has(n.id) ? ' new' : ''); el.dataset.id = n.id;
     paintNote(el, n); return el;
   }));
   t.fresh.clear();
 }
 const paintAll = () => { if (cur()) for (let i = 1; i <= cur().pdf.numPages; i++) paintLayer(i); };
 const lineOf = id => cur()?.doc.lines.find(l => l.id === id);
-function select(id) {
-  sel = id;
-  document.querySelectorAll('.note').forEach(x => x.classList.toggle('sel', x.dataset.id === sel));
-  document.querySelectorAll('.lrow').forEach(x => x.classList.toggle('on', x.dataset.id === sel));
-  if (id) document.querySelector(`.lrow[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+// add = Shift/Ctrl: toggle this line in the selection instead of selecting only it
+function select(id, add = false) {
+  if (!add) picked.clear();
+  if (id) add && picked.has(id) ? picked.delete(id) : picked.add(id);
+  sel = id && picked.has(id) ? id : [...picked].at(-1) ?? null;
+  mark();
+}
+function mark() { // show the selection on the page and in Lines
+  document.querySelectorAll('.note').forEach(x => x.classList.toggle('sel', picked.has(x.dataset.id)));
+  document.querySelectorAll('.lrow').forEach(x => x.classList.toggle('on', picked.has(x.dataset.id)));
+  if (sel) document.querySelector(`.lrow[data-id="${sel}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 
-// move, change width (text re-wraps), or scale from the corner; the doc gets one edit when the drag ends
+// Shift/Ctrl+click or drag a box on the page to pick several lines. Dragging any picked line moves them all;
+// the corner scales them all from the group's top-left; the right edge changes one line's width.
+// The doc gets one edit per line when the drag ends.
+const boxOf = (a, b) => ({ left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) });
 vc.addEventListener('pointerdown', e => {
-  const el = e.target.closest('.note');
-  if (!el) return select(null);
-  e.preventDefault(); select(el.dataset.id);
-  const n = lineOf(sel), mode = e.target.classList.contains('hc') ? 'scale' : e.target.classList.contains('hr') ? 'width' : 'move';
-  el.closest('.page').style.zIndex = 3;
-  drag = { el, mode, x: e.clientX, y: e.clientY, s: { ...n, h: el.offsetHeight / sfOf(el.closest('.page')) }, n: { ...n }, sf: sfOf(el.closest('.page')) };
+  const el = e.target.closest('.note'), add = e.shiftKey || e.ctrlKey || e.metaKey;
+  if (!el) {
+    if (!add) select(null);
+    if (!e.target.closest('.page') || e.button) return;
+    e.preventDefault();
+    band = { x: e.clientX, y: e.clientY, add, el: Object.assign(document.createElement('div'), { className: 'band' }) };
+    document.body.append(band.el); return;
+  }
+  e.preventDefault();
+  if (add) return select(el.dataset.id, true);
+  if (!picked.has(el.dataset.id)) select(el.dataset.id); else sel = el.dataset.id;
+  const mode = e.target.classList.contains('hc') ? 'scale' : e.target.classList.contains('hr') ? 'width' : 'move', sf = sfOf(el.closest('.page'));
+  const items = (mode === 'width' ? [sel] : [...picked]).map(id => {
+    const ne = document.querySelector(`.note[data-id="${id}"]`), n = lineOf(id);
+    return ne && n && { el: ne, s: { ...n, h: ne.offsetHeight / sf }, n: { ...n } };
+  }).filter(Boolean);
+  const anchor = {}; // the group's top-left on each page: scaling keeps it still
+  for (const { s } of items) { const a = anchor[s.page] ||= { x: s.x, y: s.y }; a.x = Math.min(a.x, s.x); a.y = Math.min(a.y, s.y); }
+  items.forEach(it => { it.el.closest('.page').style.zIndex = 3; });
+  drag = { id: el.dataset.id, mode, x: e.clientX, y: e.clientY, sf, items, anchor, main: items.find(it => it.s.id === sel), moved: false };
 });
 addEventListener('pointermove', e => {
-  if (!drag) return;
-  const { s, n, mode } = drag, dx = (e.clientX - drag.x) / drag.sf, dy = (e.clientY - drag.y) / drag.sf;
-  if (mode === 'move') { n.x = s.x + dx; n.y = s.y + dy; }
-  else if (mode === 'width') n.w = Math.max(n.size * CELL * 0.4, s.w + dx);
-  else { const k = 1 + (dx * s.w + dy * s.h) / (s.w * s.w + s.h * s.h); if (Number.isFinite(k)) { n.size = Math.min(120, Math.max(6, s.size * k)); n.w = s.w * n.size / s.size; } }
-  paintNote(drag.el, n);
+  if (band) { const r = boxOf(band, { x: e.clientX, y: e.clientY }); Object.assign(band.el.style, { left: r.left + 'px', top: r.top + 'px', width: r.right - r.left + 'px', height: r.bottom - r.top + 'px' }); return; }
+  if (!drag?.main) return;
+  const { mode, items, anchor } = drag, dx = (e.clientX - drag.x) / drag.sf, dy = (e.clientY - drag.y) / drag.sf, ms = drag.main.s;
+  drag.moved ||= Math.hypot(dx, dy) > 1;
+  let k = 1;
+  if (mode === 'scale') { k = 1 + (dx * ms.w + dy * ms.h) / (ms.w * ms.w + ms.h * ms.h); if (!Number.isFinite(k)) return; k = Math.min(120 / ms.size, Math.max(6 / ms.size, k)); }
+  for (const { s, n, el } of items) {
+    if (mode === 'move') { n.x = s.x + dx; n.y = s.y + dy; }
+    else if (mode === 'width') n.w = Math.max(n.size * CELL * 0.4, s.w + dx);
+    else { const a = anchor[s.page]; n.size = Math.min(200, Math.max(4, s.size * k)); n.w = Math.max(10, s.w * k); n.x = a.x + (s.x - a.x) * k; n.y = a.y + (s.y - a.y) * k; }
+    paintNote(el, n);
+  }
 });
 addEventListener('pointerup', e => {
+  if (band) { // pick every line the box touches
+    const r = boxOf(band, { x: e.clientX, y: e.clientY }), add = band.add; band.el.remove(); band = null;
+    if (r.right - r.left < 4 && r.bottom - r.top < 4) return;
+    if (!add) select(null);
+    for (const ne of document.querySelectorAll('.note')) { const b = ne.getBoundingClientRect(); if (b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) picked.add(ne.dataset.id); }
+    sel = [...picked].at(-1) ?? null; return mark();
+  }
   if (!drag) return;
-  const { n, el, mode, sf } = drag; drag = null;
-  el.closest('.page').style.zIndex = '';
-  // moved onto another page: re-measure the line from that page's corner
-  const to = mode === 'move' && document.elementsFromPoint(e.clientX, e.clientY).find(x => x.classList?.contains('page') && x.dataset.pageNumber);
-  if (to && +to.dataset.pageNumber !== n.page) {
-    const r = el.getBoundingClientRect(), pr = to.getBoundingClientRect();
+  const { mode, sf, items, moved, id } = drag; drag = null;
+  items.forEach(it => { it.el.closest('.page').style.zIndex = ''; });
+  if (!moved) { if (items.length > 1 && mode === 'move') select(id); return; } // a plain click on a picked line: just that one
+  // one line dropped on another page moves there (ponytail: a group stays on its own pages)
+  const to = mode === 'move' && items.length === 1 && document.elementsFromPoint(e.clientX, e.clientY).find(x => x.classList?.contains('page') && x.dataset.pageNumber);
+  if (to && +to.dataset.pageNumber !== items[0].n.page) {
+    const r = items[0].el.getBoundingClientRect(), pr = to.getBoundingClientRect(), n = items[0].n;
     n.page = +to.dataset.pageNumber; n.x = (r.left - pr.left) / sf; n.y = (r.top - pr.top) / sf;
   }
-  const pg = cur().doc.info().pages[n.page - 1];
-  try { cur().doc.edit(n.id, { page: n.page, x: Math.min(Math.max(0, n.x), pg.w - 10), y: Math.min(Math.max(0, n.y), pg.h - 10), w: n.w, size: n.size }); } catch { paintAll(); }
+  for (const { n } of items) {
+    const pg = cur().doc.info().pages[n.page - 1];
+    try { cur().doc.edit(n.id, { page: n.page, x: Math.min(Math.max(0, n.x), pg.w - 10), y: Math.min(Math.max(0, n.y), pg.h - 10), w: n.w, size: n.size }); } catch { paintAll(); }
+  }
 });
 vc.addEventListener('dblclick', e => { const el = e.target.closest('.note'); if (el) editLine(el.dataset.id); });
 addEventListener('keydown', e => {
-  if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !e.target.closest('textarea,input')) { cur().doc.remove(sel); sel = null; }
+  if (e.target.closest('textarea,input,dialog')) return;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && picked.size) { const ids = [...picked]; select(null); ids.forEach(id => cur().doc.remove(id)); }
+  if (e.key === 'Escape') select(null);
 });
 function editLine(id) {
   const n = lineOf(id); if (!n) return;
@@ -175,7 +217,7 @@ const missHTML = miss => `${icon('alert')}<span>Not drawn yet: ${esc(miss.join('
 let linesSig = '';
 function rowHTML(n, i, np) {
   const miss = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0 }).missing;
-  return `<div class="lrow${n.id === sel ? ' on' : ''}" data-id="${n.id}">
+  return `<div class="lrow${picked.has(n.id) ? ' on' : ''}" data-id="${n.id}">
     <div class="lhead"><span class="num">${String(i + 1).padStart(2, '0')}</span>${n.by === 'ai' ? '<span class="tag">AI</span>' : '<span class="tag you">You</span>'}<span class="grow"></span>${np > 1 ? `<select data-k="page" aria-label="Page">${[...Array(np)].map((_, k) => `<option value="${k + 1}"${k + 1 === n.page ? ' selected' : ''}>Page ${k + 1}</option>`).join('')}</select>` : ''}
       <button class="btn ghost sm sq" data-a="dup" title="Duplicate" aria-label="Duplicate">${icon('copy')}</button><button class="btn ghost sm sq danger" data-a="del" title="Delete" aria-label="Delete">${icon('trash')}</button></div>
     <textarea rows="1" spellcheck="false" aria-label="Line ${i + 1}">${esc(n.text)}</textarea>
@@ -232,10 +274,11 @@ $('lines').addEventListener('click', e => {
   }
   const id = rowId(e); if (!id) return;
   const a = e.target.closest('[data-a]')?.dataset.a, c = e.target.closest('.ink')?.dataset.c;
-  if (a === 'del') { if (sel === id) sel = null; return t.doc.remove(id); }
+  if (a === 'del') { picked.delete(id); if (sel === id) sel = null; return t.doc.remove(id); }
   if (a === 'dup') { const n = lineOf(id); const r = t.doc.write({ page: n.page, x: Math.min(n.x + 14, t.doc.info().pages[n.page - 1].w), y: Math.min(n.y + 14, t.doc.info().pages[n.page - 1].h), text: n.text, size: n.size, width: n.w, spacing: n.ls || 0, color: n.color }); return select(r.id); }
   if (c) return t.doc.edit(id, { color: c }), renderLines();
-  if (sel !== id) { select(id); const n = lineOf(id); viewer.currentPageNumber = n.page; setTimeout(() => document.querySelector(`.note[data-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200); }
+  if (e.shiftKey || e.ctrlKey || e.metaKey) return select(id, true);
+  if (sel !== id || picked.size > 1) { select(id); const n = lineOf(id); viewer.currentPageNumber = n.page; setTimeout(() => document.querySelector(`.note[data-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200); }
 });
 
 // ---- the switch: CHAT · LINES · HAND

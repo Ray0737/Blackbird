@@ -52,6 +52,29 @@ try {
   L = await lines(); assert.strictEqual(L[0].page, 1, 'drag did not move the line to page 1');
   assert.ok(L[0].y > 600 && L[0].y < 800, `dropped at y ${L[0].y}, expected near the bottom of page 1`);
 
+  // several at once: Ctrl+click two lines, drag one (both move), drag the corner (both grow), box-select, Delete
+  const [p, q] = await w.evaluate(() => { const d = window.__bb.cur().doc; return [d.write({ page: 1, x: 100, y: 100, text: 'aa' }).id, d.write({ page: 1, x: 100, y: 160, text: 'bb' }).id]; });
+  await w.locator(`.note[data-id="${p}"]`).evaluate(n => n.scrollIntoView({ block: 'center' })); await w.waitForTimeout(300);
+  const box = id => w.locator(`.note[data-id="${id}"]`).boundingBox(), byId = async id => (await lines()).find(l => l.id === id);
+  let pb = await box(p), qb = await box(q);
+  await w.mouse.click(pb.x + 5, pb.y + 5); await w.keyboard.down('Control'); await w.mouse.click(qb.x + 5, qb.y + 5); await w.keyboard.up('Control');
+  assert.strictEqual(await w.locator('.note.sel').count(), 2, 'Ctrl+click did not add to the selection');
+  await w.mouse.move(pb.x + 5, pb.y + 5); await w.mouse.down(); await w.mouse.move(pb.x + 65, pb.y + 5, { steps: 5 }); await w.mouse.up();
+  const [p1, q1] = [await byId(p), await byId(q)];
+  assert.ok(p1.x > 110 && Math.abs((p1.x - 100) - (q1.x - 100)) < 0.01, `group move off: ${p1.x} ${q1.x}`);
+  assert.strictEqual(await w.locator('.note.sel').count(), 2, 'selection lost after the move');
+  pb = await box(p); const hc = await w.locator(`.note[data-id="${p}"] .hc`).boundingBox();
+  await w.mouse.move(hc.x + 3, hc.y + 3); await w.mouse.down(); await w.mouse.move(hc.x + 80, hc.y + 30, { steps: 5 }); await w.mouse.up();
+  const [p2, q2] = [await byId(p), await byId(q)];
+  assert.ok(p2.size > 16 && Math.abs(p2.size - q2.size) < 0.01, `group scale off: ${p2.size} ${q2.size}`);
+  assert.ok(q2.y > q1.y, 'the lower line should move down as the group grows');
+  await w.mouse.click(pb.x - 30, pb.y - 30); assert.strictEqual(await w.locator('.note.sel').count(), 0, 'click on the page should clear');
+  pb = await box(p); qb = await box(q);
+  await w.mouse.move(pb.x - 20, pb.y - 20); await w.mouse.down(); await w.mouse.move(qb.x + qb.width + 10, qb.y + qb.height + 10, { steps: 6 }); await w.mouse.up();
+  assert.strictEqual(await w.locator('.note.sel').count(), 2, 'box select missed');
+  await w.keyboard.press('Delete');
+  assert.ok(!(await byId(p)) && !(await byId(q)), 'Delete should remove every picked line');
+
   // HAND: draw "A" on its card; it saves into Blackbird's own handwriting file
   await w.click('.key[data-p="hand"]');
   assert.ok(await w.isVisible('#handMain'));
