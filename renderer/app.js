@@ -2,7 +2,7 @@
 // Lines change only through each tab's doc (src/doc.js), so the AI's writes and the user's drags never clash.
 import { layout, pathD, readExport, fixThai, CELL } from './hand.js';
 import { createDoc } from '../src/doc.js';
-import { createChat } from './chat.js';
+import { createChat, setEngines } from './chat.js';
 import { createHandEditor } from './hand-editor.js';
 import { dropdown, icon } from './ui.js';
 
@@ -86,11 +86,14 @@ async function openFiles(files) {
       send: (text, opts) => {
         let c = chatOf(t);
         if (!c) { c = { cid: Date.now().toString(36), sid: null, title: text.replace(/\s+/g, ' ').slice(0, 48), at: Date.now(), log: [] }; t.chats.push(c); t.cid = c.cid; }
-        c.log.push({ kind: 'you', text }); c.at = Date.now(); t.turn = c; save(t); t.chat.setHist(t.chats, t.cid);
-        return bb.send(t.key, text, { ...opts, session: c.sid });
+        const past = c.log.slice(); // the words so far, for an API engine that has not seen this chat yet
+        c.log.push({ kind: 'you', text }); c.at = Date.now(); t.turn = c; t.turnEngine = opts.engine; save(t); t.chat.setHist(t.chats, t.cid);
+        // a session belongs to one engine: switching engines mid-chat starts a new session that is given the words so far
+        return bb.send(t.key, text, { ...opts, session: (c.engine ?? 'claude') === opts.engine ? c.sid : null, past });
       },
       stop: () => bb.stop(t.key),
       pick: cid => { t.cid = cid; t.chat.load(chatOf(t)?.log ?? []); t.chat.setHist(t.chats, t.cid); save(t); },
+      settings: () => openAiSettings(),
       fresh: () => { t.cid = null; t.chat.load([]); t.chat.setHist(t.chats, null); save(t); },
     });
     t.chat.load(chatOf(t)?.log ?? []); t.chat.setHist(t.chats, t.cid);
@@ -413,7 +416,7 @@ bb.onTool(async (id, key, name, args) => {
 bb.onItem((key, item) => {
   const t = tabOf(key); if (!t) return;
   const c = t.turn; // the chat this turn was sent from (switching chats waits until it is done)
-  if (item.kind === 'init') { if (c && item.session) c.sid = item.session; }
+  if (item.kind === 'init') { if (c && item.session) { c.sid = item.session; c.engine = t.turnEngine; } }
   else c?.log.push(item);
   if (item.kind === 'done') t.turn = null;
   save(t); t.chat.add(item);
@@ -442,6 +445,35 @@ $('grip').onpointerdown = e => {
   $('grip').onpointermove = move; $('grip').onpointerup = () => { $('grip').onpointermove = null; };
 };
 if (localStorage.getItem('bb-chat')) document.body.style.setProperty('--chat', localStorage.getItem('bb-chat') + 'px');
+
+// ---- AI engines: Claude Code, OpenCode, a Claude API key, an OpenAI-style key. The picker lists what can run here.
+let ocList = [];
+async function refreshAI() {
+  const a = await bb.ai(), L = [];
+  if (a.claude) L.push(...[['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']].map(([m, n]) => ['claude:' + m, 'Claude Code · ' + n]));
+  if (a.anthropic) L.push(...[['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']].map(([m, n]) => ['anthropic:' + m, 'Claude API · ' + n]));
+  if (a.openaiModels.length) L.push(...a.openaiModels.map(m => ['openai:' + m, 'API · ' + m]));
+  if (a.opencode) L.push(...ocList.map(m => ['opencode:' + m, 'OpenCode · ' + m.split('/').pop()]));
+  setEngines(L); return a;
+}
+async function openAiSettings() {
+  const a = await refreshAI(), d = $('aiSet');
+  $('kA').value = $('kO').value = ''; delete $('kA').dataset.rm; delete $('kO').dataset.rm;
+  $('kA').placeholder = a.anthropic ? 'Saved: type a new key to replace it' : 'sk-ant-…';
+  $('kO').placeholder = a.openai ? 'Saved: type a new key to replace it' : 'sk-… (blank for a local server)';
+  $('kBase').value = a.openaiBase; $('kM').value = a.openaiModels.join(', ');
+  $('kStat').textContent = `Claude Code: ${a.claude ? 'found' : 'not installed'} · OpenCode: ${a.opencode ? `found, ${ocList.length} models` : 'not installed'}`;
+  $('kErr').hidden = true; d.showModal();
+}
+$('aiSet').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { const i = $(b.dataset.rm); i.value = ''; i.dataset.rm = '1'; i.placeholder = 'Will be removed when you save'; } });
+$('kSave').onclick = async () => {
+  const key = i => i.dataset.rm ? '' : i.value.trim() || undefined; // blank = keep the saved one
+  try {
+    await bb.setAi({ anthropicKey: key($('kA')), openaiKey: key($('kO')), openaiBase: $('kBase').value.trim(), openaiModels: $('kM').value.split(',') });
+    $('aiSet').close(); refreshAI();
+  } catch (e) { $('kErr').textContent = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); $('kErr').hidden = false; }
+};
+refreshAI(); bb.ocModels().then(l => { ocList = l; refreshAI(); });
 
 useHandwriting(readFile(await bb.findHandwriting()));
 show(-1);

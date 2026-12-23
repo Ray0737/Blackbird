@@ -73,6 +73,14 @@ dialog.pop form{padding:20px 20px 16px}
 dialog.pop p{margin:0 0 18px;color:var(--dim);line-height:1.6}
 dialog.pop textarea{width:100%;border:0;border-bottom:1px solid var(--line2);outline:0;resize:vertical;padding:6px 0;font-size:14px;background:none;color:var(--fg);margin-bottom:14px}
 dialog.pop textarea:focus{border-bottom-color:var(--amber)}
+dialog.pop.wide{width:min(540px,92vw)}
+.fld{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;margin:4px 0 8px}
+.fld .lbl{font-weight:400}
+.fld input{min-width:0;border:0;border-bottom:1px solid var(--line2);background:none;outline:0;padding:5px 0;color:var(--fg);font-size:12px}
+.fld input:hover{border-bottom-color:var(--dim)}
+.fld input:focus{border-bottom-color:var(--fg)}
+.fld input::placeholder{color:var(--mute)}
+dialog.pop .err{margin:0 0 12px}
 
 /* ---- header: document tabs > status > actions */
 header{display:flex;align-items:center;gap:8px;height:44px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--panel);min-width:0}

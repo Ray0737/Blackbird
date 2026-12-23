@@ -1,16 +1,22 @@
 // Blackbird main process: the window, files, saved state, one claude CLI turn at a time per tab,
 // and the localhost MCP endpoint whose tool calls run in the renderer (which owns the open document).
-import { app, BrowserWindow, ipcMain, dialog } from 'electron';
-import { randomBytes, createHash } from 'node:crypto';
+import { app, BrowserWindow, ipcMain, dialog, safeStorage } from 'electron';
+import { randomBytes, createHash, randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './src/store.js';
-import { runTurn, findClaude } from './src/agent.js';
+import { runTurn, findClaude, findCli } from './src/agent.js';
+import { runApi, seed } from './src/api.js';
+import { parseOc, ocError } from './src/parse.js';
 import { startServer } from './src/server.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MODELS = new Set(['opus', 'sonnet', 'haiku']), EFFORTS = new Set(['low', 'medium', 'high']);
+const API_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
+// OpenCode's own tools (shell, files, web...) are all off: it may only use Blackbird's document tools (bb_*)
+const OC_OFF = Object.fromEntries('bash edit write read grep glob list patch multiedit todowrite todoread webfetch websearch codesearch task skill lsp question'.split(' ').map(t => [t, false]));
 const PROMPT = "You fill the PDF that is open in Blackbird, in the user's handwriting. Use only the doc tools. " +
   'Find where answers go with page_text (or page_image if page_text is empty), write each answer with write_line under or beside its question, ' +
   'keep inside the page, and tell the user briefly what you placed. Coordinates are PDF points from the top-left of the page. ' +
@@ -82,9 +88,21 @@ ipcMain.handle('bb:pickHandwriting', async () => {
   return store.findHandwriting();
 });
 
-ipcMain.handle('bb:send', (e, key, text, { model, effort, session } = {}) => {
+// which engines can run here, and the settings the page may see (never a key)
+ipcMain.handle('bb:ai', () => ({ ...store.aiSettings(), claude: !!findClaude(), opencode: !!findCli('opencode') }));
+ipcMain.handle('bb:setAi', (e, v = {}) => { const { anthropicKey, openaiKey, openaiBase, openaiModels } = v; store.setAi({ anthropicKey, openaiKey, openaiBase, openaiModels }); });
+let ocModels = null; // `opencode models` once per run: it is slow
+ipcMain.handle('bb:ocModels', () => ocModels ??= new Promise(res => {
+  const cmd = findCli('opencode'); if (!cmd) return res([]);
+  execFile(cmd, ['models'], { timeout: 60000, windowsHide: true }, (err, out) => res(String(out || '').split(/\r?\n/).map(l => l.trim()).filter(l => /^[\w.-]+\/[\w.:\/@+-]+$/.test(l)).slice(0, 200)));
+}));
+
+const apiChats = new Map(); // ponytail: API-key chats live in memory (with their page images); after a restart only their words come back via seed()
+ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, session, past } = {}) => {
   const say = item => win?.webContents.send('bb:item', key, item);
-  if (turns.has(key)) return say({ kind: 'done', ok: false, error: 'Claude is still working on the last message.' });
+  if (turns.has(key)) return say({ kind: 'done', ok: false, error: 'The AI is still working on the last message.' });
+  if (engine === 'opencode') return sendOpenCode(key, String(text), model, session, say);
+  if (engine === 'anthropic' || engine === 'openai') return sendApi(key, String(text), engine, model, session, past, say);
   const cmd = findClaude();
   if (!cmd) return say({ kind: 'done', ok: false, error: 'Claude Code is not installed. Install it, sign in once in a terminal with "claude", then try again.' });
   const mcp = { mcpServers: { doc: { type: 'http', url: `http://127.0.0.1:${server.port}/mcp/${key}`, headers: { Authorization: 'Bearer ' + token } } } };
@@ -99,10 +117,39 @@ ipcMain.handle('bb:send', (e, key, text, { model, effort, session } = {}) => {
 });
 ipcMain.handle('bb:stop', (e, key) => turns.get(key)?.stop());
 
+function sendOpenCode(key, text, model, session, say) {
+  const cmd = findCli('opencode');
+  if (!cmd) return say({ kind: 'done', ok: false, error: 'OpenCode is not installed.' });
+  if (typeof model !== 'string' || !/^[\w.-]+\/[\w.:\/@+-]+$/.test(model)) return say({ kind: 'done', ok: false, error: 'Pick an OpenCode model first.' });
+  const config = { mcp: { bb: { type: 'remote', url: `http://127.0.0.1:${server.port}/mcp/${key}`, headers: { Authorization: 'Bearer ' + token }, oauth: false } },
+    tools: OC_OFF, agent: { blackbird: { mode: 'primary', prompt: PROMPT, tools: OC_OFF } } };
+  // its errors only reach its log, so the log is on (errors only) and read; 2 min of silence also ends the turn
+  const args = ['run', '--pure', '--print-logs', '--log-level', 'ERROR', '--format', 'json', '-m', model, '--agent', 'blackbird'];
+  if (typeof session === 'string' && /^ses_\w{8,64}$/.test(session)) args.push('--session', session);
+  args.push('--', text); // after --, a message starting with - is still the message
+  const cwd = join(app.getPath('userData'), 'work'); mkdirSync(cwd, { recursive: true });
+  turns.set(key, runTurn({ cmd, args, text: null, parse: parseOc, label: 'OpenCode', errLine: ocError, idle: 120000, cwd, env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) },
+    onItem: it => { if (it.kind === 'done') turns.delete(key); say(it); } }));
+}
+
+function sendApi(key, text, engine, model, session, past, say) {
+  const A = engine === 'anthropic', set = store.aiSettings(), secret = store.secret(A ? 'anthropic' : 'openai') || (A ? null : 'none'); // a local server needs no key
+  if (!secret) return say({ kind: 'done', ok: false, error: `Add your ${A ? 'Claude' : 'OpenAI-style'} API key in AI settings first.` });
+  if (A ? !API_MODELS.has(model) : !set.openaiModels.includes(model)) return say({ kind: 'done', ok: false, error: 'Pick a model from the list.' });
+  const sid = typeof session === 'string' && apiChats.has(session) ? session : randomUUID();
+  if (!apiChats.has(sid)) apiChats.set(sid, seed(engine, Array.isArray(past) ? past.filter(i => (i?.kind === 'you' || i?.kind === 'text') && typeof i.text === 'string').slice(-200) : []));
+  say({ kind: 'init', session: sid });
+  const ac = new AbortController();
+  turns.set(key, { stop: () => ac.abort() });
+  runApi({ kind: engine, base: set.openaiBase, key: secret, model, system: PROMPT, messages: apiChats.get(sid), text, signal: ac.signal,
+    call: (name, args) => toRenderer(key, name, args), onItem: it => { if (it.kind === 'done') turns.delete(key); say(it); } });
+}
+
 if (process.env.BB_DATA) app.setPath('userData', process.env.BB_DATA); // test hook: a throwaway data folder
 app.whenReady().then(async () => {
   // with the BB_DATA test hook, Downloads is ignored too, so a test never picks up the user's real handwriting
-  store = createStore({ dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
+  const cipher = { available: () => safeStorage.isEncryptionAvailable(), encrypt: t => safeStorage.encryptString(t), decrypt: b => safeStorage.decryptString(b) };
+  store = createStore({ cipher, dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
   server = await startServer({ token, call: toRenderer });
   win = new BrowserWindow({
     width: 1400, height: 900, minWidth: 480, minHeight: 420, title: 'Blackbird', autoHideMenuBar: true, backgroundColor: '#080808',

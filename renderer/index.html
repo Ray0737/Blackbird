@@ -40,6 +40,7 @@
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 0 0 12 6 6 0 1 0 0-12zM15 15l5 5"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16zM12 8v4l3 2"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></symbol>
     <symbol id="i-ink" viewBox="0 0 24 24"><path d="M12 3l6 9a6 6 0 1 1-12 0z"/></symbol>
   </defs>
 </svg>
@@ -78,6 +79,18 @@
   <div class="pophead"><span>Edit line</span></div>
   <textarea id="edText" rows="4" aria-label="Line text"></textarea>
   <div class="row end"><button class="btn danger" value="del"><svg class="i"><use href="#i-trash"/></svg>Delete</button><span class="grow"></span><button class="btn" value="">Cancel</button><button class="btn primary" value="ok"><svg class="i"><use href="#i-check"/></svg>Save</button></div>
+</form></dialog>
+<dialog id="aiSet" class="pop wide"><form method="dialog">
+  <div class="pophead"><span>AI settings</span></div>
+  <p>Claude Code and OpenCode use their own sign-in. API keys are encrypted on this PC and only ever sent to that API.</p>
+  <div class="fld"><span class="lbl">Claude API key</span><input id="kA" type="password" autocomplete="off" spellcheck="false" aria-label="Claude API key"><button class="btn ghost sm danger" type="button" data-rm="kA">Remove</button></div>
+  <div class="sec"><span class="lbl">OpenAI-style API</span></div>
+  <div class="fld"><span class="lbl">Address</span><input id="kBase" spellcheck="false" aria-label="API address"><span></span></div>
+  <div class="fld"><span class="lbl">Key</span><input id="kO" type="password" autocomplete="off" spellcheck="false" aria-label="OpenAI-style API key"><button class="btn ghost sm danger" type="button" data-rm="kO">Remove</button></div>
+  <div class="fld"><span class="lbl">Models</span><input id="kM" spellcheck="false" placeholder="gpt-4o-mini, llama3.2" aria-label="Model names, comma separated"><span></span></div>
+  <p class="note2" id="kStat"></p>
+  <p class="err" id="kErr" hidden></p>
+  <div class="row end"><button class="btn" value="">Cancel</button><button class="btn primary" type="button" id="kSave"><svg class="i"><use href="#i-check"/></svg>Save</button></div>
 </form></dialog>
 <script type="module" src="app.js"></script>
 </body>

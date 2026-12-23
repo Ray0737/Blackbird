@@ -30,3 +30,19 @@ assert.deepStrictEqual(parseLine(line({ type: 'result', subtype: 'success', is_e
 for (const l of ['garbage', '', '{"type":"rate_limit_event"}', '{"type":"system","subtype":"hook_started"}', 'null', '[]']) assert.deepStrictEqual(parseLine(l), [], l);
 
 console.log('parse ok');
+
+// OpenCode (1.18 run --format json): a real recorded turn, then a tool step and an error
+import { parseOc } from '../src/parse.js';
+const oc = [
+  '{"type":"step_start","timestamp":1,"sessionID":"ses_d5ddb2de3ffeX1QBbR41l5KD8D","part":{"type":"step-start"}}',
+  '{"type":"text","timestamp":2,"sessionID":"ses_d5ddb2de3ffeX1QBbR41l5KD8D","part":{"type":"text","text":"PONG"}}',
+  '{"type":"step_finish","timestamp":3,"sessionID":"ses_d5ddb2de3ffeX1QBbR41l5KD8D","part":{"type":"step-finish","reason":"stop","cost":0}}',
+].flatMap(parseOc);
+assert.deepStrictEqual(oc, [{ kind: 'init', session: 'ses_d5ddb2de3ffeX1QBbR41l5KD8D' }, { kind: 'text', text: 'PONG' }, { kind: 'done', ok: true }]);
+assert.deepStrictEqual(parseOc(line({ type: 'tool_use', sessionID: 's', part: { type: 'tool', callID: 'c1', tool: 'bb_write_line', state: { status: 'completed', input: { page: 2 } } } })),
+  [{ kind: 'tool', id: 'c1', name: 'bb_write_line', input: { page: 2 } }, { kind: 'toolResult', id: 'c1', ok: true }]);
+assert.deepStrictEqual(parseOc(line({ type: 'tool_use', part: { callID: 'c2', tool: 'bb_page_text', state: { status: 'error', input: {} } } }))[1], { kind: 'toolResult', id: 'c2', ok: false });
+assert.deepStrictEqual(parseOc(line({ type: 'step_finish', part: { reason: 'tool-calls' } })), [], 'a step that calls tools is not the end');
+assert.deepStrictEqual(parseOc(line({ type: 'error', error: { name: 'APIError', data: { message: 'Free usage limit reached' } } })), [{ kind: 'done', ok: false, error: 'Free usage limit reached' }]);
+assert.deepStrictEqual(parseOc('not json'), []);
+console.log('opencode parse ok');

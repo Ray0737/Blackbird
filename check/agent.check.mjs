@@ -4,7 +4,8 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync, utimesSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runTurn, findClaude } from '../src/agent.js';
+import { runTurn, findClaude, findCli } from '../src/agent.js';
+import { parseOc, ocError } from '../src/parse.js';
 import { createStore } from '../src/store.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'bb-'));
@@ -31,6 +32,26 @@ try {
   const stopped = await new Promise(res => { const t = runTurn({ cmd: process.execPath, args: [slow], text: 'x', onItem: i => i.kind === 'done' && res(i) }); setTimeout(() => t.stop(), 200); });
   assert.deepStrictEqual(stopped, { kind: 'done', ok: false, error: 'Stopped.' });
 
+  // OpenCode: the message goes as an argument (stdin stays empty); an error event ends the turn and the process,
+  // which would otherwise sit there (the 60 s timer would hold this check open if it were not killed)
+  const ocHang = join(dir, 'oc.mjs');
+  writeFileSync(ocHang, `console.log(JSON.stringify({ type: 'step_start', sessionID: 'ses_x', part: {} })); console.log(JSON.stringify({ type: 'error', error: { data: { message: 'Free usage limit reached' } } })); setTimeout(() => {}, 60000);`);
+  const t0 = Date.now();
+  const oc = await new Promise(res => { const items = []; runTurn({ cmd: process.execPath, args: [ocHang], text: null, parse: parseOc, label: 'OpenCode', onItem: i => { items.push(i); if (i.kind === 'done') res(items); } }); });
+  assert.deepStrictEqual(oc, [{ kind: 'init', session: 'ses_x' }, { kind: 'done', ok: false, error: 'Free usage limit reached' }]);
+  const ocDead = join(dir, 'ocd.mjs'); writeFileSync(ocDead, `process.stderr.write('boom\\n'); process.exit(2);`);
+  const od = await new Promise(res => runTurn({ cmd: process.execPath, args: [ocDead], text: null, parse: parseOc, label: 'OpenCode', onItem: i => i.kind === 'done' && res(i) }));
+  assert.strictEqual(od.error, 'OpenCode stopped: boom');
+  assert.ok(findCli('opencode', join(dir, 'nothing')) === null);
+  // OpenCode's quota and network errors only reach its log (stderr), then it waits: the log line ends the turn
+  const ocLog = join(dir, 'ocl.mjs');
+  writeFileSync(ocLog, `process.stderr.write('timestamp=x level=INFO message=loop\\ntimestamp=x level=ERROR run=1 message="stream error" providerID=opencode error.error="AI_APICallError: Free usage limit reached" more=1\\n'); setTimeout(() => {}, 60000);`);
+  const ol = await new Promise(res => runTurn({ cmd: process.execPath, args: [ocLog], text: null, parse: parseOc, label: 'OpenCode', errLine: ocError, onItem: i => i.kind === 'done' && res(i) }));
+  assert.deepStrictEqual(ol, { kind: 'done', ok: false, error: 'OpenCode: AI_APICallError: Free usage limit reached' });
+  // and total silence gives up after idle ms
+  const t1 = Date.now(), quiet = await new Promise(res => runTurn({ cmd: process.execPath, args: [slow], text: null, parse: parseOc, label: 'OpenCode', idle: 300, onItem: i => i.kind === 'done' && res(i) }));
+  assert.match(quiet.error, /no answer/); assert.ok(Date.now() - t1 < 5000);
+
   // findClaude: a claude.exe on PATH wins; a claude.cmd shim points to its exe
   const p1 = join(dir, 'p1'), p2 = join(dir, 'p2'), exe = join(p2, 'node_modules', 'cc', 'claude.exe');
   mkdirSync(p1); mkdirSync(join(p2, 'node_modules', 'cc'), { recursive: true });
@@ -39,6 +60,18 @@ try {
   writeFileSync(join(p1, 'claude.exe'), '');
   assert.strictEqual(findClaude([p1, p2].join(';')), join(p1, 'claude.exe'));
   assert.strictEqual(findClaude(join(dir, 'nothing')), null);
+
+  // API keys: kept encrypted (the fake cipher below just reverses), never handed back to the page, '' removes one
+  const cipher = { available: () => true, encrypt: t => Buffer.from([...t].reverse().join('')), decrypt: b => [...b.toString()].reverse().join('') };
+  const ks = createStore({ dataDir: join(dir, 'kdata'), downloads: dir, cipher });
+  assert.deepStrictEqual(ks.aiSettings(), { anthropic: false, openai: false, openaiBase: 'https://api.openai.com/v1', openaiModels: [] });
+  ks.setAi({ anthropicKey: 'sk-ant-SECRET', openaiBase: 'http://localhost:11434/v1', openaiModels: ['llama3', ' ', 'qwen'] });
+  assert.deepStrictEqual(ks.aiSettings(), { anthropic: true, openai: false, openaiBase: 'http://localhost:11434/v1', openaiModels: ['llama3', 'qwen'] });
+  assert.ok(!readFileSync(join(dir, 'kdata', 'ai.json'), 'utf8').includes('SECRET'), 'the key is on disk in the clear');
+  assert.strictEqual(createStore({ dataDir: join(dir, 'kdata'), downloads: dir, cipher }).secret('anthropic'), 'sk-ant-SECRET');
+  ks.setAi({ anthropicKey: '' }); assert.strictEqual(ks.secret('anthropic'), null);
+  assert.throws(() => ks.setAi({ openaiBase: 'file:///etc' }), /http/);
+  assert.throws(() => createStore({ dataDir: join(dir, 'k2'), downloads: dir, cipher: { available: () => false } }).setAi({ openaiKey: 'x' }), /encrypt/);
 
   // store: lines per PDF survive, handwriting = remembered file, else newest Downloads/my-handwriting*.json
   const dl = join(dir, 'Downloads'); mkdirSync(dl);

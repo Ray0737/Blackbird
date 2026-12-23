@@ -3,7 +3,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 
-export function createStore({ dataDir, downloads }) {
+// cipher = Electron's safeStorage (Windows' per-user encryption): API keys are only ever written encrypted
+export function createStore({ dataDir, downloads, cipher }) {
   const docs = join(dataDir, 'docs'), settingsFile = join(dataDir, 'settings.json'), ownHw = join(dataDir, 'handwriting.json');
   mkdirSync(docs, { recursive: true });
   const readJson = (f, def) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return def; } };
@@ -14,8 +15,30 @@ export function createStore({ dataDir, downloads }) {
     return join(docs, key + '.json');
   };
   const settings = () => readJson(settingsFile, {});
+  const aiFile = join(dataDir, 'ai.json'), ai = () => readJson(aiFile, {});
 
   return {
+    // what the page may know: which keys are set, never the keys
+    aiSettings() { const a = ai(); return { anthropic: !!a.anthropic, openai: !!a.openai, openaiBase: a.openaiBase || 'https://api.openai.com/v1', openaiModels: a.openaiModels || [] }; },
+    // undefined = keep, '' = remove
+    setAi({ anthropicKey, openaiKey, openaiBase, openaiModels }) {
+      const a = ai();
+      for (const [k, v] of [['anthropic', anthropicKey], ['openai', openaiKey]]) {
+        if (v === undefined) continue;
+        if (typeof v !== 'string' || v.length > 500) throw new Error('bad key');
+        if (!v.trim()) { delete a[k]; continue; }
+        if (!cipher?.available()) throw new Error('Windows cannot encrypt the key here, so it was not saved');
+        a[k] = Buffer.from(cipher.encrypt(v.trim())).toString('base64');
+      }
+      if (openaiBase !== undefined) {
+        let u; try { u = new URL(openaiBase); } catch {}
+        if (!u || !/^https?:$/.test(u.protocol)) throw new Error('The address must start with http:// or https://');
+        a.openaiBase = u.href.replace(/\/+$/, '');
+      }
+      if (openaiModels !== undefined) a.openaiModels = [].concat(openaiModels).map(String).map(m => m.trim()).filter(m => /^[\w.:\/@+-]{1,120}$/.test(m)).slice(0, 30);
+      writeJson(aiFile, a);
+    },
+    secret(k) { const v = ai()[k]; try { return v ? cipher.decrypt(Buffer.from(v, 'base64')) : null; } catch { return null; } },
     loadState: key => ({ lines: [], chats: [], cid: null, ...readJson(docFile(key), {}) }),
     // chats: every conversation on the PDF with its log; an older file's lone "session" is read once by the page
     saveState: (key, state) => writeJson(docFile(key), { lines: state.lines, chats: Array.isArray(state.chats) ? state.chats : [], cid: state.cid ?? null }),

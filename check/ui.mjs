@@ -153,6 +153,23 @@ try {
   await w.waitForTimeout(500);
   const saved = JSON.parse(readFileSync(join(dir, 'docs', readdirSync(join(dir, 'docs'))[0]), 'utf8'));
   assert.strictEqual(saved.chats[0].title, 'Old one'); assert.strictEqual(saved.cid, null);
+
+  // AI settings: a Claude key and an OpenAI-style model show up in the picker; the key is stored encrypted
+  await w.click('.chead [data-a="ai"]'); assert.ok(await w.isVisible('#aiSet'));
+  await w.fill('#kA', 'sk-ant-PLAINTEXT-TEST'); await w.fill('#kM', 'llama3.2, qwen3'); await w.fill('#kBase', 'http://127.0.0.1:9/v1'); await w.click('#kSave');
+  await w.waitForFunction(() => !document.getElementById('aiSet').open);
+  await w.click('#chat .row .dd'); const opts = await w.locator('.ddmenu button').allTextContents();
+  assert.ok(opts.some(o => /Claude API · Sonnet 5\.5/.test(o)) && opts.some(o => /API · qwen3/.test(o)), 'picker: ' + opts.join(' | '));
+  await w.click('.ddmenu button:has-text("API · qwen3")');
+  assert.strictEqual(await w.locator('#chat [data-k="bb-effort"] + .dd').isHidden(), true, 'effort is a Claude Code setting only');
+  const aiFile = readFileSync(join(dir, 'ai.json'), 'utf8');
+  assert.ok(!aiFile.includes('PLAINTEXT') && JSON.parse(aiFile).anthropic, 'key not encrypted on disk');
+  await w.click('.chead [data-a="ai"]'); await w.click('[data-rm="kA"]'); await w.click('#kSave');
+  await w.waitForFunction(() => !document.getElementById('aiSet').open);
+  assert.ok(!JSON.parse(readFileSync(join(dir, 'ai.json'), 'utf8')).anthropic, 'Remove did not remove the key');
+  await w.fill('.box textarea', 'hi'); await w.press('.box textarea', 'Enter'); // a local model that is not running: a clear error, no crash
+  await w.waitForSelector('#chat .err', { timeout: 20000 });
+  console.log('error shown:', await w.textContent('#chat .err'));
   assert.deepStrictEqual(errs, []);
   console.log('ui ok');
 } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }

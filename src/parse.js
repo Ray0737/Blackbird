@@ -17,3 +17,20 @@ export function parseLine(line) {
     : { kind: 'done', ok: true }];
   return [];
 }
+
+// OpenCode `run --format json` output -> the same items. Its first step carries the session id; a step that ends
+// for any reason but calling tools ends the turn. An error event ends it too (OpenCode then waits, so the caller kills it).
+export function parseOc(line) {
+  let o;
+  try { o = JSON.parse(line); } catch { return []; }
+  const p = o?.part ?? {};
+  if (o?.type === 'step_start' && o.sessionID) return [{ kind: 'init', session: o.sessionID }];
+  if (o?.type === 'text' && p.text) return [{ kind: 'text', text: p.text }];
+  if (o?.type === 'tool_use' && p.callID) return [{ kind: 'tool', id: p.callID, name: p.tool ?? '', input: p.state?.input ?? {} }, { kind: 'toolResult', id: p.callID, ok: p.state?.status !== 'error' }];
+  if (o?.type === 'step_finish') return p.reason === 'tool-calls' ? [] : [{ kind: 'done', ok: true }];
+  if (o?.type === 'error') return [{ kind: 'done', ok: false, error: o.error?.data?.message || o.error?.message || o.error?.name || 'OpenCode could not finish.' }];
+  return [];
+}
+
+// an OpenCode log line (stderr, --print-logs) that means the turn failed -> the message, else null
+export const ocError = line => /level=ERROR\b/.test(line) ? (line.match(/error\.error="([^"]+)"/)?.[1] || line.match(/message="([^"]+)"/)?.[1] || 'something went wrong') : null;
