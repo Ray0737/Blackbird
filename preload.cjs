@@ -1,0 +1,18 @@
+// The only bridge between the page and the main process: window.bb
+const { contextBridge, ipcRenderer } = require('electron');
+const call = (ch, ...a) => ipcRenderer.invoke('bb:' + ch, ...a);
+
+contextBridge.exposeInMainWorld('bb', {
+  openPdf: () => call('openPdf'),
+  initialFiles: () => call('initialFiles'),
+  loadState: key => call('loadState', key),
+  saveState: (key, state) => call('saveState', key, state),
+  savePdf: (name, bytes) => call('savePdf', name, bytes),
+  findHandwriting: () => call('findHandwriting'),
+  pickHandwriting: () => call('pickHandwriting'),
+  send: (key, text, opts) => call('send', key, text, opts),
+  stop: key => call('stop', key),
+  onItem: f => ipcRenderer.on('bb:item', (e, key, item) => f(key, item)),
+  onTool: f => ipcRenderer.on('bb:tool', (e, id, key, name, args) => f(id, key, name, args)),
+  toolReply: (id, r) => ipcRenderer.send('bb:toolReply', id, r),
+});
