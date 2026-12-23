@@ -1,0 +1,104 @@
+# Blackbird
+
+Fill PDF worksheets in your own handwriting by chatting with an AI.
+
+You draw your alphabet once. Then you open a PDF and ask, "answer all the questions on page 9". The AI reads the page, finds where each answer goes and writes it in your handwriting. You can move, resize or change any line yourself, then save a normal PDF.
+
+Blackbird is a desktop app (Electron) that runs on your own computer. Your handwriting and your documents stay on your machine.
+
+## What it does
+
+- **Your handwriting.** In the Hand panel you draw every letter: Thai (consonants, vowels, tone marks, digits), A–Z, a–z, bullets, symbols, Greek and math signs. You can draw several versions of a letter so the writing doesn't look stamped. The Words row practises the words that appear most in your own PDFs.
+- **Chat that writes on the page.** Each PDF has its own chat and its own history. Past chats can be reopened from the history list.
+- **Math written properly.** `x^2`, `x_i` and `{top}/{bottom}` come out as raised and lowered letters and stacked fractions with a straight bar. Math, physics and chemistry answers follow a fixed layout: the given values, then one equation per line, then a one-line answer with its unit.
+- **Thai done right.** Vowels and tone marks are measured so they sit clear of the letter below them.
+- **Edit by hand.**
+  - The Lines panel lists every line, with search and a page filter.
+  - Drag a line anywhere on any page, or change its page from the list.
+  - Select several lines (Ctrl or Shift + click, a dragged box, or Ctrl+A), then move, resize or delete them together.
+  - Size, spacing and pen width can be typed or dragged.
+- **Viewer.** Zoom (buttons, a typed percent or Ctrl+scroll), fit to width, and jump to a page.
+- **Save.** Gives the original PDF with your handwriting added as vector strokes.
+
+## The AI engines
+
+Pick the engine and model in the chat's picker. The ⚙ button opens AI settings.
+
+| Engine | Needs | Billing |
+|---|---|---|
+| Claude Code | [Claude Code](https://claude.com/claude-code) installed and signed in once (`claude` in a terminal) | Your Claude subscription |
+| OpenCode | [OpenCode](https://opencode.ai) installed | Whatever OpenCode is signed in to, including its free models |
+| Claude API | A Claude API key | Per use, on that key |
+| OpenAI-style API | An address, a key and model names. Works with OpenAI, OpenRouter, Gemini's OpenAI endpoint, or a local server such as Ollama (no key needed) | Depends on the provider |
+
+Every engine gets only the six document tools: page info, page text, page image, write, edit and delete a line. Claude Code runs with all its own tools turned off. OpenCode runs with its shell, file and web tools turned off.
+
+API keys are encrypted with Windows' own per-user encryption (Electron `safeStorage`). They are sent only to the API you chose. The app's page can see whether a key is saved, never the key itself.
+
+## Getting started
+
+You need Node.js 20 or newer, and Windows (the only system tested so far).
+
+```sh
+npm install
+npm start
+```
+
+Then:
+
+1. Open **Hand** and draw your letters. The counter shows how many are left.
+2. Click **Open** and pick a PDF.
+3. In **Chat**, choose an engine and model, then say what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."
+4. Fix anything you like in **Lines** or straight on the page, then click **Save PDF**.
+
+If you already have a handwriting export from the web version (`my-handwriting.json`), Blackbird picks it up from your Downloads folder. You can also import it from Hand.
+
+## Where your data lives
+
+Everything is in Electron's user-data folder (`%APPDATA%/blackbird` on Windows):
+
+- `handwriting.json`: your drawn letters.
+- `docs/<hash>.json`: the lines and chats for each PDF, keyed by a hash of the PDF's contents.
+- `ai.json`: AI settings, with keys encrypted.
+
+PDFs are never changed in place. Save always writes a new file.
+
+## Project layout
+
+```
+main.js            window, files, AI engines, the local tool server
+preload.cjs        the only bridge between the page and main.js
+src/
+  agent.js         runs one CLI turn (Claude Code or OpenCode)
+  api.js           the tool loop for the API-key engines
+  parse.js         CLI output -> chat items
+  mcp.js server.js the document tools, served on localhost with a random port and token
+  doc.js           the handwritten lines; every change goes through here
+  store.js         saved state, handwriting and encrypted keys
+renderer/
+  app.js           tabs, viewer, lines on the page, the Lines panel, save
+  chat.js          the chat panel
+  hand.js          the handwriting engine (layout, math, Thai marks)
+  hand-editor.js   the Hand panel
+check/             checks (see below)
+```
+
+## Checks
+
+```sh
+npm run check   # fast logic checks, no window: handwriting, math, documents, parsers, API loop, key storage
+npm run ui      # drives the real app with no AI: lines, selection, zoom, pages, Hand, chat history, AI settings
+npm run e2e     # one real Claude Code turn (uses your subscription)
+```
+
+`npm run ui` uses a throwaway data folder, so it never touches your real handwriting or keys.
+
+## Known limits
+
+- API-key chats keep their full context only while the app is open. After a restart they continue from the earlier messages as plain text, without the earlier tool steps or page images.
+- OpenCode's free models are rate-limited. When the limit is hit, the chat shows OpenCode's message, and a turn that goes completely silent stops after 2 minutes.
+- Lines saved into the PDF are drawn strokes, not text, so they can't be selected or searched in a PDF reader.
+
+## Built with
+
+[pdf.js](https://mozilla.github.io/pdf.js/) for viewing, [pdf-lib](https://pdf-lib.js.org/) for saving, [Electron](https://www.electronjs.org/), and the LINE Seed Sans TH font.
