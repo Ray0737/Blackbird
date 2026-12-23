@@ -38,3 +38,15 @@ export const SENTENCES = [
   ["จาก", "ทำ", "เรา", "เขา", "ผม", "ฉัน", "คุณ"],
 ];
 export const UNITS = [...new Set(SENTENCES.flat())];
+
+// Blackbird only: the words most worth drawing for this user. A drawn word is used whole, so it carries their real joins
+// and flow; the best ones to draw are those their PDFs use most, longer ones first (more joins). Skips drawn words,
+// words with no letters and math notation (x_i, x^2 are drawn from letters). texts = strings -> up to n words
+export function suggestWords(texts, drawn, n = 12) {
+  const seg = new Intl.Segmenter('th', { granularity: 'word' }), count = new Map(), len = w => [...w].length;
+  for (const t of texts) for (const { segment: w, isWordLike } of seg.segment(t)) {
+    if (isWordLike && len(w) >= 2 && len(w) <= 16 && /\p{L}/u.test(w) && !/[_^]/.test(w) && !drawn[w]?.length) count.set(w, (count.get(w) || 0) + 1);
+  }
+  const score = ([w, c]) => c * Math.min(len(w) - 1, 5);
+  return [...count].sort((a, b) => score(b) - score(a) || (a[0] < b[0] ? -1 : 1)).slice(0, n).map(([w]) => w);
+}

@@ -250,6 +250,7 @@ function setPanel(p) {
 document.querySelector('.keys').onclick = e => { const k = e.target.closest('.key'); if (k) setPanel(k.dataset.p); };
 const editor = createHandEditor($('handSide'), $('handMain'), {
   G, pen: () => penR, setPen: r => { penR = r; }, changed: hwChanged, joinOn: () => joinV() !== 'none',
+  texts: () => tabs.flatMap(t => t.doc.lines.map(l => l.text)), // ponytail: open PDFs only; upgrade = also read saved states of closed ones
   importFile: async () => {
     const f = await bb.pickHandwriting(), x = readFile(f);
     if (!x) { if (f) $('hwStat').textContent = 'That file is not a handwriting export'; return false; }

@@ -2,7 +2,7 @@
 // (word boxes), and drag join points. Strokes are in cell units (0..1 of the card height), the same as the web tool,
 // so its export files work in both places.
 import { SETS, CORE, GUIDES, thin, isMark, anchors } from './hand.js';
-import { SENTENCES, UNITS } from './hand-words.js';
+import { SENTENCES, UNITS, suggestWords } from './hand-words.js';
 import { icon, ask } from './ui.js';
 
 const VARS = 4, BOX = 110, PENPX = 120; // versions per letter; word box height in px; card size the pen slider's px refer to
@@ -14,7 +14,8 @@ const wVer = SENTENCES.map((r, i) => r.map(u => SENTENCES.slice(0, i).flat().fil
 
 // side = left-pane controls, main = the drawing area. G is the shared glyph map (edited in place).
 // pen() / setPen(r) = pen width as a share of the cell; changed() after every edit; joinOn() = connectors are on.
-export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, importFile, exportFile }) {
+// texts() = every line of text on the open PDFs, for the From-your-PDFs row
+export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, importFile, exportFile, texts }) {
   let set = 0, filter = 'all', words = false, pts = false, wAt = 0, cellPx = 96, active = null, last = null, penSeen = false;
   const gVar = {};
   const drawn = () => [...CORE].filter(c => G[c]?.length).length;
@@ -58,7 +59,7 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     $('hGrid').classList.toggle('big', filter === 'todo'); // To draw: a few big cards per row, room for detail
     $('hPts').classList.toggle('on', pts);
     $('hSetT').textContent = SETS[set][0]; setN();
-    if (words) return renderWords();
+    if (words) { if (wAt < 0) mine = suggestWords(texts(), G); return renderWords(); }
     $('hSets').innerHTML = setsHTML();
     for (const b of $('hFilt').children) b.classList.toggle('on', b.dataset.f === filter);
     const chars = [...SETS[set][1]].filter(c => filter === 'all' || (filter === 'done') === !!G[c]?.length);
@@ -135,7 +136,7 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
       last = [c, i]; cardRow(a.card); paintCard(a.card);
       const was = ready(); edited(); if (!was && ready()) render(); // Words just unlocked
     } else {
-      const i = +a.box.dataset.i, u = SENTENCES[wAt][i], list = (G[u] ||= []), v = boxV(u, wVer[wAt][i]);
+      const i = +a.box.dataset.i, u = rowU()[i], list = (G[u] ||= []), v = boxV(u, rowV(i));
       (list[v] ||= { s: [] }).s.push(thin(a.s)); last = [u, v]; paintBox(a.box); edited(); doneLabel();
     }
   };
@@ -150,7 +151,7 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
       const i = vi(c); G[c]?.splice(i, 1); if (!G[c]?.length) delete G[c];
       gVar[c] = Math.max(0, i - 1); cardRow(card); paintCard(card); edited();
     } else if (box && e.target.closest('.gr')) {
-      const i = +box.dataset.i, u = SENTENCES[wAt][i], v = boxV(u, wVer[wAt][i]);
+      const i = +box.dataset.i, u = rowU()[i], v = boxV(u, rowV(i));
       if (G[u]?.[v]) { G[u].splice(v, 1); if (!G[u].length) delete G[u]; edited(); renderWords(); }
     }
   });
@@ -163,25 +164,29 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     edited(); render();
   });
 
-  // ---- words: one row of boxes at a time
+  // ---- words: one row of boxes at a time. Row -1 = From your PDFs, picked when you go to it and fixed while it is on screen
+  let mine = [];
+  const rowU = () => wAt < 0 ? mine : SENTENCES[wAt];
+  const rowV = i => wAt < 0 ? 0 : wVer[wAt][i];
   const doneLabel = () => { $('wDone').textContent = `${UNITS.filter(u => G[u]?.length).length} / ${UNITS.length} words`; };
   function renderWords() {
-    $('wRow').innerHTML = SENTENCES[wAt].map((u, i) => `<div class="wbox" data-i="${i}"><canvas style="width:${Math.round(BOX * boxW(u))}px;height:${BOX}px" aria-label="Write ${esc(u)}"></canvas>
-      <div class="row"><span>${esc(u)}</span><span class="grow"></span><button class="btn ghost sm sq gr" title="Clear this box" aria-label="Clear this box">${icon('reset')}</button></div></div>`).join('');
-    $('wInfo').textContent = `Row ${wAt + 1} / ${SENTENCES.length}`;
-    $('wPrev').disabled = !wAt; $('wNext').disabled = wAt === SENTENCES.length - 1; doneLabel();
+    $('wRow').innerHTML = rowU().map((u, i) => `<div class="wbox" data-i="${i}"><canvas style="width:${Math.round(BOX * boxW(u))}px;height:${BOX}px" aria-label="Write ${esc(u)}"></canvas>
+      <div class="row"><span>${esc(u)}</span><span class="grow"></span><button class="btn ghost sm sq gr" title="Clear this box" aria-label="Clear this box">${icon('reset')}</button></div></div>`).join('')
+      || '<div class="emptybox sm"><p>Nothing to suggest yet. Open a PDF that has lines on it, or you have drawn every word it uses.</p></div>';
+    $('wInfo').textContent = wAt < 0 ? 'From your PDFs: the words you use most' : `Row ${wAt + 1} / ${SENTENCES.length}`;
+    $('wPrev').disabled = wAt < 0; $('wNext').disabled = wAt === SENTENCES.length - 1; doneLabel();
     for (const b of $('wRow').children) paintBox(b);
   }
   function paintBox(box, live) {
-    const i = +box.dataset.i, u = SENTENCES[wAt][i], cv = box.querySelector('canvas'), H = BOX, W = H * boxW(u), dpr = devicePixelRatio || 1, x = cv.getContext('2d');
+    const i = +box.dataset.i, u = rowU()[i], cv = box.querySelector('canvas'), H = BOX, W = H * boxW(u), dpr = devicePixelRatio || 1, x = cv.getContext('2d');
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H); guides(x, W, H);
     x.font = `${0.42 * H}px "LINE Seed"`; x.fillStyle = '#1e2226'; x.fillText(u, 0.1 * H, GUIDES.base * H);
     x.setTransform(dpr * H, 0, 0, dpr * H, 0, 0);
-    ink(x, [...(G[u]?.[boxV(u, wVer[wAt][i])]?.s || []), ...(live ? [live] : [])]);
+    ink(x, [...(G[u]?.[boxV(u, rowV(i))]?.s || []), ...(live ? [live] : [])]);
   }
-  const go = d => { wAt = Math.max(0, Math.min(SENTENCES.length - 1, wAt + d)); localStorage.setItem('bb-wat', wAt); renderWords(); };
-  wAt = Math.min(+localStorage.getItem('bb-wat') || 0, SENTENCES.length - 1);
+  const go = d => { wAt = Math.max(-1, Math.min(SENTENCES.length - 1, wAt + d)); localStorage.setItem('bb-wat', wAt); if (wAt < 0) mine = suggestWords(texts(), G); renderWords(); };
+  wAt = localStorage.getItem('bb-wat') === null ? -1 : Math.max(-1, Math.min(+localStorage.getItem('bb-wat') || 0, SENTENCES.length - 1));
 
   // ---- side controls
   side.addEventListener('click', async e => {
