@@ -49,8 +49,21 @@ new ResizeObserver(() => { if (cur()) viewer.currentScaleValue = viewer.currentS
 // zoom: - and + step 20%, the % button fits the width again, Ctrl+scroll zooms too
 const zoomBy = f => { if (cur()) viewer.currentScale = Math.min(4, Math.max(0.25, viewer.currentScale * f)); };
 $('zIn').onclick = () => zoomBy(1.2); $('zOut').onclick = () => zoomBy(1 / 1.2);
-$('zPct').onclick = () => { if (cur()) viewer.currentScaleValue = 'page-width'; };
-bus.on('scalechanging', e => { $('zPct').textContent = Math.round(e.scale * 100) + '%'; });
+$('zFit').onclick = () => { if (cur()) viewer.currentScaleValue = 'page-width'; };
+bus.on('scalechanging', e => { $('zPct').value = Math.round(e.scale * 100); });
+// page jump: arrows, or type a page number and press Enter (past the end = the last page)
+const pageUI = () => { $('pNum').value = cur() ? viewer.currentPageNumber : ''; $('pTot').textContent = '/ ' + (cur()?.pdf.numPages ?? 0); };
+const jump = n => { if (cur() && Number.isFinite(n)) viewer.currentPageNumber = Math.min(Math.max(1, Math.round(n)), cur().pdf.numPages); pageUI(); };
+bus.on('pagechanging', pageUI); bus.on('pagesloaded', pageUI);
+$('pPrev').onclick = () => jump(viewer.currentPageNumber - 1); $('pNext').onclick = () => jump(viewer.currentPageNumber + 1);
+// typed boxes act on Enter or leaving the box; Esc puts the current value back
+const typed = (el, apply, undo) => {
+  el.onkeydown = e => { if (e.key === 'Enter') el.blur(); if (e.key === 'Escape') { undo(); el.blur(); } };
+  el.onchange = () => apply(parseFloat(el.value));
+  el.onfocus = () => el.select();
+};
+typed($('pNum'), jump, pageUI);
+typed($('zPct'), v => { if (cur() && v > 0) viewer.currentScale = Math.min(400, Math.max(25, v)) / 100; else $('zPct').value = Math.round(viewer.currentScale * 100); }, () => { $('zPct').value = Math.round(viewer.currentScale * 100); });
 vc.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1); } }, { passive: false });
 
 // ---- tabs
@@ -261,8 +274,8 @@ function rowHTML(n, i, np) {
       <button class="btn ghost sm sq" data-a="dup" title="Duplicate" aria-label="Duplicate">${icon('copy')}</button><button class="btn ghost sm sq danger" data-a="del" title="Delete" aria-label="Delete">${icon('trash')}</button></div>
     <textarea rows="1" spellcheck="false" aria-label="Line ${i + 1}">${esc(n.text)}</textarea>
     <p class="miss"${miss.length ? '' : ' hidden'}>${missHTML(miss)}</p>
-    <div class="lctl"><span class="lbl">Size</span><input type="range" data-k="size" min="6" max="120" step="1" value="${n.size}" aria-label="Size"><span class="val">${Math.round(n.size)}</span>
-      <span class="lbl">Spacing</span><input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}" aria-label="Spacing"><span class="val">${(+(n.ls || 0)).toFixed(2)}</span>
+    <div class="lctl"><span class="lbl">Size</span><input type="range" data-k="size" min="6" max="120" step="1" value="${n.size}" aria-label="Size"><input class="val" type="number" data-k="size" min="6" max="120" step="1" value="${fmtK('size', n.size)}" aria-label="Size value">
+      <span class="lbl">Spacing</span><input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}" aria-label="Spacing"><input class="val" type="number" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${fmtK('spacing', n.ls || 0)}" aria-label="Spacing value">
       <span class="lbl">Ink</span><span class="inks">${INKS.map(c => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" aria-label="Ink ${c}"></button>`).join('')}</span></div></div>`;
 }
 let lq = '', lpg = 0; // Lines search text and page filter (0 = all pages)
@@ -298,17 +311,25 @@ function renderLines() {
 $('lq').oninput = e => { lq = e.target.value; renderLines(); };
 $('lpg').onchange = e => { lpg = +e.target.value; renderLines(); if (lpg) viewer.currentPageNumber = lpg; };
 dropdown($('lpg'), 'page');
+const fmtK = (k, v) => k === 'size' ? String(Math.round(v)) : (+v).toFixed(2);
+const clampK = el => { const v = parseFloat(el.value); return Number.isFinite(v) ? Math.min(+el.max, Math.max(+el.min, v)) : null; }; // half-typed ("", "-") waits
 const grow = ta => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
 const rowId = e => e.target.closest('.lrow')?.dataset.id;
 $('lines').addEventListener('input', e => {
   const id = rowId(e), t = cur(); if (!id || !t) return;
   if (e.target.tagName === 'TEXTAREA') { grow(e.target); if (e.target.value.trim()) t.doc.edit(id, { text: e.target.value }); }
-  else if (e.target.dataset.k) {
-    t.doc.edit(id, { [e.target.dataset.k]: +e.target.value });
-    const v = e.target.nextElementSibling; if (v?.classList.contains('val')) v.textContent = e.target.dataset.k === 'size' ? Math.round(e.target.value) : (+e.target.value).toFixed(2);
+  else if (e.target.dataset.k) { // a slider or the number typed beside it: each keeps the other in step
+    const el = e.target, k = el.dataset.k, v = clampK(el); if (v === null) return;
+    t.doc.edit(id, { [k]: v });
+    const twin = el.closest('.lctl').querySelector(`input[data-k="${k}"]:not([type="${el.type}"])`);
+    if (twin) twin.value = el.type === 'range' ? fmtK(k, v) : v;
   }
 });
-$('lines').addEventListener('change', e => { const id = rowId(e), t = cur(); if (id && t && e.target.dataset.k === 'page') movePage(t, id, +e.target.value); });
+$('lines').addEventListener('change', e => {
+  const id = rowId(e), t = cur(); if (!id || !t) return;
+  if (e.target.dataset.k === 'page') movePage(t, id, +e.target.value);
+  else if (e.target.classList.contains('val')) e.target.value = fmtK(e.target.dataset.k, lineOf(id)?.[e.target.dataset.k === 'spacing' ? 'ls' : 'size'] ?? 0); // tidy what was typed
+});
 function movePage(t, id, p) { // keep x/y, pulled inside the new page if it is smaller
   const n = lineOf(id), pg = t.doc.info().pages[p - 1]; if (!n || n.page === p) return;
   t.doc.edit(id, { page: p, x: Math.min(n.x, pg.w - 10), y: Math.min(n.y, pg.h - 10) });

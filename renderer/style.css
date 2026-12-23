@@ -141,7 +141,12 @@ body.grp .note .hc{display:none!important}
 #zoom{position:absolute;right:16px;bottom:16px;z-index:10;display:flex;gap:0;background:var(--panel);border:1px solid var(--line2);box-shadow:0 6px 20px #000a}
 #zoom .btn{border:0;height:28px}
 #zoom .btn.sq{width:28px}
-#zPct{min-width:54px;justify-content:center;font-family:var(--mono);font-size:11px}
+#zoom{align-items:center}
+#zoom .num{width:34px;height:20px;border:0;border-bottom:1px solid transparent;background:none;outline:0;text-align:right;font-family:var(--mono);font-size:11px;color:var(--fg);padding:0 2px}
+#zoom .num:hover{border-bottom-color:var(--line2)}
+#zoom .num:focus{border-bottom-color:var(--fg)}
+#zoom .unit{font-family:var(--mono);font-size:11px;color:var(--dim);padding:0 6px 0 3px;white-space:nowrap}
+.zsep{width:1px;align-self:stretch;background:var(--line2);margin:5px 4px}
 
 /* ---- chat */
 #chat{display:flex;flex-direction:column}
@@ -201,9 +206,14 @@ body.grp .note .hc{display:none!important}
 .lrow textarea:focus{border-bottom-color:var(--amber)}
 .miss{display:flex;gap:6px;align-items:center;margin:-2px 0 6px;font-size:11px;color:var(--red)}
 .miss .i{width:12px;height:12px}
-.lctl{display:grid;grid-template-columns:52px 1fr 34px;gap:4px 8px;align-items:center;font-size:11px}
+.lctl{display:grid;grid-template-columns:52px 1fr 40px;gap:4px 8px;align-items:center;font-size:11px}
 .lctl .lbl{font-size:11px;font-weight:400}
 .lctl .val{font-family:var(--mono);font-size:10px;color:var(--dim);min-width:30px;text-align:right}
+/* numbers you can click and type: no box, an underline on hover and while typing */
+input.val{width:40px;min-width:0;height:20px;border:0;border-bottom:1px solid transparent;background:none;outline:0;padding:0 2px;font-family:var(--mono);font-size:11px;color:var(--dim);text-align:right;cursor:text}
+input.val:hover{border-bottom-color:var(--line2);color:var(--fg)}
+input.val:focus{border-bottom-color:var(--fg);color:var(--fg)}
+input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .inks{display:flex;gap:5px;grid-column:2/-1;align-items:center;height:22px}
 .ink{width:16px;height:16px;border:1px solid var(--line2);border-radius:0;cursor:pointer;padding:0}
 .ink:hover{border-color:var(--dim)}

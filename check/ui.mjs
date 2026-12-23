@@ -36,6 +36,14 @@ try {
   await w.click('.lrow .ink[data-c="#234674"]');
   L = await lines();
   assert.deepStrictEqual([L[0].size, L[0].ls, L[0].color], [30, 0.2, '#234674']);
+  // the numbers beside the sliders can be typed in; out of range is pulled back to the slider's ends
+  await w.fill('.lrow input.val[data-k="size"]', '42'); await w.press('.lrow input.val[data-k="size"]', 'Enter');
+  assert.strictEqual((await lines())[0].size, 42); assert.strictEqual(await w.inputValue('.lrow input[type=range][data-k="size"]'), '42');
+  await w.fill('.lrow input.val[data-k="size"]', '999'); await w.press('.lrow input.val[data-k="size"]', 'Enter');
+  assert.strictEqual((await lines())[0].size, 120); assert.strictEqual(await w.inputValue('.lrow input.val[data-k="size"]'), '120');
+  await w.fill('.lrow input.val[data-k="spacing"]', '0.3'); await w.press('.lrow input.val[data-k="spacing"]', 'Tab');
+  assert.strictEqual((await lines())[0].ls, 0.3);
+  await w.fill('.lrow input.val[data-k="size"]', '30'); await w.press('.lrow input.val[data-k="size"]', 'Enter');
   assert.match(await w.textContent('.lrow .miss'), /Not drawn yet/); // no handwriting yet
   await w.click('.lrow [data-a="dup"]'); assert.strictEqual((await lines()).length, 2);
   await w.click('.lrow [data-a="del"]'); assert.strictEqual((await lines()).length, 1);
@@ -64,7 +72,7 @@ try {
   assert.ok(p1.x > 110 && Math.abs((p1.x - 100) - (q1.x - 100)) < 0.01, `group move off: ${p1.x} ${q1.x}`);
   assert.strictEqual(await w.locator('.note.sel').count(), 2, 'selection lost after the move');
   assert.strictEqual(await w.locator('.gbox').count(), 1, 'no group box around the picked lines');
-  const gb = await w.locator('.gbox').boundingBox(); // drag the box itself, in a gap between the lines
+  await w.waitForTimeout(200); const gb = await w.locator('.gbox').boundingBox(); // drag the box itself, in a gap between the lines
   await w.mouse.move(gb.x + gb.width - 4, gb.y + gb.height / 2); await w.mouse.down(); await w.mouse.move(gb.x + gb.width + 16, gb.y + gb.height / 2, { steps: 4 }); await w.mouse.up();
   const [p1b, q1b] = [await byId(p), await byId(q)];
   assert.ok(p1b.x > p1.x + 10 && Math.abs((p1b.x - p1.x) - (q1b.x - q1.x)) < 0.01, `box drag off: ${p1b.x} ${q1b.x}`);
@@ -101,9 +109,19 @@ try {
   assert.strictEqual((await lines()).length, 0, 'the group delete button should remove them all');
 
   // zoom
-  const pct = async () => parseInt(await w.textContent('#zPct'));
+  const pct = async () => parseInt(await w.inputValue('#zPct'));
   const z0 = await pct(); await w.click('#zIn'); assert.ok(await pct() > z0, 'zoom in'); await w.click('#zOut'); await w.click('#zOut'); assert.ok(await pct() < z0, 'zoom out');
-  await w.click('#zPct'); assert.strictEqual(await pct(), z0, 'fit width');
+  await w.click('#zFit'); assert.strictEqual(await pct(), z0, 'fit width');
+  await w.fill('#zPct', '150'); await w.press('#zPct', 'Enter'); assert.strictEqual(await pct(), 150, 'typed zoom');
+  await w.click('#zFit');
+  // page jump: type a number, or the arrows
+  const p2top = () => w.evaluate(() => document.querySelector('.page[data-page-number="2"]').getBoundingClientRect().top - document.getElementById('vc').getBoundingClientRect().top);
+  assert.strictEqual(await w.textContent('#pTot'), '/ 2');
+  await w.fill('#pNum', '2'); await w.press('#pNum', 'Enter'); await w.waitForTimeout(200);
+  assert.ok(Math.abs(await p2top()) < 40, `page 2 not at the top: ${await p2top()}`);
+  await w.click('#pPrev'); await w.waitForTimeout(200); assert.strictEqual(await w.inputValue('#pNum'), '1');
+  await w.click('#pNext'); await w.waitForTimeout(200); assert.strictEqual(await w.inputValue('#pNum'), '2');
+  await w.fill('#pNum', '99'); await w.press('#pNum', 'Enter'); assert.strictEqual(await w.inputValue('#pNum'), '2', 'a page past the end goes to the last');
 
   // HAND: draw "A" on its card; it saves into Blackbird's own handwriting file
   await w.click('.key[data-p="hand"]');
@@ -112,6 +130,7 @@ try {
   const cv = w.locator('.gcard[data-ch="A"] canvas'), r = await cv.boundingBox();
   await w.mouse.move(r.x + r.width * 0.3, r.y + r.height * 0.7); await w.mouse.down();
   await w.mouse.move(r.x + r.width * 0.5, r.y + r.height * 0.35, { steps: 6 }); await w.mouse.move(r.x + r.width * 0.7, r.y + r.height * 0.7, { steps: 6 }); await w.mouse.up();
+  await w.fill('#hPenV', '5'); await w.press('#hPenV', 'Enter'); assert.strictEqual(await w.inputValue('#hPen'), '5', 'typed pen width');
   assert.match(await w.textContent('#hCount'), /^1 \//);
   assert.match(await w.textContent('#hwStat'), /1 letters/);
   assert.match(await w.textContent('#hSets button.on'), /1\/26/, 'set counter not updated');

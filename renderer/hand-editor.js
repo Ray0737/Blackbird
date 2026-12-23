@@ -31,7 +31,7 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     <div id="hSets"></div>
     <div class="sec"><span class="lbl">Pen</span></div>
     <div class="group">
-      <label class="field"><span class="lbl">Width</span><input type="range" id="hPen" min="1" max="10" step="0.1" aria-label="Pen width"><span class="val" id="hPenV"></span></label>
+      <label class="field"><span class="lbl">Width</span><input type="range" id="hPen" min="1" max="10" step="0.1" aria-label="Pen width"><input class="val" type="number" id="hPenV" min="1" max="10" step="0.1" aria-label="Pen width in px" title="Pen width (px)"></label>
       <button class="toggle" id="hPts" aria-pressed="false" title="Show where each letter's link starts and ends, and drag them">${icon('link')}<span>Join points</span><i class="sw"></i></button>
     </div>
     <div class="sec"><span class="lbl">File</span></div>
@@ -55,7 +55,7 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     $('hClear').disabled = !Object.keys(G).length;
     side.querySelectorAll('[data-m]').forEach(b => { b.classList.toggle('on', (b.dataset.m === 'words') === words); b.disabled = b.dataset.m === 'words' && !ready(); });
     $('hSets').hidden = $('hSetsH').hidden = $('hBar').hidden = words; $('hLock').hidden = ready(); $('hGrid').hidden = words; $('hWords').hidden = !words;
-    $('hPen').value = (pen() * PENPX).toFixed(1); $('hPenV').textContent = (pen() * PENPX).toFixed(1) + ' px';
+    $('hPen').value = (pen() * PENPX).toFixed(1); if (document.activeElement !== $('hPenV')) $('hPenV').value = (pen() * PENPX).toFixed(1);
     $('hGrid').classList.toggle('big', filter === 'todo'); // To draw: a few big cards per row, room for detail
     $('hPts').classList.toggle('on', pts);
     $('hSetT').textContent = SETS[set][0]; setN();
@@ -203,6 +203,10 @@ export function createHandEditor(side, main, { G, pen, setPen, changed, joinOn, 
     }
   });
   $('hPen').oninput = e => { setPen(+e.target.value / PENPX); render(); changed(); };
+  $('hPenV').onchange = e => { // typed width, pulled inside the slider's range
+    const v = parseFloat(e.target.value); if (!Number.isFinite(v)) { e.target.value = (pen() * PENPX).toFixed(1); return; }
+    $('hPen').value = Math.min(10, Math.max(1, v)); setPen(+$('hPen').value / PENPX); e.target.value = (+$('hPen').value).toFixed(1); render(); changed();
+  };
   $('wPrev').onclick = () => go(-1); $('wNext').onclick = () => go(1);
   new ResizeObserver(() => { const w = $('hGrid').querySelector('canvas')?.clientWidth; if (!main.hidden && !words && w && w !== cellPx) render(); }).observe(main);
 

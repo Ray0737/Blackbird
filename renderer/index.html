@@ -66,7 +66,10 @@
   <div id="grip" title="Drag to resize"></div>
   <section id="docPane" aria-label="Document">
     <div id="vc"><div id="viewer" class="pdfViewer"></div></div>
-    <div id="zoom" hidden><button class="btn sq" id="zOut" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out"><svg class="i"><use href="#i-minus"/></svg></button><button class="btn" id="zPct" title="Fit to width">100%</button><button class="btn sq" id="zIn" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in"><svg class="i"><use href="#i-plus"/></svg></button></div>
+    <div id="zoom" hidden>
+      <button class="btn sq" id="pPrev" title="Previous page" aria-label="Previous page"><svg class="i"><use href="#i-prev"/></svg></button><input class="num" id="pNum" inputmode="numeric" aria-label="Page number" title="Type a page and press Enter"><span class="unit" id="pTot">/ 1</span><button class="btn sq" id="pNext" title="Next page" aria-label="Next page"><svg class="i"><use href="#i-next"/></svg></button>
+      <i class="zsep"></i>
+      <button class="btn sq" id="zOut" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out"><svg class="i"><use href="#i-minus"/></svg></button><input class="num" id="zPct" inputmode="numeric" aria-label="Zoom percent" title="Type a zoom and press Enter"><span class="unit">%</span><button class="btn sq" id="zIn" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in"><svg class="i"><use href="#i-plus"/></svg></button><button class="btn sq" id="zFit" title="Fit to width" aria-label="Fit to width"><svg class="i"><use href="#i-fit"/></svg></button></div>
     <div id="handMain" hidden></div>
     <div id="empty"><div class="emptybox"><svg class="i big"><use href="#i-page"/></svg><span class="lbl">No document</span><p>Open a PDF, then tell Claude what to write.</p><button class="btn primary" id="open2"><svg class="i"><use href="#i-open"/></svg>Open PDF</button></div></div>
   </section>
