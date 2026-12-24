@@ -144,12 +144,21 @@ export const STARTS = {
   essay: { name: 'Text grid', about: 'a long bold statement across the top, small columns of text under it, captions at the edges' },
   grid: { name: 'Photo grid', about: 'a big photo on one side; captions, a small photo and a short text lined up on columns on the other, lots of empty space' },
   lists: { name: 'Three lists', about: 'three columns of facts split by thin lines, each a quiet label over a bold value' },
+  stat: { name: 'Big number', about: 'one huge light number in the middle of a full colour with a line under it, three smaller numbers along the bottom split by thin lines' },
+  icon: { name: 'Icon and word', about: 'one simple icon beside a short light title and a line, on a full colour: a chapter or a single problem' },
+  rows: { name: 'Ruled rows', about: 'a short title at the left, three rows at the right split by thin lines, each an icon (row1-icon, a draw) with a name and a line' },
+  badge: { name: 'Number card', about: 'a darkened photo or screenshot with one filled card on it: a number, a name and a line. Use one page per point, 01, 02, 03' },
+  tiers: { name: 'Two halves', about: 'the page cut into a light and a dark half, each with a big light title and a note at the right: two prices, two choices' },
+  list: { name: 'Numbered list', about: 'a heading, numbered points down the left and a picture or screenshot at the right' },
+  index: { name: 'Label and columns', about: 'sections with a short label in the first column and small items in the next three, lots of empty space' },
+  circles: { name: 'Circles by size', about: 'three outlined circles that grow with their number, a line under each: make each w and h fit its value' },
+  pair: { name: 'Two photos', about: 'two wide photos side by side, a title and small text columns lined up under them, captions at the edges' },
   photo: { name: 'Full photo', about: 'one photo over the whole page, with a title panel at the bottom' },
   split: { name: 'Photo and text', about: 'a photo on one half, a title and text on the other' },
   statement: { name: 'Big statement', about: 'one strong sentence on a dark page' },
   numbers: { name: 'Three numbers', about: 'three big numbers with captions and a source' },
   steps: { name: 'Steps', about: 'four numbered steps joined by a line' },
-  gallery: { name: 'Gallery', about: 'a heading over four photos' },
+  gallery: { name: 'Gallery', about: 'a heading over four tall photos, each a little dark with its name at the bottom left' },
   compare: { name: 'Compare', about: 'two panels side by side: before and after, for and against' },
   event: { name: 'Event', about: 'a title, date, place and details, for a poster' },
   end: { name: 'Ending', about: 'thanks, contact details and a spot for a QR code' },
@@ -168,16 +177,17 @@ const ICONS = [
     { d: 'M26 8 L74 8 L74 38 C74 53 63 62 50 62 C37 62 26 53 26 38 Z', fill: 'ink' }, { d: 'M45 61 L55 61 L55 80 L45 80 Z', fill: 'ink' },
     { d: 'M30 80 L70 80 A3 3 0 0 1 73 83 L73 96 L27 96 L27 83 A3 3 0 0 1 30 80 Z', fill: 'accent' }, { d: star(50, 33, 14), fill: 'paper' }],
 ];
+const onInk = shapes => shapes.map(s => ({ ...s, ...Object.fromEntries(['fill', 'stroke'].filter(k => s[k]).map(k => [k, { ink: 'paper', paper: 'ink' }[s[k]] ?? s[k]])) })); // the same icon on a dark page
 export function startEls(name, { w: W, h: H }, design) {
   if (!STARTS[name]) throw new Error(`start must be one of ${Object.keys(STARTS).join(', ')}`);
-  const u = Math.min(W, H) / 1080, M = Math.round(80 * u), tall = H > W * 1.2, sq = !tall && W < H * 1.2, inner = W - 2 * M;
+  const u = Math.min(W, H) / 1080, tall = H > W * 1.2, sq = !tall && W < H * 1.2, M = Math.round((tall || sq ? 80 : 108) * u), inner = W - 2 * M;
   const type = typeOf(design), px = s => type[s] * u * (design.theme?.size ?? 1), R = n => Math.round(n), els = [];
   const lh = s => { const z = px(s); return z * (z / u >= 60 ? 1.1 : z / u >= 30 ? 1.25 : 1.45); }; // one line's height
   const T = (id, x, y, w, style, words, more = {}) => els.push({ id, t: 'text', x: R(x), y: R(y), w: R(w), style, text: words, ph: true, ...more });
   const B = (id, x, y, w, h, more) => els.push({ id, t: 'rect', x: R(x), y: R(y), w: R(w), h: R(h), ...more });
   const O = (id, x, y, d, more) => els.push({ id, t: 'oval', x: R(x), y: R(y), w: R(d), h: R(d), ...more });
   const I = (id, x, y, w, h, more = {}) => els.push({ id, t: 'image', x: R(x), y: R(y), w: R(w), h: R(h), src: SLOT, ...more });
-  const card = { stroke: 'line', sw: Math.max(2, R(2 * u)), r: R(20 * u) }, gap = R(36 * u), pad = R(40 * u);
+  const card = { stroke: 'line', sw: Math.max(2, R(2 * u)), r: 0 }, gap = R(36 * u), pad = R(40 * u);
   // n boxes in a row, or in a column on tall pages and squares, under a heading: [x, y, w, h] each
   const row = (n, top, bottom, g = gap) => { const down = tall || sq, L = (down ? bottom - top : inner) - g * (n - 1), s = L / n; return Array.from({ length: n }, (_, i) => down ? [M, top + i * (s + g), inner, s] : [M + i * (s + g), top, s, bottom - top]); };
   let bg = 'paper';
@@ -212,8 +222,8 @@ export function startEls(name, { w: W, h: H }, design) {
     T('title', M, y, inner, 'big', 'One idea', { color: 'paper', bold: false, align: 'center' }); T('text', M, y + lh('big') + 20 * u, inner, 'sub', 'A short line that explains it', { color: 'paper', bold: false, align: 'center' });
   } else if (name === 'hero') {
     bg = 'ink'; const y = (H - lh('big') - lh('sub') - 20 * u) / 2;
-    I('photo', 0, 0, W, H, { adj: { sat: 0 } }); B('shade', 0, 0, W, H, { fill: 'ink', opacity: 0.65 });
-    T('title', M, y, inner, 'big', 'The topic', { color: 'paper', bold: false, align: 'center' }); T('text', M, y + lh('big') + 20 * u, inner, 'sub', 'What to look at', { color: 'paper', bold: false, align: 'center' });
+    I('photo', 0, 0, W, H, { adj: { sat: 0 } }); B('shade', 0, 0, W, H, { fill: '#000000', opacity: 0.65 });
+    T('title', M, y, inner, 'big', 'The topic', { color: '#ffffff', bold: false, align: 'center' }); T('text', M, y + lh('big') + 20 * u, inner, 'sub', 'What to look at', { color: '#ffffff', bold: false, align: 'center' });
   } else if (name === 'essay') {
     const down = tall || sq, w = down ? inner : inner * 0.8, lines = down ? 5 : 3, y = M + (down ? lh('caption') + 48 * u : 0), top = y + lh('title') * lines + (down ? 56 : 88) * u, foot = H - M - lh('caption'), c = (inner - gap * 3) / 4;
     T('corner', down ? M : W - M - c, M, down ? inner : c, 'caption', 'Subject 001', down ? {} : { align: 'right' }); T('title', M, y, w, 'title', 'Say the whole point in one long, clear sentence that people remember');
@@ -236,6 +246,58 @@ export function startEls(name, { w: W, h: H }, design) {
       const x = down ? M : M + i * (w + gap), y = top + i * step, g = 'list' + (i + 1); T(g + '-title', x, y, w, 'heading', ['The facts', 'The people', 'The plan'][i], { g });
       for (let r = 0; r < rows; r++) { const ry = y + head + r * rh, q = `${g}-${r + 1}`; els.push({ id: q + '-rule', t: 'line', x: R(x), y: R(ry), w: R(w), h: 0, stroke: 'line', sw: Math.max(2, R(2 * u)), g }); T(q + '-label', x, ry + 20 * u, w, 'caption', 'Label', { g, opacity: 0.6 }); T(q, x, ry + 20 * u + lh('caption'), w, 'body', 'A short fact', { bold: true, g }); }
     }
+  } else if (name === 'stat') {
+    bg = 'ink'; const y = H * 0.44 - (lh('big') + lh('body')) / 2, w = (inner - gap * 2) / 3, by = H - M - lh('sub') - lh('caption'), p = { color: 'paper', bold: false };
+    T('title', M, y, inner, 'big', '35/100', { ...p, align: 'center' }); T('text', M, y + lh('big') + 16 * u, inner, 'body', 'What this number means', { ...p, align: 'center' });
+    for (let i = 0; i < 3; i++) {
+      const n = i + 1, g = 'num' + n, x = M + i * (w + gap); if (i) els.push({ id: g + '-line', t: 'line', x: R(x - gap), y: R(by), w: 0, h: R(lh('sub') + lh('caption')), stroke: 'paper', sw: 2, g });
+      T(g, x, by, w, 'sub', ['96%', '4.1/5', '290'][i], { ...p, g }); T(g + '-label', x, by + lh('sub'), w, 'caption', 'What it means', { ...p, g });
+    }
+  } else if (name === 'icon') {
+    bg = 'ink'; const down = tall || sq, d = R(240 * u), tw = down ? inner : 760 * u, bh = lh('title') + lh('sub') + 8 * u, x = down ? M - d * 0.14 : (W - d - 64 * u - tw) / 2 + 60 * u, y = (H - (down ? d + 56 * u + bh : d)) / 2, tx = down ? M : x + d + 64 * u, ty = down ? y + d + 56 * u : (H - bh) / 2;
+    els.push({ id: 'icon', t: 'draw', x: R(x), y: R(y), w: d, h: d, shapes: onInk(ICONS[0]) }); T('title', tx, ty, tw, 'title', 'The problem', { color: 'paper', bold: false }); T('text', tx, ty + lh('title') + 8 * u, tw, 'sub', 'One line that explains it', { color: 'paper', bold: false });
+  } else if (name === 'rows') {
+    bg = 'ink'; const down = tall || sq, lw = down ? inner : inner * 0.27, x = down ? M : M + lw + gap, w = W - M - x, d = R(88 * u), p = { color: 'paper', bold: false };
+    const rh = down ? (sq ? 220 : 300) * u : 240 * u, top = down ? M + lh('heading') + (sq ? 80 : 160) * u : (H - rh * 3) / 2, rule = (id, rx, ry, rw, g) => els.push({ id, t: 'line', x: R(rx), y: R(ry), w: R(rw), h: 0, stroke: 'paper', sw: 2, ...(g ? { g } : {}) });
+    if (!down) rule('title-rule', M, top, lw); T('title', M, down ? M : top + 32 * u, lw, 'heading', 'What we have now', p);
+    for (let i = 0; i < 3; i++) {
+      const g = 'row' + (i + 1), y = top + i * rh, tx = x + d + 80 * u, ty = y + (rh - lh('heading') - lh('body')) / 2; rule(g + '-rule', x, y, w, g);
+      els.push({ id: g + '-icon', t: 'draw', x: R(x + 16 * u), y: R(y + (rh - d) / 2), w: d, h: d, shapes: onInk(ICONS[i]), g }); T(g + '-title', tx, ty, W - M - tx, 'heading', `Part ${i + 1}`, { ...p, g }); T(g + '-text', tx, ty + lh('heading'), W - M - tx, 'body', 'One short line about it.', { ...p, g });
+    }
+  } else if (name === 'badge') {
+    bg = 'ink'; const w = Math.min(inner, 940 * u), h = lh('sub') + lh('body') * 2 + 2 * pad, x = (W - w) / 2, y = (H - h) / 2, nw = 190 * u, g = 'card', p = { color: 'paper', bold: false, g };
+    I('photo', 0, 0, W, H); B('shade', 0, 0, W, H, { fill: '#000000', opacity: 0.55 }); B('card', x, y, w, h, { fill: 'accent', g });
+    T('number', x + pad, y + (h - lh('title')) / 2, nw, 'title', '01', p); T('title', x + pad + nw, y + pad, w - 2 * pad - nw, 'sub', 'Name of the point', p); T('text', x + pad + nw, y + pad + lh('sub'), w - 2 * pad - nw, 'body', 'What it does, in one or two short lines.', p);
+  } else if (name === 'tiers') {
+    const down = tall || sq, h = H / 2, nx = down ? M : M + inner * 0.68, nw = W - M - nx, lead = lh('title') + lh('body'), note = lh('body') * (down ? 2 : 3); B('half', 0, h, W, H - h, { fill: 'ink' });
+    for (let i = 0; i < 2; i++) {
+      const g = i ? 'bottom' : 'top', color = i ? 'paper' : 'ink', y = i * h + (h - lead - (down ? note + 40 * u : 0)) / 2, ny = down ? y + lead + 40 * u : i * h + (h - note) / 2;
+      T(g + '-title', M, y, down ? inner : inner * 0.62, 'title', i ? '179 a month' : 'Free', { color, bold: false, g }); T(g + '-text', M, y + lh('title'), down ? inner : inner * 0.62, 'body', 'Who it is for', { color, g });
+      T(g + '-note', nx, ny, nw, 'body', i ? 'Full access' : 'Limited access', { color, bold: true, g }); T(g + '-more', nx, ny + lh('body'), nw, 'body', 'What you get with it.', { color, g });
+    }
+  } else if (name === 'list') {
+    heading('How we *solve* it'); const down = tall || sq, n = down ? 4 : 5, rh = lh('body') * 2 + (tall ? 48 : 36) * u, nw = 80 * u, w = down ? inner : inner * 0.42;
+    for (let i = 0; i < n; i++) { const g = 'point' + (i + 1), y = headEnd + i * rh; T(g + '-no', M, y, nw, 'body', '0' + (i + 1), { bold: true, g }); T(g + '-title', M + nw, y, w - nw, 'body', `Point ${i + 1}`, { bold: true, g }); T(g + '-text', M + nw, y + lh('body'), w - nw, 'body', 'Say it in one short line.', { g }); }
+    if (tall) { const y = headEnd + n * rh + 40 * u; I('photo', M, y, inner, H - M - y); } else if (!sq) I('photo', M + w + 2 * gap, headEnd, inner - w - 2 * gap, H - M - headEnd);
+  } else if (name === 'index') {
+    const down = tall || sq, n = sq ? 2 : 3, cols = tall ? 1 : sq ? 2 : 4, c = (inner - gap * (cols - 1)) / cols, ih = lh('body') * 3, rg = 44 * u, head = down ? lh('sub') + 32 * u : 0, sh = head + (tall ? n * ih + (n - 1) * rg : ih), sg = (tall ? 120 : 160) * u, top = (H - sh * 2 - sg) / 2;
+    for (let s = 0; s < 2; s++) {
+      const y = top + s * (sh + sg), k = 'part' + (s + 1); T(k, M, y, down ? inner : c, down ? 'sub' : 'body', s ? 'What it does' : 'Who it is for', { bold: true });
+      for (let i = 0; i < n; i++) { const g = `${k}-${i + 1}`, x = tall ? M : M + (i + (sq ? 0 : 1)) * (c + gap), iy = y + head + (tall ? i * (ih + rg) : 0); T(g + '-title', x, iy, c, 'body', `Item ${i + 1}`, { bold: true, g }); T(g + '-text', x, iy + lh('body'), c, 'body', 'Say it in one or two short lines.', { g }); }
+    }
+  } else if (name === 'circles') {
+    heading('How *big* it is'); const down = tall || sq, h = (H - M - headEnd) / 3, D = down ? Math.min(h - 40 * u, 420 * u) : 430 * u, w = (inner - gap * 2) / 3;
+    for (let i = 0; i < 3; i++) {
+      const g = 'size' + (i + 1), d = D * [0.62, 0.8, 1][i], cx = down ? M + D / 2 : M + i * (w + gap) + w / 2, cy = down ? headEnd + h * (i + 0.5) : headEnd + D / 2 + 24 * u, tx = down ? M + D + 56 * u : M + i * (w + gap);
+      O(g + '-ring', cx - d / 2, cy - d / 2, d, { fill: 'none', stroke: 'ink', sw: 3, g }); T(g, cx - d / 2, cy - lh('sub') / 2, d, 'sub', ['5K', '34K', '491K'][i], { align: 'center', g });
+      T(g + '-text', tx, down ? cy - lh('body') / 2 : cy + D / 2 + 40 * u, down ? W - M - tx : w, 'body', 'What this one counts.', { ...(down ? {} : { align: 'center' }), g });
+    }
+  } else if (name === 'pair') {
+    const down = tall || sq, s = 12 * u, w = (inner - s) / 2, y = M + lh('caption') + 64 * u, h = R((tall ? 760 : sq ? 420 : 400) * u), x2 = M + w + s, ty = y + h + 56 * u, c = (w - gap) / 2;
+    T('corner', M, M, w, 'caption', 'Subject 001', { bold: true }); T('corner2', x2, M, w, 'caption', 'Name or class', { bold: true }); I('photo1', M, y, w, h); I('photo2', x2, y, w, h);
+    T('title', M, ty, w - gap, down ? 'sub' : 'heading', 'A short title for both');
+    if (down) T('text', x2, ty, w, 'body', 'Two or three short lines about them.'); else for (let i = 0; i < 2; i++) T('text' + (i + 1), x2 + i * (c + gap), ty, c, 'body', i ? 'Then what it means, about as long.' : 'Say what the photos show in a few short lines.');
+    T('footer', M, H - M - lh('caption'), inner, 'caption', 'Name or source');
   } else if (name === 'photo') {
     const ph = R(lh('title') + lh('body') * 2 + 2 * pad + 24 * u);
     I('photo', 0, 0, W, H); B('panel', M, H - M - ph, tall || sq ? inner : inner * 0.6, ph, { fill: 'paper', r: card.r, g: 'panel' });
@@ -261,7 +323,8 @@ export function startEls(name, { w: W, h: H }, design) {
     });
   } else if (name === 'gallery') {
     heading('In pictures'); const cols = tall || sq ? 2 : 4, rows = 4 / cols, w = (inner - gap * (cols - 1)) / cols, h = (Math.min(H - M, headEnd + (cols === 4 ? 640 * u : 1e9)) - headEnd - gap * (rows - 1)) / rows;
-    for (let i = 0; i < 4; i++) I('photo' + (i + 1), M + (i % cols) * (w + gap), headEnd + Math.floor(i / cols) * (h + gap), w, h, { r: card.r });
+    for (let i = 0; i < 4; i++) I('photo' + (i + 1), M + (i % cols) * (w + gap), headEnd + Math.floor(i / cols) * (h + gap), w, h, { g: 'photo' + (i + 1) });
+    for (let i = 0; i < 4; i++) { const { x, y } = els.find(e => e.id === 'photo' + (i + 1)), g = 'photo' + (i + 1), p = 32 * u; B(g + '-shade', x, y, w, h, { fill: '#000000', opacity: 0.45, g }); T(g + '-title', x + p, y + h - p - lh('body'), w - 2 * p, 'body', `Photo ${i + 1}`, { color: '#ffffff', bold: true, g }); }
   } else if (name === 'compare') {
     heading('Before and after');
     row(2, headEnd, H - M).forEach(([x, y, w, h], i) => { const g = i ? 'right' : 'left'; B(g, x, y, w, h, i ? { fill: 'ink', r: card.r, g } : { ...card, g }); const color = i ? 'paper' : 'ink'; T(g + '-title', x + pad, y + pad, w - 2 * pad, 'heading', i ? 'After' : 'Before', { color, g }); T(g + '-text', x + pad, y + pad + lh('heading') + 20 * u, w - 2 * pad, 'body', 'Two or three short points.', { color, g }); });

@@ -28,7 +28,7 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 - **Open a whole folder.** The folder button next to + in Files (or "Open a folder" on the start page) opens every PDF in a folder, one tab each, by name (the first 50).
 - **Recent files.** With no PDF open, the start page lists the last 12 PDFs you opened, with their folder and line count. Click one to open it again.
 - **Make: slides, posters, posts and stories.** The second button in the left bar: a design canvas the AI works on and you touch up.
-  - **Start.** Pick slides (16:9), a poster (A4) or a post or story, say what it is for, choose a look and an opening layout (three cards, cover, one word, dark photo, photo grid, three lists and more, or let the AI pick). "+ Page" asks the same for one page.
+  - **Start.** Pick slides (16:9), a poster (A4) or a post or story, say what it is for, choose a look and an opening layout (three cards, cover, one word, big number, dark photo, ruled rows, numbered list and more, or let the AI pick). "+ Page" asks the same for one page.
   - **Edit.** The panel beside the chat holds every colour, the font and a size for each text style, for this work only. Remove a colour you don't need, reset one thing or all of it, or save the look as your own preset. The page stays in view while you change it.
   - **Your rules.** Plain words the AI reads before it designs, e.g. "one idea per page, never use red".
   - **Work in a folder.** Open a folder and it works like an editor: each design is a `.blackbird.json` file, your rules are `rules.md`, pictures come from `images/` and exports go to `output/`. Changes made by another program show up when you come back to the window. Nothing is uploaded or pushed anywhere.

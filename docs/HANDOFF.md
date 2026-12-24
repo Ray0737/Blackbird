@@ -178,7 +178,9 @@ Ray works by screenshot: change something, take a Playwright screenshot, show it
 - **Opening layouts:** 5 more from Ray's reference PDFs and pictures: One word, Dark photo, Text grid, Photo grid, Three lists. `MAKE_PROMPT` has a grid and page-rhythm part from the same references.
 - **Icons:** Make = palette, design files = layout (`i-design`), Edit = note-pencil (`i-edit`).
 - **File list:** folded by a narrow window, it opens again when the window is wide; folded by hand, it stays folded.
-- **References not seen:** the Instagram page and the Drive file could not be opened from the cloud machine.
+- **How Ray builds slides** (measured on the 43 pages of the DebtWise and Samsung decks, at 1920 px): side margin 108; plain pages have a 40 bold header at the top left, bold 40 to 80 for names and numbers, 23 to 33 for text; full-colour and photo pages use light 107 to 167 words with a 30 line under them. Two full colours (blue, red) take turns with black-darkened photos. c0der: label in column 1 of 4, items in the other 3, tall dark photos with the name at the bottom left.
+- **9 more layouts from that:** Big number, Icon and word, Ruled rows, Number card, Two halves, Numbered list, Label and columns, Circles by size, Two photos. Gallery is now tall dark photos with names. Wide pages use the 108 margin, boxes have square corners, and photo shades are black, not the text colour. `MAKE_PROMPT` says when to use which.
+- **References:** template.systems on Instagram needs a login; its own site gives product names only, so its grids come from the two pictures Ray sent. Of the Drive file (Eleven Labs deck) only the cover opened.
 - **Still not done:** a run with a real AI model, and one on Windows.
 
 ## Open items
