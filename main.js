@@ -11,6 +11,7 @@ import { runTurn, findClaude, findCli } from './src/agent.js';
 import { runApi, seed } from './src/api.js';
 import { parseOc, ocError } from './src/parse.js';
 import { startServer } from './src/server.js';
+import updater from 'electron-updater';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MODELS = new Set(['opus', 'sonnet', 'haiku']), EFFORTS = new Set(['low', 'medium', 'high']);
@@ -105,6 +106,8 @@ ipcMain.handle('bb:pickHandwriting', async () => {
 // which engines can run here, and the settings the page may see (never a key)
 ipcMain.handle('bb:ai', () => ({ ...store.aiSettings(), claude: !!findClaude(), opencode: !!findCli('opencode') }));
 ipcMain.handle('bb:setAi', (e, v = {}) => { const { anthropicKey, openaiKey, openaiBase, openaiModels } = v; store.setAi({ anthropicKey, openaiKey, openaiBase, openaiModels }); });
+// one line that adds the bundled cli/ to Claude Code as an MCP server; Electron's own Node runs it, so no Node install is needed
+ipcMain.handle('bb:mcpCommand', () => `claude mcp add blackbird -s user -e ELECTRON_RUN_AS_NODE=1 -- "${process.execPath}" "${join(app.getAppPath(), 'cli', 'blackbird-cli.mjs')}" mcp`);
 let ocModels = null; // `opencode models` once per run: it is slow
 ipcMain.handle('bb:ocModels', () => ocModels ??= new Promise(res => {
   const cmd = findCli('opencode'); if (!cmd) return res([]);
@@ -176,5 +179,13 @@ app.whenReady().then(async () => {
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.on('closed', () => { win = null; });
   win.loadFile(join(HERE, 'renderer', 'index.html'));
+  // updates: GitHub releases (latest.yml + the setup exe). It downloads in the background, then installs when the app quits,
+  // or at once from the page's Restart button. BB_UPDATE_URL = test hook: a folder served over http with its own latest.yml
+  const up = updater.autoUpdater;
+  if (process.env.BB_UPDATE_URL) up.setFeedURL({ provider: 'generic', url: process.env.BB_UPDATE_URL });
+  up.on('error', () => {}); // offline, or no release yet: try again next start
+  up.on('update-downloaded', i => win?.webContents.send('bb:update', i.version));
+  if (app.isPackaged) up.checkForUpdates().catch(() => {});
 });
+ipcMain.handle('bb:installUpdate', () => updater.autoUpdater.quitAndInstall());
 app.on('window-all-closed', () => { for (const t of turns.values()) t.stop(); server?.close(); app.quit(); });

@@ -530,8 +530,10 @@ async function openAiSettings() {
   $('kO').placeholder = a.openai ? 'Saved: type a new key to replace it' : 'sk-… (blank for a local server)';
   $('kBase').value = a.openaiBase; $('kM').value = a.openaiModels.join(', ');
   $('kStat').textContent = `Claude Code: ${a.claude ? 'found' : 'not installed'} · OpenCode: ${a.opencode ? `found, ${ocList.length} models` : 'not installed'}`;
+  $('kMcp').value = await bb.mcpCommand(); $('kMcpCopy').textContent = 'Copy';
   $('kErr').hidden = true; d.showModal();
 }
+$('kMcpCopy').onclick = async () => { await navigator.clipboard.writeText($('kMcp').value); $('kMcpCopy').textContent = 'Copied'; };
 $('aiSet').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { const i = $(b.dataset.rm); i.value = ''; i.dataset.rm = '1'; i.placeholder = 'Will be removed when you save'; } });
 $('kSave').onclick = async () => {
   const key = i => i.dataset.rm ? '' : i.value.trim() || undefined; // blank = keep the saved one
@@ -540,6 +542,10 @@ $('kSave').onclick = async () => {
     $('aiSet').close(); refreshAI();
   } catch (e) { $('kErr').textContent = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); $('kErr').hidden = false; }
 };
+// a new version finished downloading: restart now, or it installs by itself when Blackbird closes
+bb.onUpdate(v => { $('updT').textContent = `Blackbird ${v} is ready`; $('upd').hidden = false; });
+$('updGo').onclick = () => bb.installUpdate();
+$('updLater').onclick = () => { $('upd').hidden = true; };
 refreshAI(); bb.ocModels().then(l => { ocList = l; refreshAI(); });
 
 useHandwriting(readFile(await bb.findHandwriting()));

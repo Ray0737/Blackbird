@@ -102,9 +102,12 @@
   <div class="fld"><span class="lbl">Address</span><input id="kBase" spellcheck="false" aria-label="API address"><span></span></div>
   <div class="fld"><span class="lbl">Key</span><input id="kO" type="password" autocomplete="off" spellcheck="false" aria-label="OpenAI-style API key"><button class="btn ghost sm danger" type="button" data-rm="kO">Remove</button></div>
   <div class="fld"><span class="lbl">Models</span><input id="kM" spellcheck="false" placeholder="gpt-4o-mini, llama3.2" aria-label="Model names, comma separated"><span></span></div>
+  <div class="sec"><span class="lbl">Use from Claude Code (MCP)</span></div>
+  <div class="fld"><span class="lbl">Command</span><input id="kMcp" readonly spellcheck="false" aria-label="Command that adds Blackbird to Claude Code" title="Run it once in a terminal. Then Claude Code can write PDFs in your handwriting, also from your phone with claude --remote-control."><button class="btn ghost sm" type="button" id="kMcpCopy">Copy</button></div>
   <p class="err" id="kErr" hidden></p>
   <div class="row end"><span class="note2" id="kStat"></span><span class="grow"></span><button class="btn" value="">Cancel</button><button class="btn primary" type="button" id="kSave"><svg class="i"><use href="#i-check"/></svg>Save</button></div>
 </form></dialog>
+<div id="upd" class="upd" role="status" hidden><span id="updT"></span><button class="btn ghost sm" id="updLater">Later</button><button class="btn primary sm" id="updGo">Restart</button></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

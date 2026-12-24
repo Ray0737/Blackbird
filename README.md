@@ -88,6 +88,8 @@ If you already have a handwriting export from the web version (`my-handwriting.j
 
 `cli/blackbird-cli.mjs` writes in your handwriting without the app window, and doubles as an MCP server so Claude Code, Claude Desktop or another AI tool can fill PDFs for you. It reads the handwriting you drew in Blackbird (`%APPDATA%/blackbird/handwriting.json`), or `--glyphs file`, `HW_GLYPHS`, or the newest `my-handwriting*.json` in Downloads. It uses the same engine as the app (`renderer/hand.js`).
 
+With the app installed, no Node or clone is needed: the CLI ships inside it. Open AI settings, press Copy under "Use from Claude Code (MCP)" and run that line once in a terminal. It runs the CLI with the app's own Node (`ELECTRON_RUN_AS_NODE=1`). From source:
+
 ```sh
 cd cli
 npm install
@@ -135,7 +137,7 @@ cli/               blackbird-cli: the handwriting as a command line tool and MCP
 npm run dist
 ```
 
-This writes `dist/Blackbird-Setup.exe` (electron-builder, NSIS). The app icon is `renderer/icon.png`, drawn from `renderer/icon.svg`.
+This writes `dist/Blackbird-Setup.exe` (electron-builder, NSIS), plus `latest.yml` and `Blackbird-Setup.exe.blockmap`. Installed apps update themselves from GitHub releases (electron-updater): attach all three files to a release tagged `v<version>`, so the app finds `latest.yml`, downloads the new setup in the background and installs it on quit or from its Restart popup. The app icon is `renderer/icon.png`, drawn from `renderer/icon.svg`.
 
 ## Checks
 

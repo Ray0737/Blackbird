@@ -400,3 +400,6 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
   .gbar{top:-10px;margin:-10px -10px 10px;padding:8px 10px;flex-wrap:wrap}
   .gbar .seg{width:100%}
 }
+.upd{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:12px;background:var(--raise);box-shadow:0 12px 40px #000c;font-size:12px}
+.upd[hidden]{display:none}
+.upd span{margin-right:8px}
