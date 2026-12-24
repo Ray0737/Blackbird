@@ -72,4 +72,35 @@ assert.ok(g.undo()); assert.strictEqual(g.data.theme.accent, '#00aa55');
 // an old saved design (palette only) still loads
 assert.strictEqual(createDesign({ palette: 'sub1', pages: [] }).data.theme.ink, PALETTES.sub1.ink);
 assert.strictEqual(createDesign(JSON.parse(JSON.stringify(g.data))).data.theme.accent, '#00aa55');
+
+// ---- free pages: every value is checked, the opening layouts fit every format, and one edit is one undo step
+import { startEls, STARTS, COLOURS, isRef } from '../renderer/make-free.js';
+import { FORMATS } from '../renderer/make-layouts.js';
+const fd = createDesign({ format: 'slides' });
+fd.add({ start: 'cards', change: [{ id: 'card1-title', text: 'Clean *water*' }], add: [{ t: 'oval', x: 0, y: 0, w: 50, h: 50, fill: 'soft' }], remove: ['card3-text'] });
+const fp = () => fd.data.pages[0], fe = id => fp().els.find(e => e.id === id);
+assert.strictEqual(fp().layout, 'free'); assert.strictEqual(fe('card1-title').text, 'Clean *water*'); assert.ok(!fe('card1-title').ph && fe('card2-title').ph); assert.ok(fe('oval1') && !fe('card3-text'));
+const out = pageHTML(fp(), fd.data); assert.match(out, /Clean <span class="acc">water<\/span>/); assert.doesNotMatch(out, /Point 2|data-el/, 'sample words must not reach an export');
+assert.match(pageHTML(fp(), fd.data, { edit: true }), /data-el="card2-title"[^>]*>Point 2/);
+const was = JSON.stringify(fp());
+for (const [ops, re] of [[{ add: [{ t: 'blob' }] }, /t must be one of text, rect/], [{ add: [{ t: 'rect', x: 1, y: 1, w: 5 }] }, /needs h/], [{ change: [{ id: 'nope', x: 1 }] }, /There is no element nope/], [{ change: [{ id: 'card1', fill: 'red;}' }] }, /fill must be/], [{ change: [{ id: 'card1', style: 'x' }] }, /rect has no "style"/],
+  [{ add: [{ id: 'card1', t: 'oval', x: 0, y: 0, w: 9, h: 9 }] }, /already an element card1/], [{ add: [{ id: 'a"b', t: 'oval', x: 0, y: 0, w: 9, h: 9 }] }, /id must be/], [{ add: [{ t: 'oval', x: 0, y: 0, w: NaN, h: 9 }] }, /w must be a number/], [{ add: [{ t: 'image', x: 0, y: 0, w: 9, h: 9, src: 'images/none.png' }] }, /there is no image/], [{ add: [{ t: 'image', x: 0, y: 0, w: 9, h: 9, src: 'https://x/y.png' }] }, /must be "slot" or an image/],
+  [{ add: [{ t: 'draw', x: 0, y: 0, w: 9, h: 9, shapes: [{ d: 'M0 0"/><script>' }] }] }, /must be an SVG path/], [{ layout: 'cover' }, /free page/], [{ bg: 'url(x)' }, /bg must be/]]) assert.throws(() => fd.edit(1, ops), re);
+assert.strictEqual(JSON.stringify(fp()), was, 'a refused edit changed the page');
+fd.edit(1, { change: [{ id: 'card1', x: 5, rot: 10 }], front: ['card1'], bg: 'ink' }); assert.strictEqual(fp().els.at(-1).id, 'card1'); assert.strictEqual(fp().bg, 'ink');
+fd.edit(1, { change: [{ id: 'card1', rot: null }] }); assert.ok(!('rot' in fe('card1'))); fd.undo(); fd.undo(); assert.strictEqual(JSON.stringify(fp()), was, 'one edit should be one undo step');
+fd.asset('images/cat.png', 'data:image/png;base64,AAAA'); fd.edit(1, { add: [{ id: 'cat', t: 'image', x: 0, y: 0, w: 90, h: 90, src: 'images/cat.png', adj: { bright: 120, sat: 100 } }] });
+assert.deepStrictEqual(fe('cat').adj, { bright: 120 }); assert.match(pageHTML(fp(), fd.data), /src="data:image\/png;base64,AAAA"[^>]*filter:brightness\(120%\)/);
+assert.ok(!JSON.stringify(fd.info()).includes('base64'), 'design_info must never carry picture data');
+const old = createDesign({ format: 'post' }); old.add({ layout: 'image', fields: { title: 'a', image: 'data:image/png;base64,' + 'A'.repeat(5000) } }); assert.ok(JSON.stringify(old.info()).length < 12000, 'design_info must never carry picture data'); assert.throws(() => old.edit(1, { add: [] }), /fixed layout/);
+assert.deepStrictEqual(createDesign(JSON.parse(JSON.stringify(fd.data))).data.pages, fd.data.pages);
+assert.ok(isRef('images/a b.png') && !isRef('../a.png') && !isRef('/a.png') && !isRef('C:\\a.png') && !isRef('a/../b.png') && !isRef('a.exe'));
+for (const [f, F] of Object.entries(FORMATS)) for (const s of Object.keys(STARTS)) {
+  const x = createDesign({ format: f }); x.add({ start: s }); // checks every value
+  for (const e of startEls(s, F, x.data).els) assert.ok(e.x >= 0 && e.y >= 0 && e.x + e.w <= F.w + 1 && e.y + (e.h ?? 0) <= F.h + 1, `${s} on ${f}: ${e.id} is off the page`);
+}
+// the look: font and the size of each text style, kept when the colours change, cleared with null
+fd.set({ theme: { font: 'serif', type: { title: 100 } } }); fd.set({ palette: 'sub3' }); assert.deepStrictEqual([fd.data.theme.font, fd.data.theme.type], ['serif', { title: 100 }]); assert.strictEqual(fd.info().textSizes.title, 100);
+fd.set({ theme: { font: null, type: null } }); assert.ok(!fd.data.theme.font && !fd.data.theme.type); assert.throws(() => fd.set({ theme: { type: { title: 4 } } }), /10 to 400/); assert.throws(() => fd.set({ theme: { font: 'x' } }), /theme font must be/);
+assert.ok(COLOURS.includes('tint'));
 console.log('make ok');

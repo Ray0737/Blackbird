@@ -58,6 +58,15 @@
     <!-- spark: Lucide "sparkles" (ISC licence) -->
     <symbol id="i-spark" viewBox="0 0 24 24" stroke-linejoin="round" stroke-linecap="round"><path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.13-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.13a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.13 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.13a.5.5 0 0 1-.96 0z"/><path d="M20 3v4M22 5h-4"/></symbol>
     <symbol id="i-make" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M7 10h6M7 13.5h10M9 21h6"/></symbol>
+    <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"/><circle cx="15.5" cy="9" r="1.2"/></symbol>
+    <symbol id="i-al-left" viewBox="0 0 24 24"><path d="M4 6h16M4 10h9M4 14h16M4 18h9"/></symbol>
+    <symbol id="i-al-center" viewBox="0 0 24 24"><path d="M4 6h16M8 10h8M4 14h16M8 18h8"/></symbol>
+    <symbol id="i-al-right" viewBox="0 0 24 24"><path d="M4 6h16M11 10h9M4 14h16M11 18h9"/></symbol>
+    <symbol id="i-front" viewBox="0 0 24 24"><path d="M12 20V9M8 12l4-4 4 4M5 4h14"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M12 4v11M8 12l4 4 4-4M5 20h14"/></symbol>
+    <symbol id="i-rules" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9l1 1 2-2M8 15l1 1 2-2M13.5 9H16M13.5 15H16"/></symbol>
     <symbol id="i-ink" viewBox="0 0 24 24"><path d="M12 3l6 9a6 6 0 1 1-12 0z"/></symbol>
   </defs>
 </svg>
@@ -113,8 +122,14 @@
 </form></dialog>
 <dialog id="mkDel" class="pop"><form method="dialog">
   <div class="pophead"><span>Delete this design?</span></div>
-  <p class="popmsg"><b></b> and its chats are deleted for good.</p>
+  <p class="popmsg"><b></b> <span id="mkDelT">and its chats are deleted for good.</span></p>
   <div class="row end"><span class="grow"></span><button class="btn" value="">Cancel</button><button class="btn danger" value="del"><svg class="i"><use href="#i-trash"/></svg>Delete</button></div>
+</form></dialog>
+<dialog id="mkRules" class="pop wide"><form method="dialog">
+  <div class="pophead"><span>Your rules</span></div>
+  <p class="popmsg">The AI reads these every time, before it designs. <span id="mkRulesAt"></span></p>
+  <textarea id="mkRulesT" rows="13" aria-label="Your rules" spellcheck="false" maxlength="20000"></textarea>
+  <div class="row end"><span class="grow"></span><button class="btn" value="">Cancel</button><button class="btn primary" value="ok">Save rules</button></div>
 </form></dialog>
 <dialog id="aiSet" class="pop set" aria-label="Settings"><form method="dialog">
   <button class="btn ghost sq setx" value="" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>

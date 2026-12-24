@@ -1,6 +1,8 @@
 // Make: slides, posters and posts in one plain house style (Ray's pitch deck rules). Pure, no DOM, so the
 // screen, the export and the checks all use the same HTML. The AI never writes HTML: it picks a layout,
 // fills its fields (*word* marks accent words) and may set a page's look (align, place, background, flip, size).
+// New pages are free pages (make-free.js); the fixed layouts here still draw and edit the designs made with them.
+import { HEX, STYLES, FONTS, checkFree, freeHTML, themeVars, cssColour, esc, rich } from './make-free.js';
 
 // page sizes in CSS px; u = one rule unit (1px on a 1080-px short side), so every format keeps the same proportions
 export const FORMATS = {
@@ -18,14 +20,21 @@ export const PALETTES = {
   sub3: { name: 'Sub 3', paper: '#EEE9DF', ink: '#1B2632', accent: '#A35139', dots: ['#FFB162', '#A35139', '#2C3B4D'] },
 };
 // the design's colours and text size: a preset copied in, then changed freely
-const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 export function checkTheme(t) {
   const out = {};
   for (const k of ['paper', 'ink', 'accent']) { if (!HEX.test(t?.[k] ?? '')) throw new Error(`theme ${k} must be a colour like #292d7a`); out[k] = t[k]; }
   if (!Array.isArray(t.dots) || t.dots.length < 1 || t.dots.length > 6 || !t.dots.every(c => HEX.test(c))) throw new Error('theme dots must be 1 to 6 colours like #8acd6e');
   out.dots = [...t.dots];
   const s = t.size ?? 1; if (typeof s !== 'number' || !(s >= 0.7 && s <= 1.5)) throw new Error('theme size must be 0.7 to 1.5 (1 = normal text)');
-  out.size = s; return out;
+  out.size = s;
+  // optional: a font for the whole design, and the size of each text style (px on a 1080-px short side)
+  if (t.font !== undefined && t.font !== null && t.font !== 'seed') { if (!Object.hasOwn(FONTS, t.font)) throw new Error(`theme font must be one of ${Object.keys(FONTS).join(', ')}`); out.font = t.font; }
+  if (t.type) {
+    const y = {};
+    for (const [k, v] of Object.entries(t.type)) { if (v === null) continue; if (!STYLES.includes(k)) throw new Error(`theme type has no "${k}"; it has ${STYLES.join(', ')}`); if (typeof v !== 'number' || !(v >= 10 && v <= 400)) throw new Error(`theme type ${k} must be 10 to 400`); y[k] = v; }
+    if (Object.keys(y).length) out.type = y;
+  }
+  return out;
 }
 // an old design has only a palette name
 export const themeOf = d => d.theme ?? { ...(PALETTES[d.palette] ?? PALETTES.sub4), size: 1 };
@@ -73,6 +82,7 @@ function field(k, spec, v, where) {
 export const words = page => [page.f, ...(page.items || [])].flatMap(o => Object.entries(o || {}).filter(([k]) => k !== 'image').map(([, v]) => String(v)))
   .reduce((n, s) => n + s.split(/\s+/).filter(Boolean).reduce((m, w) => m + Math.max(1, Math.round(w.length / 7)), 0), 0);
 export function checkPage(p, format = 'slides') {
+  if (p?.layout === 'free') return checkFree(p);
   const L = LAYOUTS[p?.layout];
   if (!L) throw new Error(`layout must be one of ${Object.keys(LAYOUTS).join(', ')}`);
   const f = {};
@@ -97,13 +107,15 @@ export function checkPage(p, format = 'slides') {
 }
 
 // ---- HTML: one page. edit = text can be clicked and typed in (data-f says which field), image slots take a drop
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-// *marked* words in the accent colour; a times sign between numbers is ×, never the letter x
-const rich = s => esc(String(s).replace(/(\d\s*)[xX](?=\s*\d)/g, '$1×')).replace(/\*([^*\n]+)\*/g, '<span class="acc">$1</span>').replace(/\n/g, '<br>');
 // dot colour per section: the same section name always gets the same dot, in order of first use in the design
 export const dotOf = (pages, pal, name) => { const seen = [...new Set(pages.map(p => p.f?.section).filter(Boolean))]; return pal.dots[Math.max(0, seen.indexOf(name)) % pal.dots.length]; };
-export function pageHTML(page, design, { edit = false } = {}) {
+export function pageHTML(page, design, { edit = false, show = false, sample = false } = {}) {
   const fm = FORMATS[design.format] ?? FORMATS.slides, pal = themeOf(design), f = page.f || {}, lk = page.look || {};
+  const font = pal.font ? `;font-family:${FONTS[pal.font].css.replace(/"/g, "'")}` : '';
+  if (page.layout === 'free') {
+    const u = Math.min(fm.w, fm.h) / 1080;
+    return `<div class="mk free" style="width:${fm.w}px;height:${fm.h}px;--u:${u}px;--t:${u}px;${themeVars(pal)};--bg:${cssColour(page.bg)}${font}">${freeHTML(page, { ...design, theme: pal, u }, { edit, show, sample })}</div>`;
+  }
   const u = Math.min(fm.w, fm.h) / 1080, tall = fm.h > fm.w * 1.2, sq = !tall && fm.w < fm.h * 1.2;
   const ed = edit ? ' contenteditable="plaintext-only" spellcheck="true"' : '';
   const tx = (k, tag = 'p', cls = k) => f[k] || edit ? `<${tag} class="${cls}${f[k] ? '' : ' ph'}" data-f="${k}"${ed}>${f[k] ? rich(f[k]) : edit ? esc(k) : ''}</${tag}>` : '';
@@ -125,7 +137,7 @@ export function pageHTML(page, design, { edit = false } = {}) {
   }[page.layout] ?? (() => '');
   // colours come from checkTheme (hex only), so they are safe inside the style attribute
   const t = (pal.size ?? 1) * (lk.size ?? 1), bg = lk.bg ?? (page.layout === 'divider' ? 'ink' : 'paper');
-  const style = `width:${fm.w}px;height:${fm.h}px;--u:${u}px;--t:${u * t}px;--ink:${pal.ink};--acc:${pal.accent};--paper:${pal.paper}`;
+  const style = `width:${fm.w}px;height:${fm.h}px;--u:${u}px;--t:${u * t}px;--ink:${pal.ink};--acc:${pal.accent};--paper:${pal.paper}${font}`;
   const cls = [page.layout, tall ? 'tall' : sq ? 'sq' : '', lk.align === 'left' ? 'al-left' : '', lk.place && lk.place !== 'middle' ? 'at-' + lk.place : '', bg !== 'paper' ? 'bg-' + bg : '', lk.flip ? 'flip' : ''].filter(Boolean).join(' ');
   return `<div class="mk ${esc(cls)}" style="${style}">${body()}</div>`;
 }

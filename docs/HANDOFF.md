@@ -93,7 +93,22 @@ Ray picked E, B, D, A and F, and not C. All of it goes through the existing path
   - checked that the Lines rows list the drawings and that a duplicate works.
   - The `page_image` picture looked right.
 
-## Make (built 2026-12-24, NOT committed yet)
+## Make, second version: a canvas for the AI (2026-12-24, pushed to main, version still 1.0.6)
+
+Ray asked for "a canva but for AI": designs by his rules from a clean start, preset colours, font sizes and pictures per work, a work folder with output like VS Code, a look like Claude Desktop, and light touch-ups by hand.
+
+- **Flow:** `renderer/make.js`. Home (three cards) -> setup (what it is for, look, opening layout) -> editor. "+ Page" shows the same choice for one page. The look shows presets only; colours, font and sizes open with Customise.
+- **Free pages:** `{ layout: 'free', bg, els: [...] }`, kinds text, rect, oval, line, image, draw. `renderer/make-free.js` holds the checks (`checkEl`, `checkFree`), `freeHTML`, the 12 opening layouts (`STARTS`), text styles and fonts. Still data, never AI HTML. Colours are theme names or hex. `ph: true` marks sample words, which are never exported; `g` groups elements. The old fixed-layout pages below still open and edit.
+- **By hand:** `renderer/make-canvas.js`: pick, drag with snapping, resize, turn, type, the bar (`.ctx`), photo touch-up, copy and paste.
+- **Work folder:** `src/work.js`: `<name>.blackbird.json`, `rules.md`, `images/`, `output/`. Paths cannot leave the folder. It watches the folder and also checks again when the window gets focus. Designs in a folder save picture names, not data; their chats are in `userData/design-chats`. Test hook: `BB_WORK=<folder>`.
+- **AI tools:** design_info (with the rules), add_page, edit_page, delete_page, move_page, set_design, page_image, list_images, see_image, export_design. Adds and edits answer `problems` (runs off the page, overlaps, sample words left).
+- **Text sizes** are bigger than the first version (slides: title 84, body 30) because they are full-size pixels on a 1920 page. Change `make-free.js` if Ray wants them smaller.
+- **Small windows:** under 1000 px the file list folds away when a design opens. The bar and page list follow the middle's own width (`@container` in `style.css`).
+- **Also fixed:** folding the sidebar moved the other columns into its place and broke the layout.
+- **Checked on Linux only:** `npm run check` (agent.check fails there with or without this work: it expects Windows paths), `npm run ui:make`, and a stand-in for Claude Code that drove the real tool server. `npm run ui` stops at saving an AI key on Linux, also before this work.
+- **Not done:** no run with a real AI model yet, and none on Windows. Do both before a release.
+
+## Make, first version (fixed layouts, still supported)
 Second activity button (between Files and Hand). Slides 1920×1080, poster 1240×1754 (A4), post 1080×1080, story 1080×1920.
 - Pages are data, never AI HTML: `renderer/make-layouts.js` has FORMATS, PALETTES (sub4 default, main, sub1, sub2, sub3), 9 LAYOUTS with field limits, `checkPage` (plain errors, word cap per format) and `pageHTML` (full px size, `--u` = short side / 1080, `*word*` = accent, x between digits = ×).
 - `src/design.js`: add, edit, remove, move, copy, set, undo/redo (100). `check/make.check.mjs` covers it.
@@ -102,11 +117,12 @@ Second activity button (between Files and Hand). Slides 1920×1080, poster 1240�
 - Saved in `userData/designs/<32 hex>.json`.
 - Customising (Ray asked 12-24): design `theme` = paper, ink, accent, dots (1–6), size (0.7–1.5), hex only (`checkTheme`), set from a preset or freely (palette becomes 'custom'). Your own presets in localStorage `bb-make-presets` (max 20). Style panel under the bar. Page `look` = align center|left, place middle|top|bottom, bg paper|ink|accent, flip, size (`checkLook`); controls under the page; the AI is told to vary looks so decks don't look stamped. Old designs with only `palette` still load.
 - Checked: npm run check 9 ok, ui ok, cli ok; a scratch e2e (start screen, empty design, tool calls, typing + undo, PDF 2 pages at 810×810 pt, 2 PNGs, all 4 formats screenshotted); one real Claude Code run made 3 slides in 24 s with no page errors.
-- Not done: no check in `npm run ui` for Make yet; the fits check rarely fires because the word caps catch long text first.
+- Not done: the fits check rarely fires because the word caps catch long text first.
 
 ## Checks (run before saying anything works)
 
-- `npm run check`: 9 unit checks, each prints `ok` (`hand.check.mjs` prints several lines).
+- `npm run ui:make -- <shots dir>`: Make end to end, no AI, with a throwaway folder.
+- `npm run check`: 10 unit checks, each prints `ok` (`hand.check.mjs` prints several lines).
 - `npm run ui -- <shots dir>`: Playwright Electron run with a throwaway `BB_DATA` folder. It is sometimes flaky ("box select missed"); rerun it once.
 - `cd cli && npm run check` prints `blackbird-cli ok`.
 - Real AI test: `claude -p "<task>" --strict-mcp-config --mcp-config <cfg.json> --tools "" --allowedTools mcp__blackbird --model sonnet`, with a config that runs `node cli/blackbird-cli.mjs mcp`. Make test PDFs with pdf-lib in a temp folder. An image-only "scan" is a `pdfImage` PNG embedded in a new PDF.

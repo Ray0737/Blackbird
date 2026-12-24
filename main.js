@@ -1,6 +1,6 @@
 // Blackbird main process: the window, files, saved state, one claude CLI turn at a time per tab,
 // and the localhost MCP endpoint whose tool calls run in the renderer (which owns the open document).
-import { app, BrowserWindow, ipcMain, dialog, safeStorage, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, safeStorage, Menu, shell } from 'electron';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync, unlinkSync } from 'node:fs';
@@ -10,6 +10,7 @@ import { createStore } from './src/store.js';
 import { runTurn, findClaude, findCli } from './src/agent.js';
 import { runApi, seed } from './src/api.js';
 import { parseOc, ocError } from './src/parse.js';
+import { createWork, fileName } from './src/work.js';
 import { startServer } from './src/server.js';
 import { TOOLS, DESIGN_TOOLS } from './src/mcp.js';
 import updater from 'electron-updater';
@@ -36,21 +37,23 @@ const PROMPT = "You fill the PDF that is open in Blackbird, in the user's handwr
   'Graphs, number lines and simple diagrams are drawn with draw in free space: arrow lines as axes, each labelled with its unit, dots for points, a poly for a curve. ' +
   'After drawing, look with page_image and fix anything that covers printed text.';
 
-// Make (slides, posters, posts): the AI fills layouts; the app owns every colour, size and position
-const MAKE_PROMPT = 'You make slides, posters and social posts in Blackbird\'s Make view, with only the design tools. The app draws the pages: you choose layouts, write the words and set each page\'s look. ' +
-  'Call design_info first. Plan the pages, then add them in order with add_page, then check each with page_image and fix anything crowded or cut off. ' +
-  'One idea per page. Short words: titles under 8 words, points under 20; split a page rather than squeeze it. ' +
-  'Slides: a cover first, then sections (use the same section name on every page of a part; it sets the coloured dot), an end page last. ' +
-  'A poster or a post is usually one page; a carousel post is a few. ' +
-  'Vary the pages so a deck does not look stamped: mix layouts, use look align left for text-heavy pages, place top for long lists, bg ink or accent for one or two strong pages (a divider, a key statement), flip to swap the image side; keep each page clear. Keep the colours unless the user asks; then use set_design theme. ' +
-  'Mark the one or two key words of a sentence *like this* for the accent colour; never a whole line. Big numbers go in numbers with a source line. ' +
-  'Times is ×, never the letter x. Write in the language the user writes in. You cannot add pictures: set image to "slot" where a picture belongs and tell the user to drop one in. ' +
-  'When done, tell the user in two lines what you made.';
+// Make (slides, posters, posts, stories): the AI designs on free pages, by the user's rules, with only the design tools
+const MAKE_PROMPT = 'You are the designer in Blackbird\'s Make view: you make slides, posters, social posts and stories with only the design tools, and the user touches them up by hand. ' +
+  'Call design_info first, every time you are asked for something: it gives the user\'s rules, the page size, colours, text sizes, opening layouts and every element on every page. The user\'s rules come before anything below. ' +
+  'A page is a set of elements placed in px from its top-left corner: text, rect, oval, line, image and draw. Use colour names (paper, ink, accent, dot1, tint, soft, line) and text styles (big, title, heading, sub, body, caption), not hex colours or sizes, so the user can restyle everything at once. ' +
+  'To make a page, call add_page with the opening layout that fits (start) and fill it in the same call: change gives the real words by id, add and remove adapt it. Start from blank when no layout fits. Sample words left with ph: true never show in the export, so replace or remove all of them. ' +
+  'Compose like a designer: one idea per page, one clear focal point, big differences in size, edges that line up, even gaps, a margin of about 7% of the short side, short words. Vary the pages of a deck and keep it one family. Text under images or on a dark fill must be readable: paper on ink or accent. ' +
+  'Give the elements of one card or block the same g, so they move together. ' +
+  'Illustrate: use draw for icons and simple pictures that explain the point, built from several clean filled paths in theme colours. For photos, call list_images and use what fits (see_image shows one); if none does, set src "slot" and tell the user what picture to drop there. adj touches up a photo. ' +
+  'add_page and edit_page answer with the real height of each text and a list of problems: fix them. Then look at every page you changed with page_image and fix what is crowded, cut off, overlapping or uneven before you finish. ' +
+  'The user edits by hand too: change only what they ask for and keep their other changes. "This" or "it" means what they have selected, which their message names. An older page may use a fixed layout; edit it with layout, fields and look. ' +
+  'Mark one or two key words *like this* for the accent colour. Times is ×, never the letter x. Write in the language the user writes in. ' +
+  'Call export_design only when asked for files. When done, say in two lines what you made and what the user still has to add.';
 const kinds = new Map(); // chat key -> 'design' for a Make chat; anything else is a PDF tab
 const promptOf = key => kinds.get(key) === 'design' ? MAKE_PROMPT : PROMPT;
 const toolsOf = key => kinds.get(key) === 'design' ? DESIGN_TOOLS : TOOLS;
 
-let win = null, server = null, store = null;
+let win = null, server = null, store = null, work = null;
 const token = randomBytes(24).toString('hex');
 const turns = new Map();   // tab key -> running turn
 const pending = new Map(); // tool call id -> { res, rej }
@@ -139,14 +142,46 @@ const designFile = id => { if (!/^[0-9a-f]{32}$/.test(String(id))) throw new Err
 ipcMain.handle('bb:designs', () => readdirSync(designDir()).filter(n => /^[0-9a-f]{32}\.json$/.test(n)).flatMap(n => {
   try { const d = JSON.parse(readFileSync(join(designDir(), n), 'utf8')); return [{ id: n.slice(0, 32), name: String(d.name ?? 'Untitled'), format: d.format, pages: d.pages?.length ?? 0, at: d.at ?? 0 }]; } catch { return []; }
 }).sort((a, b) => b.at - a.at));
-ipcMain.handle('bb:loadDesign', (e, id) => JSON.parse(readFileSync(designFile(id), 'utf8')));
-ipcMain.handle('bb:saveDesign', (e, id, d) => { const s = JSON.stringify(d); if (s.length > 200e6) throw new Error('design too big'); writeFileSync(designFile(id), s); });
-ipcMain.handle('bb:deleteDesign', (e, id) => { try { unlinkSync(designFile(id)); } catch {} });
+// a design in the work folder is a file there; its chats stay in the data folder, so sharing the folder never shares them
+const chatFile = id => { if (!/^[0-9a-f]{32}$/.test(String(id))) throw new Error('bad design id'); const d = join(app.getPath('userData'), 'design-chats'); mkdirSync(d, { recursive: true }); return join(d, id + '.json'); };
+ipcMain.handle('bb:loadDesign', (e, id) => {
+  if (!work.has(id)) return JSON.parse(readFileSync(designFile(id), 'utf8'));
+  let talk = {}; try { talk = JSON.parse(readFileSync(chatFile(id), 'utf8')); } catch {}
+  return { ...work.load(id), chats: talk.chats ?? [], cid: talk.cid ?? null };
+});
+ipcMain.handle('bb:saveDesign', (e, id, d) => {
+  if (d.folder && !work.has(id)) throw new Error('The folder of this design is closed, so it was not saved');
+  if (work.has(id)) { work.save(id, d); writeFileSync(chatFile(id), JSON.stringify({ chats: d.chats ?? [], cid: d.cid ?? null })); return; }
+  const s = JSON.stringify(d); if (s.length > 200e6) throw new Error('design too big'); writeFileSync(designFile(id), s);
+});
+ipcMain.handle('bb:deleteDesign', async (e, id) => {
+  if (work.has(id)) { await shell.trashItem(work.drop(id)); try { unlinkSync(chatFile(id)); } catch {} return; } // the user's own file: to the recycle bin
+  try { unlinkSync(designFile(id)); } catch {}
+});
+// ---- the work folder (src/work.js)
+ipcMain.handle('bb:work', () => work.list());
+ipcMain.handle('bb:pickWork', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+  if (!r.canceled) work.open(r.filePaths[0]);
+  return work.list();
+});
+ipcMain.handle('bb:closeWork', () => work.forget());
+ipcMain.handle('bb:createDesign', (e, name, d) => work.create(name, d));
+ipcMain.handle('bb:workImages', () => work.root ? work.images() : []);
+ipcMain.handle('bb:workImage', (e, rel) => work.image(rel));
+ipcMain.handle('bb:addImage', (e, name, bytes) => { if (!(bytes instanceof Uint8Array) || bytes.length > 40e6) throw new Error('That image is over 40 MB'); return work.addImage(name, bytes); });
+// only pictures, PDFs and plain text open from the list: never a program that happens to sit in the folder
+ipcMain.handle('bb:openFile', (e, rel) => { const p = work.pathOf(rel); return /\.(png|jpe?g|webp|gif|pdf|md|txt)$/i.test(p) ? shell.openPath(p) : shell.showItemInFolder(p); });
+ipcMain.handle('bb:showFile', (e, rel) => shell.showItemInFolder(rel ? work.pathOf(rel) : work.root));
+// the user's rules: rules.md in the work folder, or one for the app when no folder is open
+const ownRules = () => join(app.getPath('userData'), 'rules.md');
+ipcMain.handle('bb:rules', () => work.root ? work.rules() : existsSync(ownRules()) ? readFileSync(ownRules(), 'utf8') : null);
+ipcMain.handle('bb:setRules', (e, t) => { if (typeof t !== 'string' || t.length > 20000) throw new Error('Rules can be at most 20,000 characters'); work.root ? work.setRules(t) : writeFileSync(ownRules(), t); });
 // pages drawn off screen at their real size by the same CSS: the PDF and PNG export and the AI's page_image all use it.
 // The HTML comes from make-layouts.js (text escaped, images as data URLs); the window has no preload and cannot navigate.
 const SIZES = new Set(['1920x1080', '1240x1754', '1080x1080', '1080x1920']);
 async function drawPages(pages, w, h) {
-  if (!SIZES.has(`${w}x${h}`) || !Array.isArray(pages) || !pages.length || pages.length > 200 || !pages.every(p => typeof p === 'string' && p.length < 20e6)) throw new Error('bad pages');
+  if (!SIZES.has(`${w}x${h}`) || !Array.isArray(pages) || !pages.length || pages.length > 200 || !pages.every(p => typeof p === 'string' && p.length < 100e6)) throw new Error('bad pages');
   const r = new BrowserWindow({ show: false, width: w, height: h, useContentSize: true, enableLargerThanScreen: true, webPreferences: { offscreen: true, sandbox: true, contextIsolation: true } });
   r.webContents.on('will-navigate', e => e.preventDefault()); r.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await r.loadFile(join(HERE, 'renderer', 'make-print.html'));
@@ -162,8 +197,17 @@ ipcMain.handle('bb:designImage', async (e, page, w, h) => {
   const d = await drawPages([page], w, h);
   try { const img = await shot(d, page, w, h); return img.resize({ width: Math.round(w / 2) }).toPNG().toString('base64'); } finally { d.r.destroy(); }
 });
-ipcMain.handle('bb:exportDesign', async (e, name, pages, w, h, type) => {
-  const png = type === 'png', base = String(name || 'design').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'design';
+// a design in the work folder goes straight to its output/ folder; any other one asks where to save
+ipcMain.handle('bb:exportDesign', async (e, name, pages, w, h, type, id) => {
+  const png = type === 'png', base = fileName(name);
+  if (id && work.has(id)) {
+    const d = await drawPages(pages, w, h);
+    try {
+      if (!png) { await d.show(pages); return [work.output(base + '.pdf', await d.r.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true }))]; }
+      const out = []; for (const [i, p] of pages.entries()) out.push(work.output(pages.length === 1 ? base + '.png' : `${base}-${i + 1}.png`, (await shot(d, p, w, h)).toPNG()));
+      return out;
+    } finally { d.r.destroy(); }
+  }
   const r = await dialog.showSaveDialog(win, { defaultPath: join(app.getPath('downloads'), base + (png ? '.png' : '.pdf')), filters: png ? [{ name: 'PNG image', extensions: ['png'] }] : [{ name: 'PDF', extensions: ['pdf'] }] });
   if (r.canceled) return null;
   const d = await drawPages(pages, w, h);
@@ -240,6 +284,8 @@ app.whenReady().then(async () => {
   // with the BB_DATA test hook, Downloads is ignored too, so a test never picks up the user's real handwriting
   const cipher = { available: () => safeStorage.isEncryptionAvailable(), encrypt: t => safeStorage.encryptString(t), decrypt: b => safeStorage.decryptString(b) };
   store = createStore({ cipher, dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
+  work = createWork({ file: join(app.getPath('userData'), 'work.json'), onChange: ids => win?.webContents.send('bb:workChanged', ids) });
+  if (process.env.BB_WORK) work.open(process.env.BB_WORK); else work.resume(); // BB_WORK = test hook: open this folder at start
   server = await startServer({ token, call: toRenderer, toolsFor: toolsOf });
   // no app menu: its Select All grabbed all PDF text on Ctrl+A (slow), and the page has its own shortcuts.
   // Copy, paste and undo in text boxes are Chromium's own on Windows. ponytail: a Mac build needs an Edit menu back
@@ -250,6 +296,7 @@ app.whenReady().then(async () => {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
+  win.on('focus', () => work.check()); // back from another program: its changes show even where watching the folder missed them
   win.on('closed', () => { win = null; });
   win.loadFile(join(HERE, 'renderer', 'index.html'));
   // updates: GitHub releases (latest.yml + the setup exe). It downloads in the background, then installs when the app quits,
@@ -261,4 +308,4 @@ app.whenReady().then(async () => {
   if (app.isPackaged) up.checkForUpdates().catch(() => {});
 });
 ipcMain.handle('bb:installUpdate', () => updater.autoUpdater.quitAndInstall());
-app.on('window-all-closed', () => { for (const t of turns.values()) t.stop(); server?.close(); app.quit(); });
+app.on('window-all-closed', () => { for (const t of turns.values()) t.stop(); server?.close(); work?.stop(); app.quit(); });

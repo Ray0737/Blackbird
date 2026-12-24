@@ -5,7 +5,7 @@
 An AI illustrator for anything you write or design: you chat, and it writes, draws and lays out the work for you.
 
 - **Writing.** You draw your alphabet once. Then you open a PDF and ask, "answer all the questions on page 9". The AI reads the page, finds where each answer goes and writes it in your handwriting, with circles, ticks and simple graphs where they are needed. You can move, resize or change any line yourself, then save a normal PDF.
-- **Graphic design.** In Make, ask for slides, a poster, a post or a story and the AI lays out the pages in one plain house style, ready to export as PDF or PNG.
+- **Graphic design.** In Make, ask for slides, a poster, a post or a story and the AI designs the pages by your rules, on a page you can also edit by hand. Export as PDF or PNG.
 - **Automation.** The same handwriting engine runs without the window, as a command line tool and an MCP server, so Claude Code or another AI tool can fill PDFs (or a whole folder of them) for you.
 
 Blackbird is a desktop app (Electron) that runs on your own computer. Your handwriting and your documents stay on your machine.
@@ -27,7 +27,12 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
   - Size, spacing and pen width can be typed or dragged.
 - **Open a whole folder.** The folder button next to + in Files (or "Open a folder" on the start page) opens every PDF in a folder, one tab each, by name (the first 50).
 - **Recent files.** With no PDF open, the start page lists the last 12 PDFs you opened, with their folder and line count. Click one to open it again.
-- **Make: slides, posters, posts and stories.** The second button in the left bar. Pick a format (16:9 slides, A4 poster, square post, 9:16 story) and a palette, say what it is about, and the AI builds the pages in one plain house style. Click any text on the page to change it, drop or click to add an image, reorder, duplicate or delete pages in the list, Ctrl+Z / Ctrl+Y to undo and redo, and ask the chat for changes ("make page 3 shorter"). Change colours (background, text, accent, section dots) and text size in Style, and save your own colour presets. Each page can be aligned left or centre, placed top, middle or bottom, put on a text-colour or accent background, flipped, and given bigger or smaller text. Export PDF, or PNG (one image per page). The AI fills fixed layouts (cover, divider, statement, columns, numbers, list, image, grid, end) and never writes HTML, so the style stays the same.
+- **Make: slides, posters, posts and stories.** The second button in the left bar: a design canvas the AI works on and you touch up.
+  - **Start.** Pick slides (16:9), a poster (A4) or a post or story, say what it is for, choose a look and an opening layout (three cards, cover, big statement, steps and more, or let the AI pick). "+ Page" asks the same for one page.
+  - **Look.** Preset colours, or Customise: every colour, the font and a size for each text style, for this work only. Save it as your own preset.
+  - **Your rules.** Plain words the AI reads before it designs, e.g. "one idea per page, never use red".
+  - **Work in a folder.** Open a folder and it works like an editor: each design is a `.blackbird.json` file, your rules are `rules.md`, pictures come from `images/` and exports go to `output/`. Changes made by another program show up when you come back to the window. Nothing is uploaded or pushed anywhere.
+  - **Touch up by hand.** Click to pick, drag to move (it snaps), pull the corners, turn, double-click to type. Add text, boxes, circles, lines, arrows and images. Photos have looks (vivid, warm, soft, mono, film), brightness, contrast, blur and crop. "Ask AI" sends what you picked to the chat.
 - **Viewer.** Zoom (buttons, a typed percent or Ctrl+scroll), fit to width, and jump to a page.
 - **Save.** Gives the original PDF with your handwriting added as vector strokes.
 
@@ -112,7 +117,8 @@ Everything is in Electron's user-data folder (`%APPDATA%/blackbird` on Windows):
 - `handwriting.json`: your drawn letters.
 - `docs/<hash>.json`: the lines and chats for each PDF, keyed by a hash of the PDF's contents.
 - `ai.json`: AI settings, with keys encrypted.
-- `designs/<id>.json`: each Make design, with its pages, images and chats.
+- `designs/<id>.json`: Make designs that are not in a work folder, with their pages, images and chats.
+- `design-chats/<id>.json`: the chats of designs in a work folder. The folder itself holds the design, rules, images and exports.
 - `recent.json`: the paths of the last 12 PDFs you opened. Only these paths can be reopened from the start page.
 
 PDFs are never changed in place. Save always writes a new file.
@@ -129,13 +135,16 @@ src/
   mcp.js server.js the document tools, served on localhost with a random port and token
   doc.js           the handwritten lines; every change goes through here
   design.js        a Make design's pages, with undo; every change goes through here
+  work.js          the work folder: designs, rules.md, images/ and output/ as files
   store.js         saved state, handwriting and encrypted keys
 renderer/
   app.js           tabs, viewer, lines on the page, the Lines panel, save
   chat.js          the chat panel
   hand.js          the handwriting engine (layout, math, Thai marks)
   hand-editor.js   the Hand panel
-  make.js          the Make view; make-layouts.js the formats, palettes and layouts; make.css the page style
+  make.js          the Make view: start, setup, the editor, the AI's tools
+  make-canvas.js   picking, dragging, typing and the bar over the page
+  make-free.js     what can be on a page, the opening layouts, text styles; make-layouts.js formats and palettes; make.css the page style
   make-print.html  the hidden page that draws designs for export and for the AI's page_image
 check/             checks (see below)
 cli/               blackbird-cli: the handwriting as a command line tool and MCP server (no window)
@@ -154,6 +163,7 @@ This writes `dist/Blackbird-Setup.exe` (electron-builder, NSIS), plus `latest.ym
 ```sh
 npm run check   # fast logic checks, no window: handwriting, math, documents, parsers, API loop, key storage
 npm run ui      # drives the real app with no AI: lines, selection, zoom, pages, Hand, chat history, AI settings
+npm run ui:make # the same for Make: a design in a folder, touch-ups, the AI's tools, exports, a small window
 npm run e2e     # one real Claude Code turn (uses your subscription)
 cd cli && npm run check   # the CLI and MCP server: page corners, text positions, writing, tools
 ```

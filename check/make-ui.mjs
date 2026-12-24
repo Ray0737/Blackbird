@@ -1,0 +1,68 @@
+// Make end to end in the real app, no AI: npm run ui:make -- <shots dir>. A new design in a work folder, touching it up by hand,
+// the AI's tools, rules, exports into output/, and a change made by another program.
+import assert from 'node:assert';
+import { _electron as electron } from 'playwright-core';
+import { createCanvas } from '@napi-rs/canvas';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, ''), shots = process.argv[2] || tmpdir(), dir = mkdtempSync(join(tmpdir(), 'bb-make-')), wk = join(dir, 'Science fair'); mkdirSync(join(wk, 'images'), { recursive: true });
+const c = createCanvas(900, 600), g = c.getContext('2d'); g.fillStyle = '#2277cc'; g.fillRect(0, 0, 900, 600); g.fillStyle = '#e8a040'; g.fillRect(500, 0, 400, 600); writeFileSync(join(wk, 'images', 'sea.png'), c.toBuffer('image/png'));
+const app = await electron.launch({ args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), root], env: { ...process.env, BB_OPEN: '', BB_DATA: join(dir, 'data'), BB_WORK: wk } }), errs = [];
+try {
+  const w = await app.firstWindow(); w.setDefaultTimeout(10000); w.on('pageerror', e => errs.push(e.message)); w.on('console', m => m.type() === 'error' && errs.push(m.text()));
+  const shot = n => w.screenshot({ path: join(shots, `blackbird-make-${n}.png`) }), data = () => w.evaluate(() => { const d = window.__bb.maker.state.cur.design.data; return JSON.parse(JSON.stringify({ ...d, assets: Object.keys(d.assets) })); });
+  const el = async (id, p = 0) => (await data()).pages[p].els.find(e => e.id === id), tool = (n, a = {}) => w.evaluate(([n, a]) => { const m = window.__bb.maker; return m.tool(m.state.cur.id, n, a); }, [n, a]);
+  const mid = async s => { const b = await w.locator(s).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2, b]; };
+
+  // three ways in, then the look and the opening layout
+  await w.waitForFunction(() => window.__bb); await w.click('#act [data-v="make"]'); await w.waitForSelector('.way'); assert.strictEqual(await w.locator('.way').count(), 3); await shot('home');
+  await w.click('[data-way="slides"]'); await w.click('[data-a="tune"]'); await w.fill('[data-ty="title"]', '96'); await w.press('[data-ty="title"]', 'Enter'); await w.fill('#mkBrief', 'Plastic in the sea'); await w.click('[data-start="cards"]');
+  assert.strictEqual(await w.inputValue('#mkBrief'), 'Plastic in the sea', 'picking a layout lost the words'); await shot('setup');
+  await w.click('[data-a="empty"]'); await w.waitForSelector('.frame.free [data-el="card2"]'); assert.strictEqual((await data()).theme.type.title, 96); assert.ok(readdirSync(wk).includes('Plastic in the sea.blackbird.json'));
+
+  // drag: a card moves as one; undo puts it back
+  const x0 = (await el('card2')).x, t0 = (await el('card2-title')).x, [cx, , b] = await mid('[data-el="card2"]'), cy = b.y + b.height * 0.8;
+  await w.mouse.move(cx, cy); await w.mouse.down(); await w.mouse.move(cx + 30, cy + 40, { steps: 5 }); await w.mouse.up();
+  const dx = (await el('card2')).x - x0; assert.ok(dx > 20, 'the card did not move'); assert.strictEqual((await el('card2-title')).x - t0, dx, 'the card and its words moved apart');
+  await w.keyboard.press('Control+z'); assert.strictEqual((await el('card2')).x, x0);
+  // type, the bar, resize, turn
+  await w.dblclick('[data-el="card1-title"]'); await w.keyboard.type('Clean *water*'); await w.keyboard.press('Escape'); assert.strictEqual((await el('card1-title')).text, 'Clean *water*'); assert.ok(!(await el('card1-title')).ph);
+  await w.click('.ctx [data-cx="bold"]'); assert.strictEqual((await el('card1-title')).bold, false);
+  await w.click('.ctx [data-v="color"]'); await w.click('.cxs [data-v="accent"]'); assert.strictEqual((await el('card1-title')).color, 'accent'); await w.keyboard.press('Escape'); await w.keyboard.press('Escape');
+  await w.click('.ctx [data-v="rect"]'); const r0 = await el('rect1'); let [hx, hy] = await mid('.hd[data-h="se"]'); await w.mouse.move(hx, hy); await w.mouse.down(); await w.mouse.move(hx + 40, hy + 20, { steps: 4 }); await w.mouse.up();
+  const r1 = await el('rect1'); assert.ok(r1.w > r0.w + 20 && r1.h > r0.h + 10 && r1.x === r0.x && r1.y === r0.y, 'resizing moved the other corner');
+  [hx, hy] = await mid('.hd.rot'); await w.mouse.move(hx, hy); await w.mouse.down(); await w.mouse.move(hx + 80, hy + 60, { steps: 4 }); await w.mouse.up(); assert.ok((await el('rect1')).rot > 10); await w.keyboard.press('Delete'); assert.ok(!(await el('rect1')));
+  // a picture from the folder, touched up
+  await w.click('.frow[data-kind="image"]'); await w.waitForSelector('[data-el="image1"] img'); const im = await el('image1'); assert.strictEqual(Math.round(im.w / im.h * 100), 150, 'the picture lost its shape');
+  await w.click('.ctx [data-v="adj"]'); await shot('touchup'); await w.click('[data-cx="look"][data-v="warm"]'); assert.strictEqual((await el('image1')).adj.warm, 28); await w.keyboard.press('Escape'); await w.keyboard.press('Control+d'); assert.ok(await el('image2')); await w.keyboard.press('Delete');
+
+  // the AI's tools: small answers, what is wrong is said, the picture comes from the folder
+  const info = await tool('design_info'); assert.ok(JSON.stringify(info).length < 20000); assert.deepStrictEqual(info.images, ['images/sea.png']); assert.match(info.rules, /Design rules/);
+  const a = await tool('add_page', { start: 'cover', change: [{ id: 'title', text: 'Our sea' }, { id: 'photo', src: 'images/sea.png' }], add: [{ id: 'low', t: 'text', x: 80, y: 1060, w: 600, text: 'Too low' }] });
+  assert.strictEqual(a.page, 2); assert.ok(a.els.find(e => e.id === 'title').h > 50); assert.ok(a.problems.some(p => /low runs off/.test(p)) && a.problems.some(p => /sample words left in subtitle, footer/.test(p)), a.problems.join('; '));
+  assert.ok(!(await tool('edit_page', { page: 2, remove: ['low', 'subtitle', 'footer'] })).problems); assert.ok((await tool('page_image', { page: 2 })).image.length > 5000); assert.ok((await tool('see_image', { src: 'images/sea.png' })).image.length > 500);
+  await assert.rejects(tool('see_image', { src: '../../secret.png' })); await w.waitForSelector('.frame.free [data-el="title"]'); await shot('page');
+  // + Page: say what it is for, pick a layout
+  await w.click('[data-a="add"]'); assert.ok(await w.locator('.st').count() >= 12); await shot('add'); await w.click('[data-start="steps"]'); await w.click('[data-a="addempty"]'); await w.waitForSelector('[data-el="step1-title"]'); assert.strictEqual((await data()).pages.length, 3);
+  // Thai menus never change the words on the page
+  await tool('edit_page', { page: 3, change: [{ id: 'title', text: 'Page' }] }); await w.evaluate(() => bbPrefs.lang('th')); assert.strictEqual(await w.textContent('.frame [data-el="title"]'), 'Page'); await w.evaluate(() => bbPrefs.lang('en'));
+
+  // rules, exports, a change made outside
+  await w.click('.mfoot .link'); await w.fill('#mkRulesT', '# Mine\nAlways blue'); await w.click('#mkRules .primary'); await w.waitForSelector('.toast'); assert.match(readFileSync(join(wk, 'rules.md'), 'utf8'), /Always blue/); assert.match((await tool('design_info')).rules, /Always blue/);
+  assert.strictEqual((await tool('export_design', { type: 'png' })).files.length, 3); await w.click('[data-a="pdf"]'); await w.waitForSelector('.toast >> text=output/');
+  const out = readdirSync(join(wk, 'output')).sort(); assert.deepStrictEqual(out, ['Plastic in the sea-1.png', 'Plastic in the sea-2.png', 'Plastic in the sea-3.png', 'Plastic in the sea.pdf']); assert.strictEqual(readFileSync(join(wk, 'output', out[0])).readUInt32BE(16), 1920, 'the PNG is not at full size');
+  await w.waitForTimeout(500); const f = join(wk, 'Plastic in the sea.blackbird.json'), j = JSON.parse(readFileSync(f, 'utf8')); assert.ok(!j.chats && !JSON.stringify(j).includes('base64')); j.pages[1].els.find(e => e.id === 'title').text = 'From VS Code'; writeFileSync(f, JSON.stringify(j, null, 2));
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].emit('focus')); await w.waitForFunction(() => window.__bb.maker.state.cur.design.data.pages[1].els.some(e => e.text === 'From VS Code'));
+  // a small window: the file list folds away, the page keeps its room and nothing is cut off
+  const size = (x, y) => app.evaluate(({ BrowserWindow }, [x, y]) => BrowserWindow.getAllWindows()[0].setContentSize(x, y), [x, y]), was = await w.evaluate(() => [innerWidth, innerHeight]);
+  await size(1200, 760); await w.waitForTimeout(300); await size(820, 620); await w.waitForSelector('#side', { state: 'hidden' }); await w.waitForTimeout(300); await shot('small');
+  assert.ok((await w.locator('.frame').boundingBox()).width > 250, 'no room for the page'); assert.strictEqual(await w.evaluate(() => { const m = document.querySelector('#makeMain'); return m.scrollWidth - m.clientWidth; }), 0, 'the bar runs off');
+  await size(...was); await w.click('#act [data-v="make"]'); await w.waitForSelector('#side', { state: 'visible' });
+  // without a folder a design stays inside the app, pictures too
+  await w.click('[data-a="closedir"]'); await w.waitForSelector('.way'); await w.click('[data-way="post"]'); await w.click('[data-fm="story"]'); await w.click('[data-a="empty"]'); await w.waitForSelector('.frame.free'); assert.strictEqual((await data()).format, 'story'); await w.waitForSelector('.mrow.on');
+  assert.deepStrictEqual(errs, []); console.log('make ui ok');
+} catch (e) { await (await app.firstWindow()).screenshot({ path: join(shots, 'blackbird-make-failed.png') }); throw e;
+} finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }

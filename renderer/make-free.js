@@ -1,0 +1,218 @@
+// Make's free pages: every text, shape, image and drawing is an element with its own place and size, so the AI can lay
+// out anything and the user can touch up any piece by hand. Pure, no DOM: the screen, the export and the checks share it.
+// Colours are names from the design's theme (or a hex), and text sizes are named styles, so changing the theme restyles
+// every page. The AI never writes HTML: elements are checked here and drawn by freeHTML.
+
+export const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// *marked* words in the accent colour; a times sign between numbers is ×, never the letter x
+export const rich = s => esc(String(s).replace(/(\d\s*)[xX](?=\s*\d)/g, '$1×')).replace(/\*([^*\n]+)\*/g, '<span class="acc">$1</span>').replace(/\n/g, '<br>');
+
+// ---- text styles: sizes in px on a 1080-px short side. Posts and stories are read on a phone, so they start bigger
+export const STYLES = ['big', 'title', 'heading', 'sub', 'body', 'caption'];
+const TYPE = { big: 130, title: 84, heading: 56, sub: 40, body: 30, caption: 22 }, PHONE = { big: 150, title: 92, heading: 60, sub: 42, body: 34, caption: 26 };
+const BOLD = new Set(['big', 'title', 'heading', 'sub']);
+export const typeOf = d => ({ ...(d.format === 'post' || d.format === 'story' ? PHONE : TYPE), ...d.theme?.type });
+// fonts: LINE Seed ships with the app (Thai and Latin); the others are the ones every Windows PC has
+export const FONTS = {
+  seed: { name: 'LINE Seed', css: '"LINE Seed",system-ui,sans-serif' },
+  sans: { name: 'Plain sans', css: '"Segoe UI","Leelawadee UI",system-ui,sans-serif' },
+  serif: { name: 'Serif', css: 'Georgia,"Noto Serif Thai","Angsana New",serif' },
+  mono: { name: 'Mono', css: 'Consolas,"Cascadia Mono",ui-monospace,monospace' },
+};
+
+// ---- colours: a theme name or a hex. tint and soft are thin mixes for card fills; line is a quiet outline
+export const COLOURS = ['paper', 'ink', 'accent', 'dot1', 'dot2', 'dot3', 'dot4', 'dot5', 'dot6', 'tint', 'soft', 'line'];
+const VAR = { paper: 'var(--paper)', ink: 'var(--ink)', accent: 'var(--acc)', tint: 'color-mix(in srgb,var(--ink) 6%,var(--paper))', soft: 'color-mix(in srgb,var(--acc) 16%,var(--paper))', line: 'color-mix(in srgb,var(--ink) 22%,var(--paper))' };
+export const cssColour = c => VAR[c] ?? (/^dot\d$/.test(c) ? `var(--${c})` : HEX.test(c) ? c : 'transparent');
+// the CSS variables a page (or a colour button) needs; theme colours are hex only, so they are safe in a style attribute
+export const themeVars = t => `--paper:${t.paper};--ink:${t.ink};--acc:${t.accent};${[0, 1, 2, 3, 4, 5].map(i => `--dot${i + 1}:${t.dots[i % t.dots.length]}`).join(';')}`;
+
+// ---- photo touch-ups: ready looks, or each value by hand (100 = as it is)
+export const LOOKS = {
+  none: { name: 'Original' }, vivid: { name: 'Vivid', bright: 104, contrast: 112, sat: 135 }, warm: { name: 'Warm', bright: 104, sat: 112, warm: 28 },
+  soft: { name: 'Soft', bright: 110, contrast: 86, sat: 90 }, mono: { name: 'Mono', contrast: 108, sat: 0 }, film: { name: 'Film', bright: 106, contrast: 88, sat: 78, warm: 18 },
+};
+export const ADJ = { bright: [20, 200, 100], contrast: [20, 200, 100], sat: [0, 200, 100], warm: [0, 100, 0], blur: [0, 40, 0] };
+
+export const SLOT = 'slot'; // an image the user (or the AI) still has to choose
+// an image is a file: images/cat.png in the work folder, or the same name kept inside a design that has no folder
+export const IMG_FILE = /\.(png|jpe?g|webp|gif)$/i;
+export const isRef = v => typeof v === 'string' && v.length <= 300 && IMG_FILE.test(v) && !/^[\\/]|[\\:*?"<>|\0]/.test(v) && !v.split('/').some(p => !p || p === '..' || p === '.');
+
+// ---- checks. Every message is plain, so the AI can fix its own mistake
+const MAX_ELS = 150, r1 = n => Math.round(n * 10) / 10;
+const number = (lo, hi) => (v, k) => { if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) throw new Error(`${k} must be a number from ${lo} to ${hi}`); return r1(v); };
+const oneOf = list => (v, k) => { if (!list.includes(v)) throw new Error(`${k} must be one of ${list.join(', ')}`); return v; };
+const yes = (v, k) => { if (typeof v !== 'boolean') throw new Error(`${k} must be true or false`); return v; };
+const text = n => (v, k) => { if (typeof v !== 'string' || v.length > n) throw new Error(`${k} must be text of at most ${n} characters`); return v; };
+const colour = (v, k) => { if (typeof v !== 'string' || !(COLOURS.includes(v) || HEX.test(v))) throw new Error(`${k} must be ${COLOURS.join(', ')}, or a hex colour like #292d7a`); return v; };
+const paint = (v, k) => v === 'none' ? v : colour(v, k);
+const PATH = /^[MmLlHhVvCcSsQqTtAaZz0-9eE+\-., \n]+$/;
+function shapes(v, k) {
+  if (!Array.isArray(v) || !v.length || v.length > 120) throw new Error(`${k} must be a list of 1 to 120 shapes`);
+  return v.map((s, i) => {
+    const at = `${k} ${i + 1}`;
+    if (!s || typeof s.d !== 'string' || s.d.length > 6000 || !PATH.test(s.d) || !/^\s*[Mm]/.test(s.d)) throw new Error(`${at}: d must be an SVG path like "M10 10 L90 10 Z", drawn in a 100 by 100 box`);
+    const o = { d: s.d }; for (const q of Object.keys(s)) if (!['d', 'fill', 'stroke', 'sw'].includes(q)) throw new Error(`${at} has no "${q}"; a shape has d, fill, stroke, sw`);
+    if (s.fill !== undefined) o.fill = paint(s.fill, `${at} fill`); if (s.stroke !== undefined) o.stroke = paint(s.stroke, `${at} stroke`); if (s.sw !== undefined) o.sw = number(0, 40)(s.sw, `${at} sw`);
+    return o;
+  });
+}
+function adjust(v, k) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`${k} must be an object like { bright: 110 }`);
+  const o = {};
+  for (const [q, n] of Object.entries(v)) { if (n === null) continue; const A = ADJ[q]; if (!A) throw new Error(`${k} has no "${q}"; it has ${Object.keys(ADJ).join(', ')}`); const x = number(A[0], A[1])(n, `${k} ${q}`); if (x !== A[2]) o[q] = x; }
+  return o;
+}
+const BOX = { x: number(-4000, 6000), y: number(-4000, 6000), w: number(1, 6000), h: number(1, 6000), rot: number(-360, 360), opacity: number(0, 1), name: text(60), g: text(40) };
+// each kind of element: what it takes, and what it starts from
+export const KINDS = {
+  text: { about: 'words in a box w wide; the height follows the words', need: ['x', 'y', 'w', 'text'],
+    f: { ...BOX, text: text(2000), style: oneOf(STYLES), size: number(8, 800), bold: yes, italic: yes, align: oneOf(['left', 'center', 'right']), color: colour, lh: number(0.8, 3), font: oneOf(Object.keys(FONTS)), ph: yes } },
+  rect: { about: 'a box: a card, a panel, a bar', need: ['x', 'y', 'w', 'h'], f: { ...BOX, fill: paint, stroke: paint, sw: number(0, 80), r: number(0, 2000) } },
+  oval: { about: 'a circle or an oval', need: ['x', 'y', 'w', 'h'], f: { ...BOX, fill: paint, stroke: paint, sw: number(0, 80) } },
+  line: { about: 'a straight line across its box, corner to corner (h 0 = flat, w 0 = upright); up = it rises; arrow = a head at its end', need: ['x', 'y', 'w', 'h'], f: { ...BOX, w: number(0, 6000), h: number(0, 6000), stroke: colour, sw: number(1, 80), up: yes, arrow: yes } },
+  image: { about: 'a photo or picture file, or "slot": an empty spot to fill', need: ['x', 'y', 'w', 'h', 'src'],
+    f: { ...BOX, src: (v, k) => { if (v !== SLOT && !isRef(v)) throw new Error(`${k} must be "slot" or an image from list_images, like images/cat.png`); return v; }, fit: oneOf(['cover', 'contain']), r: number(0, 2000), zoom: number(1, 5), px: number(0, 100), py: number(0, 100), adj: adjust } },
+  draw: { about: 'an illustration or icon made of SVG paths in a 100 by 100 box, stretched to w by h', need: ['x', 'y', 'w', 'h', 'shapes'], f: { ...BOX, shapes } },
+};
+const shown = e => e.id ? `${e.id}: ` : '';
+export function checkEl(e) {
+  const K = KINDS[e?.t]; if (!K) throw new Error(`t must be one of ${Object.keys(KINDS).join(', ')}`);
+  if (typeof e.id !== 'string' || !/^[\w-]{1,40}$/.test(e.id)) throw new Error('id must be 1 to 40 letters, digits, - or _');
+  const out = { id: e.id, t: e.t };
+  for (const [k, v] of Object.entries(e)) {
+    if (k === 'id' || k === 't' || v === undefined || v === null) continue;
+    if (!K.f[k]) throw new Error(`${shown(e)}${e.t} has no "${k}"; it has ${Object.keys(K.f).filter(q => q !== 'ph').join(', ')}`);
+    out[k] = K.f[k](v, shown(e) + k);
+  }
+  for (const k of K.need) if (out[k] === undefined) throw new Error(`${shown(e)}${e.t} needs ${k}`);
+  if (out.t === 'text') { delete out.h; if (out.ph === false) delete out.ph; }
+  if (out.adj && !Object.keys(out.adj).length) delete out.adj;
+  return out;
+}
+export function checkFree(p) {
+  const els = p.els ?? []; if (!Array.isArray(els) || els.length > MAX_ELS) throw new Error(`a page takes at most ${MAX_ELS} elements`);
+  const seen = new Set(), out = { layout: 'free', bg: colour(p.bg ?? 'paper', 'bg'), els: els.map(checkEl) };
+  for (const e of out.els) { if (seen.has(e.id)) throw new Error(`two elements are called ${e.id}`); seen.add(e.id); }
+  if (p.start) out.start = text(30)(p.start, 'start');
+  return out;
+}
+export const freeId = (els, base = 'e') => { const used = new Set(els.map(e => e.id)); let n = 1; while (used.has(base + n)) n++; return base + n; };
+
+// ---- HTML: one free page. edit = empty spots and sample words show faintly; show = the same for the AI's own look at it;
+// sample = the sample words at full strength, for the layout pictures
+const box = e => `left:${e.x}px;top:${e.y}px;width:${e.w}px;${e.t === 'text' ? '' : `height:${e.h}px;`}${e.rot ? `transform:rotate(${e.rot}deg);` : ''}${e.opacity !== undefined && e.opacity < 1 ? `opacity:${e.opacity};` : ''}`;
+const edge = e => e.stroke && e.stroke !== 'none' && e.sw !== 0 ? `border:${e.sw ?? 2}px solid ${cssColour(e.stroke)};` : '';
+export const filterOf = a => !a ? '' : [a.bright && `brightness(${a.bright}%)`, a.contrast && `contrast(${a.contrast}%)`, a.sat !== undefined && `saturate(${a.sat}%)`, a.warm && `sepia(${a.warm}%)`, a.blur && `blur(${a.blur}px)`].filter(Boolean).join(' ');
+export function freeHTML(page, design, { edit = false, show = false, sample = false } = {}) {
+  const type = typeOf(design), u = design.u ?? 1, scale = (design.theme?.size ?? 1) * u, faint = edit || show || sample;
+  const one = e => {
+    const open = (cls, style = '') => `<div class="el ${cls}"${edit ? ` data-el="${e.id}"` : ''} style="${box(e)}${style}">`;
+    if (e.t === 'text') {
+      if (e.ph && !faint) return ''; // sample words never leave the app
+      const st = e.style ?? 'body', bold = e.bold ?? BOLD.has(st), size = e.size ?? r1(type[st] * scale);
+      return `${open('txt' + (e.ph && !sample ? ' ph' : ''), `font-size:${size}px;line-height:${e.lh ?? (size / u >= 60 ? 1.1 : size / u >= 30 ? 1.25 : 1.45)};font-weight:${bold ? 700 : 400};${e.italic ? 'font-style:italic;' : ''}text-align:${e.align ?? 'left'};color:${cssColour(e.color ?? 'ink')};${e.font ? `font-family:${esc(FONTS[e.font].css).replace(/&quot;/g, "'")};` : ''}`)}${rich(e.text)}</div>`;
+    }
+    if (e.t === 'rect') return `${open('', `background:${e.fill && e.fill !== 'none' ? cssColour(e.fill) : 'none'};${edge(e)}${e.r ? `border-radius:${e.r}px;` : ''}`)}</div>`;
+    if (e.t === 'oval') return `${open('', `background:${e.fill && e.fill !== 'none' ? cssColour(e.fill) : 'none'};${edge(e)}border-radius:50%;`)}</div>`;
+    if (e.t === 'line') {
+      const sw = e.sw ?? 3, [x1, y1, x2, y2] = e.up ? [0, e.h, e.w, 0] : [0, 0, e.w, e.h], a = Math.atan2(y2 - y1, x2 - x1), L = Math.max(14, sw * 4);
+      const head = e.arrow ? `<path d="M${[a + 2.6, 0, a - 2.6].map((q, i) => i === 1 ? `${x2} ${y2}` : `${r1(x2 + L * Math.cos(q))} ${r1(y2 + L * Math.sin(q))}`).join('L')}"/>` : '';
+      return `${open('ln')}<svg width="${Math.max(1, e.w)}" height="${Math.max(1, e.h)}" style="stroke:${cssColour(e.stroke ?? 'ink')};stroke-width:${sw}px"><path d="M${x1} ${y1}L${x2} ${y2}"/>${head}</svg></div>`;
+    }
+    if (e.t === 'draw') return `${open('dr')}<svg viewBox="0 0 100 100" preserveAspectRatio="none">${e.shapes.map(s => `<path d="${esc(s.d)}" style="fill:${s.fill ? s.fill === 'none' ? 'none' : cssColour(s.fill) : s.stroke ? 'none' : 'var(--ink)'};stroke:${s.stroke && s.stroke !== 'none' ? cssColour(s.stroke) : 'none'};stroke-width:${s.sw ?? 2}"/>`).join('')}</svg></div>`;
+    const src = design.assets?.[e.src], rad = e.r ? `border-radius:${e.r}px;` : '';
+    if (!src) return faint ? `${open('slot2', rad)}<span>${e.src === SLOT ? 'Image' : 'Missing: ' + esc(e.src)}</span></div>` : '';
+    const at = `${e.px ?? 50}% ${e.py ?? 50}%`, f = filterOf(e.adj);
+    return `${open('im', rad)}<img src="${src}" alt="" draggable="false" style="object-fit:${e.fit ?? 'cover'};object-position:${at};${e.zoom > 1 ? `transform:scale(${e.zoom});transform-origin:${at};` : ''}${f ? `filter:${f};` : ''}"></div>`;
+  };
+  return page.els.map(one).join('');
+}
+
+// ---- opening layouts: what a new page starts from. Built from the page's own size, so each one fits slides, posters,
+// posts and stories (side by side becomes top to bottom on tall pages). Sample words carry ph until someone writes real ones.
+export const STARTS = {
+  blank: { name: 'Blank', about: 'an empty page' },
+  cards: { name: 'Three cards', about: 'a heading over three cards: card1-title, card1-text and so on' },
+  cover: { name: 'Cover', about: 'a big title, a line under it, a footer and a round image' },
+  photo: { name: 'Full photo', about: 'one photo over the whole page, with a title panel at the bottom' },
+  split: { name: 'Photo and text', about: 'a photo on one half, a title and text on the other' },
+  statement: { name: 'Big statement', about: 'one strong sentence on a dark page' },
+  numbers: { name: 'Three numbers', about: 'three big numbers with captions and a source' },
+  steps: { name: 'Steps', about: 'four numbered steps joined by a line' },
+  gallery: { name: 'Gallery', about: 'a heading over four photos' },
+  compare: { name: 'Compare', about: 'two panels side by side: before and after, for and against' },
+  event: { name: 'Event', about: 'a title, date, place and details, for a poster' },
+  end: { name: 'Ending', about: 'thanks, contact details and a spot for a QR code' },
+};
+export function startEls(name, { w: W, h: H }, design) {
+  if (!STARTS[name]) throw new Error(`start must be one of ${Object.keys(STARTS).join(', ')}`);
+  const u = Math.min(W, H) / 1080, M = Math.round(80 * u), tall = H > W * 1.2, sq = !tall && W < H * 1.2, inner = W - 2 * M;
+  const type = typeOf(design), px = s => type[s] * u * (design.theme?.size ?? 1), R = n => Math.round(n), els = [];
+  const lh = s => { const z = px(s); return z * (z / u >= 60 ? 1.1 : z / u >= 30 ? 1.25 : 1.45); }; // one line's height
+  const T = (id, x, y, w, style, words, more = {}) => els.push({ id, t: 'text', x: R(x), y: R(y), w: R(w), style, text: words, ph: true, ...more });
+  const B = (id, x, y, w, h, more) => els.push({ id, t: 'rect', x: R(x), y: R(y), w: R(w), h: R(h), ...more });
+  const O = (id, x, y, d, more) => els.push({ id, t: 'oval', x: R(x), y: R(y), w: R(d), h: R(d), ...more });
+  const I = (id, x, y, w, h, more = {}) => els.push({ id, t: 'image', x: R(x), y: R(y), w: R(w), h: R(h), src: SLOT, ...more });
+  const card = { stroke: 'line', sw: Math.max(2, R(2 * u)), r: R(20 * u) }, gap = R(36 * u), pad = R(40 * u);
+  // n boxes in a row, or in a column on tall pages and squares, under a heading: [x, y, w, h] each
+  const row = (n, top, bottom, g = gap) => { const down = tall || sq, L = (down ? bottom - top : inner) - g * (n - 1), s = L / n; return Array.from({ length: n }, (_, i) => down ? [M, top + i * (s + g), inner, s] : [M + i * (s + g), top, s, bottom - top]); };
+  let bg = 'paper';
+  const headEnd = M + lh('heading') + R(56 * u), heading = words => T('title', M, M, inner, 'heading', words);
+
+  if (name === 'cards') {
+    heading('Three things to know');
+    row(3, headEnd, tall || sq ? H - M : Math.min(H - M, headEnd + 560 * u)).forEach(([x, y, w, h], i) => {
+      const n = i + 1, g = 'card' + n, d = R((sq ? 56 : 72) * u), wide = tall || sq, tx = wide ? x + pad + d + R(32 * u) : x + pad, ty = wide ? y + (h - lh('sub') - lh('body') * 2 - 12 * u) / 2 : y + pad + d + R(36 * u), tw = x + w - pad - tx;
+      B(g, x, y, w, h, { ...card, g }); O(g + '-dot', x + pad, wide ? y + (h - d) / 2 : y + pad, d, { fill: 'dot' + n, g });
+      T(g + '-title', tx, ty, tw, 'sub', `Point ${n}`, { g }); T(g + '-text', tx, ty + lh('sub') + R(12 * u), tw, 'body', 'Say it in a short sentence or two.', { g });
+    });
+  } else if (name === 'cover') {
+    const d = R((tall ? 620 : sq ? 380 : 560) * u), side = !tall && !sq, tw = side ? inner - d - 80 * u : inner, block = lh('title') * 2 + lh('sub') * 2;
+    const ty = side ? (H - block) / 2 : M + d + (tall ? 110 : 40) * u;
+    I('photo', side ? W - M - d : M, side ? (H - d) / 2 : M, d, d, { r: d });
+    T('title', M, ty, tw, 'title', 'A clear title that fits on two lines'); T('subtitle', M, ty + lh('title') * 2 + 16 * u, tw, 'sub', 'One line that says what this is about', { bold: false });
+    T('footer', M, H - M - lh('caption'), inner, 'caption', 'Name, class or date');
+  } else if (name === 'photo') {
+    const ph = R(lh('title') + lh('body') * 2 + 2 * pad + 24 * u);
+    I('photo', 0, 0, W, H); B('panel', M, H - M - ph, tall || sq ? inner : inner * 0.6, ph, { fill: 'paper', r: card.r, g: 'panel' });
+    const pw = (tall || sq ? inner : inner * 0.6) - 2 * pad; T('title', M + pad, H - M - ph + pad, pw, 'title', 'A short title', { g: 'panel' });
+    T('text', M + pad, H - M - ph + pad + lh('title') + 20 * u, pw, 'body', 'One or two lines about the photo.', { g: 'panel' });
+  } else if (name === 'split') {
+    if (tall || sq) { const h = R(H * (sq ? 0.46 : 0.5)); I('photo', 0, 0, W, h); T('title', M, h + 64 * u, inner, 'heading', 'What the photo shows'); T('text', M, h + 64 * u + lh('heading') + 20 * u, inner, 'body', 'Explain it in a few short sentences.'); }
+    else { const w = R(W * 0.46); I('photo', 0, 0, w, H); const tx = w + 100 * u, tw = W - M - tx, ty = H / 2 - lh('heading') * 2; T('title', tx, ty, tw, 'heading', 'What the photo shows, in one clear line'); T('text', tx, ty + lh('heading') * 2 + 24 * u, tw, 'body', 'Explain it in a few short sentences.'); }
+  } else if (name === 'statement') {
+    bg = 'ink'; const w = Math.min(inner, 1400 * u); B('bar', M, H / 2 - lh('title') * 1.5 - 60 * u, 120 * u, 10 * u, { fill: 'accent' });
+    T('text', M, H / 2 - lh('title') * 1.5, w, 'title', 'One strong sentence with the *key words* marked', { color: 'paper' });
+  } else if (name === 'numbers') {
+    heading('The numbers');
+    row(3, headEnd, H - M - lh('caption') - 40 * u).forEach(([x, y, w, h], i) => { const n = i + 1, g = 'num' + n, b = lh('big') + lh('body') * 2, ty = y + Math.max(0, (h - b) / 2); T(g, x, ty, w, 'big', ['75%', '3 of 4', '120'][i], { color: i ? 'ink' : 'accent', g }); T(g + '-label', x, ty + lh('big') + 12 * u, w, 'body', 'What this number means', { g }); });
+    T('source', M, H - M - lh('caption'), inner, 'caption', 'Source: where the numbers come from');
+  } else if (name === 'steps') {
+    heading('How it works'); const d = R(88 * u), down = tall || sq, end = down ? H - M : Math.min(H - M, headEnd + 520 * u), b = row(4, headEnd, end, down ? 0 : gap), my = down ? 0 : headEnd + (H - M - headEnd - d - lh('sub') - lh('body') * 3) / 2;
+    if (down) els.push({ id: 'path', t: 'line', x: R(M + d / 2), y: R(headEnd + d / 2), w: 0, h: R(b[3][1] - headEnd), stroke: 'line', sw: 4 }); else els.push({ id: 'path', t: 'line', x: R(M + d / 2), y: R(my + d / 2), w: R(b[3][0] - M), h: 0, stroke: 'line', sw: 4 });
+    b.forEach(([x, y, w], i) => {
+      const n = i + 1, g = 'step' + n, oy = down ? y : my, tx = down ? x + d + 40 * u : x, ty = down ? y + (d - lh('sub')) / 2 : my + d + 36 * u, tw = down ? inner - d - 40 * u : w;
+      O(g + '-dot', x, oy, d, { fill: n === 1 ? 'accent' : 'ink', g }); T(g + '-no', x, oy + (d - lh('sub')) / 2, d, 'sub', String(n), { color: 'paper', align: 'center', g }); delete els.at(-1).ph;
+      T(g + '-title', tx, ty, tw, 'sub', `Step ${n}`, { g }); T(g + '-text', tx, ty + lh('sub') + 10 * u, tw, 'body', 'What happens here.', { g });
+    });
+  } else if (name === 'gallery') {
+    heading('In pictures'); const cols = tall || sq ? 2 : 4, rows = 4 / cols, w = (inner - gap * (cols - 1)) / cols, h = (Math.min(H - M, headEnd + (cols === 4 ? 640 * u : 1e9)) - headEnd - gap * (rows - 1)) / rows;
+    for (let i = 0; i < 4; i++) I('photo' + (i + 1), M + (i % cols) * (w + gap), headEnd + Math.floor(i / cols) * (h + gap), w, h, { r: card.r });
+  } else if (name === 'compare') {
+    heading('Before and after');
+    row(2, headEnd, H - M).forEach(([x, y, w, h], i) => { const g = i ? 'right' : 'left'; B(g, x, y, w, h, i ? { fill: 'ink', r: card.r, g } : { ...card, g }); const color = i ? 'paper' : 'ink'; T(g + '-title', x + pad, y + pad, w - 2 * pad, 'heading', i ? 'After' : 'Before', { color, g }); T(g + '-text', x + pad, y + pad + lh('heading') + 20 * u, w - 2 * pad, 'body', 'Two or three short points.', { color, g }); });
+  } else if (name === 'event') {
+    const top = R(H * (tall ? 0.42 : 0.4)); I('photo', 0, 0, W, top); const y = top + 56 * u;
+    T('title', M, y, inner, 'title', 'Name of the event'); const y2 = y + lh('title')  + 24 * u; T('details', M, y2, inner, 'body', 'What it is and who it is for.');
+    const fh = R(lh('sub') + 2 * R(32 * u)); B('bar', 0, H - fh, W, fh, { fill: 'accent' }); T('date', M, H - fh + 32 * u, inner / 2 - gap / 2, 'sub', 'Date and time', { color: 'paper' }); T('place', W / 2 + gap / 2, H - fh + 32 * u, inner / 2 - gap / 2, 'sub', 'Place', { color: 'paper', align: 'right' });
+  } else if (name === 'end') {
+    const d = R(300 * u), y = (H - d - lh('title') - lh('body') * 2 - 60 * u) / 2; I('qr', (W - d) / 2, y, d, d, { fit: 'contain' });
+    T('title', M, y + d + 40 * u, inner, 'title', 'Thank you', { align: 'center' }); T('text', M, y + d + 40 * u + lh('title') + 16 * u, inner, 'body', 'Your name and how to reach you', { align: 'center' });
+  }
+  return { layout: 'free', start: name, bg, els };
+}
+// what a start is made of, for the AI: the ids it can fill
+export const startIds = (name, F, d) => startEls(name, F, d).els.filter(e => e.t === 'text' || e.t === 'image').map(e => e.id);

@@ -143,7 +143,7 @@ function rightPanel() {
   $('chatNone').hidden = mk || !!cur(); if (!mk && !cur()) $('chatNone').innerHTML = noDocHTML();
   document.querySelector('.key[data-p="lines"]').hidden = $('save').hidden = mk;
   if (mk && panel === 'lines') setPanel('chat');
-  maker.show(mk);
+  maker.show(mk); if (!mk) document.body.classList.remove('making');
 }
 function close(i) {
   const t = tabs[i]; bb.stop(t.key); t.chat.el.remove(); t.pdf.destroy();
@@ -491,11 +491,14 @@ function setPanel(p) {
 document.querySelector('.keys').onclick = e => { const k = e.target.closest('.key'); if (k) setPanel(k.dataset.p); };
 $('act').onclick = e => { // clicking the view that is on folds the sidebar away, like VS Code
   const b = e.target.closest('[data-v]'); if (!b) return;
-  if (b.dataset.v === view && view === 'files') { $('side').hidden = !$('side').hidden; b.classList.toggle('on', !$('side').hidden); } else setView(b.dataset.v);
+  if (b.dataset.v === view && view !== 'hand') { $('side').hidden = !$('side').hidden; b.classList.toggle('on', !$('side').hidden); } else setView(b.dataset.v);
 };
 // Make: slides, posters and posts, with their own chats in the right panel
 const maker = createMaker({ side: $('makeSide'), main: $('makeMain'), tools: $('makeTools'), chatBox: $('chat'), settings: () => openAiSettings(),
-  onEmpty: none => { $('chatNone').hidden = !none; if (none) $('chatNone').innerHTML = `<div class="nodoc"><p>Start a design or open one on the left, then ask for changes here.</p></div>`; } });
+  onEmpty: none => { $('chatNone').hidden = !none; if (none) $('chatNone').innerHTML = `<div class="nodoc"><p>Start a design or open one on the left, then ask for changes here.</p></div>`; }, onOpen: () => roomy() });
+// a design in a narrow window: the file list folds away so the page has room (its icon brings it back)
+const NARROW = 1000, roomy = () => { if (view !== 'make' || !maker.state.cur || innerWidth > NARROW || innerWidth <= 760) return; $('side').hidden = true; document.querySelector('#act [data-v=make]').classList.remove('on'); };
+let wasWide = innerWidth > NARROW; addEventListener('resize', () => { const wide = innerWidth > NARROW; if (wasWide && !wide) roomy(); wasWide = wide; });
 const editor = createHandEditor($('handSide'), $('handMain'), $('handTools'), {
   G, pen: () => penR, setPen: r => { penR = r; }, changed: hwChanged, join: joinV, setJoin: v => { localStorage.setItem('bb-join', v); paintAll(); renderLines(); },
   style: () => styleV, setStyle: s => { styleV = s; hwChanged(); },

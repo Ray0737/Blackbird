@@ -10,6 +10,7 @@
     "check": "node check/run.mjs",
     "e2e": "node check/e2e.mjs",
     "ui": "node check/ui.mjs",
+    "ui:make": "node check/make-ui.mjs",
     "dist": "electron-builder --win nsis --publish never"
   },
   "dependencies": {

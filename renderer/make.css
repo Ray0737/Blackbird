@@ -82,3 +82,14 @@ html:has(body.print),body.print{margin:0;overflow:hidden}
 .edit .mk .slot{background:color-mix(in srgb,var(--ink) 6%,transparent);color:color-mix(in srgb,var(--ink) 50%,transparent);font-size:calc(22*var(--t))}
 .edit .mk [data-img]:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
 .edit .mk [data-img].over{background:color-mix(in srgb,var(--acc) 25%,transparent)}
+
+/* free pages (make-free.js): every element sits where it says, drawn from its own values */
+.mk.free{display:block;padding:0;background:var(--bg,var(--paper));text-align:left}
+.mk .el{position:absolute}
+.mk .txt{white-space:pre-wrap;overflow-wrap:anywhere;min-height:1em}
+.mk .ln svg,.mk .dr svg{display:block;overflow:visible}
+.mk .ln svg{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.mk .dr svg{width:100%;height:100%;stroke-linecap:round;stroke-linejoin:round}
+.mk .im{overflow:hidden}
+.mk .im img{display:block;width:100%;height:100%}
+.mk .slot2{display:flex;align-items:center;justify-content:center;overflow:hidden;background:color-mix(in srgb,var(--ink) 8%,var(--paper));color:color-mix(in srgb,var(--ink) 55%,var(--paper));font-size:calc(24*var(--u))}

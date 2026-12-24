@@ -27,10 +27,23 @@
     'Make': 'สร้าง', 'Make: slides, posters and posts': 'สร้าง: สไลด์ โปสเตอร์ และโพสต์', 'Designs': 'งานออกแบบ', 'Nothing made yet': 'ยังไม่ได้สร้างอะไร', 'New design': 'งานใหม่',
     'Make something': 'สร้างงาน', 'Slides, a poster or a post, in one plain style. Say what it is about and the AI builds it.': 'สไลด์ โปสเตอร์ หรือโพสต์ ในสไตล์เรียบแบบเดียว บอกว่าเกี่ยวกับอะไร แล้ว AI จะสร้างให้',
     'Slides': 'สไลด์', 'Poster': 'โปสเตอร์', 'Post': 'โพสต์', 'Story': 'สตอรี่', 'Make it': 'สร้างเลย', 'or start empty': 'หรือเริ่มจากหน้าว่าง',
-    'No pages yet': 'ยังไม่มีหน้า', 'Export PDF': 'ส่งออก PDF', 'Each page as a PNG image': 'แต่ละหน้าเป็นรูป PNG', 'Remove image': 'เอารูปออก', 'Drop an image': 'วางรูปที่นี่',
+    'No pages yet': 'ยังไม่มีหน้า', 'Each page as a PNG image': 'แต่ละหน้าเป็นรูป PNG', 'Remove image': 'เอารูปออก', 'Drop an image': 'วางรูปที่นี่',
     'Delete this design?': 'ลบงานนี้ไหม', 'Move up': 'เลื่อนขึ้น', 'Move down': 'เลื่อนลง',
     'Style': 'สไตล์', 'Colours and text size': 'สีและขนาดตัวอักษร', 'Background': 'พื้นหลัง', 'Text': 'ตัวอักษร', 'Accent': 'สีเน้น', 'Text size': 'ขนาดตัวอักษร',
-    'Preset name': 'ชื่อชุดสี', 'Save preset': 'บันทึกชุดสี', 'Delete preset': 'ลบชุดสี', 'Add a dot colour': 'เพิ่มสีจุด', 'Remove the last dot colour': 'ลบสีจุดสุดท้าย',
+    'Preset name': 'ชื่อชุดสี', 'Name this look': 'ตั้งชื่อลุคนี้', 'Save as preset': 'บันทึกเป็นชุดสี', 'Customise': 'ปรับเอง', 'Less': 'ย่อ', 'Export as PDF': 'ส่งออก PDF', 'Delete preset': 'ลบชุดสี', 'Add a dot colour': 'เพิ่มสีจุด', 'Remove the last dot colour': 'ลบสีจุดสุดท้าย',
+    'What are we making?': 'วันนี้จะสร้างอะไรดี', 'Pick one. The AI designs it by your rules, then you touch it up.': 'เลือกหนึ่งอย่าง AI จะออกแบบตามกฎของคุณ แล้วคุณค่อยแต่งต่อ',
+    'Post or story': 'โพสต์หรือสตอรี่', 'For a talk or a class': 'สำหรับพรีเซนต์หรือห้องเรียน', 'A4, to print or pin up': 'A4 สำหรับพิมพ์หรือติดบอร์ด', 'For Instagram, LINE and stories': 'สำหรับ Instagram, LINE และสตอรี่',
+    'Open folder': 'เปิดโฟลเดอร์', 'Open a work folder': 'เปิดโฟลเดอร์งาน', 'Change': 'เปลี่ยน', 'Work in a folder, and designs, images and exports are saved there as files.': 'ทำงานในโฟลเดอร์ แล้วงาน รูป และไฟล์ส่งออกจะถูกบันทึกเป็นไฟล์ในนั้น', 'Working in': 'กำลังทำงานใน', '. Designs, images and exports are saved there.': ' งาน รูป และไฟล์ส่งออกจะบันทึกไว้ที่นั่น',
+    'This folder is empty': 'โฟลเดอร์นี้ว่าง', 'Kept in Blackbird': 'เก็บใน Blackbird', 'Show in File Explorer': 'แสดงใน File Explorer', 'Close folder': 'ปิดโฟลเดอร์',
+    'Your rules': 'กฎของคุณ', 'Save rules': 'บันทึกกฎ', 'The AI reads these every time, before it designs.': 'AI อ่านกฎนี้ทุกครั้งก่อนออกแบบ', 'Cancel': 'ยกเลิก',
+    'Back': 'กลับ', 'New slides': 'สไลด์ใหม่', 'New poster': 'โปสเตอร์ใหม่', 'New post': 'โพสต์ใหม่', 'New story': 'สตอรี่ใหม่', 'Start by hand': 'เริ่มทำเอง', 'Look': 'หน้าตา', 'Opening layout': 'เลย์เอาต์เริ่มต้น', 'AI picks': 'ให้ AI เลือก',
+    'Blank': 'หน้าว่าง', 'Three cards': 'การ์ดสามใบ', 'Cover': 'หน้าปก', 'Full photo': 'รูปเต็มหน้า', 'Photo and text': 'รูปกับข้อความ', 'Big statement': 'ประโยคเด่น', 'Three numbers': 'ตัวเลขสามตัว', 'Steps': 'ขั้นตอน', 'Gallery': 'แกลเลอรี', 'Compare': 'เปรียบเทียบ', 'Event': 'งานอีเวนต์', 'Ending': 'หน้าจบ',
+    'Font': 'ฟอนต์', 'All text': 'ตัวอักษรทั้งหมด', 'Big': 'ใหญ่พิเศษ', 'Title': 'ชื่อเรื่อง', 'Heading': 'หัวข้อ', 'Sub': 'หัวข้อย่อย', 'Body': 'เนื้อหา', 'Caption': 'คำบรรยาย', 'Colours, font and text sizes': 'สี ฟอนต์ และขนาดตัวอักษร',
+    'Add a page': 'เพิ่มหน้า', 'Add the first page': 'เพิ่มหน้าแรก', 'Add it empty': 'เพิ่มหน้าเปล่า', 'The AI is designing': 'AI กำลังออกแบบ', 'Pages show up here as it makes them.': 'หน้าจะขึ้นตรงนี้เมื่อ AI ทำเสร็จทีละหน้า',
+    'Box': 'กล่อง', 'Circle': 'วงกลม', 'Line': 'เส้น', 'Arrow': 'ลูกศร', 'Image': 'รูป', 'Colour': 'สี', 'Fill': 'สีพื้น', 'Outline': 'เส้นขอบ', 'Corner': 'มุมโค้ง', 'Opacity': 'ความทึบ', 'Bold': 'ตัวหนา', 'Italic': 'ตัวเอียง', 'Group': 'จัดกลุ่ม', 'Ungroup': 'แยกกลุ่ม',
+    'Bring to front': 'นำไปไว้หน้าสุด', 'Send to back': 'ส่งไปหลังสุด', 'Duplicate (Ctrl+D)': 'ทำซ้ำ (Ctrl+D)', 'Ask AI': 'ถาม AI', 'Ask the AI to change what is picked': 'ให้ AI แก้สิ่งที่เลือก', 'Choose image': 'เลือกรูป', 'Replace': 'เปลี่ยนรูป', 'Touch up': 'แต่งรูป',
+    'Original': 'ต้นฉบับ', 'Vivid': 'สดใส', 'Warm': 'อุ่น', 'Soft': 'นุ่ม', 'Mono': 'ขาวดำ', 'Film': 'ฟิล์ม', 'Brightness': 'ความสว่าง', 'Contrast': 'คอนทราสต์', 'Warmth': 'ความอุ่น', 'Blur': 'เบลอ', 'Zoom': 'ซูม', 'Left and right': 'ซ้ายขวา', 'Up and down': 'บนล่าง', 'Show the whole image': 'แสดงทั้งรูป', 'Fill the box': 'เต็มกล่อง', 'Reset': 'คืนค่า', 'Any colour': 'สีอื่น', 'None': 'ไม่มี',
+    'Looked at the design': 'ดูงานออกแบบ', 'Looked for images': 'หารูป', 'Looked at an image': 'ดูรูป', 'Saved the files': 'บันทึกไฟล์แล้ว',
     'Align': 'จัดแนว', 'Center': 'กลาง', 'Left': 'ซ้าย', 'Place': 'ตำแหน่ง', 'Top': 'บน', 'Middle': 'กลาง', 'Bottom': 'ล่าง', 'Flip': 'สลับข้าง',
     'Image on the other side': 'ย้ายรูปไปอีกข้าง', 'Smaller text': 'ตัวเล็กลง', 'Bigger text': 'ตัวใหญ่ขึ้น',
     'Start a design or open one on the left, then ask for changes here.': 'เริ่มงานใหม่หรือเปิดงานทางซ้าย แล้วสั่งแก้ที่นี่',
@@ -109,7 +122,7 @@
   };
 
   // never touch the PDF, its text layer, file and chat names, or what the AI and you wrote
-  const SKIP = '#vc,.you,.ai,.hlist span,.rname,.tab span,script,style,title';
+  const SKIP = '#vc,.mk,.csel,.wh span,.mwork b,.you,.ai,.hlist span,.rname,.tab span,script,style,title';
   const ATTRS = ['title', 'placeholder', 'aria-label'];
   let th = false;
   const orig = new WeakMap(); // node -> its English: the text of a text node, { attr: text } for an element
