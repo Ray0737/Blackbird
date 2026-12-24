@@ -157,6 +157,14 @@ try {
   assert.strictEqual(JSON.parse(readFileSync(own, 'utf8')).style.slant, 12, 'slant not saved');
   assert.strictEqual(await w.isDisabled('#hTtf'), false, 'font button off with a letter drawn');
   await w.screenshot({ path: join(shots, 'blackbird-hand.png') });
+  // Import: the picked file is loaded (not Blackbird's own copy), with its style
+  const imp = join(dir, 'import-test.json');
+  writeFileSync(imp, JSON.stringify({ v: 2, pen: 0.03, glyphs: { B: [{ s: [[0.3, 0.35, 0.3, 0.7]] }] }, style: { slant: -7 } }));
+  await app.evaluate(({ dialog }, f) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] }); }, imp);
+  await w.click('#hImp'); await w.waitForTimeout(900);
+  assert.strictEqual(await w.inputValue('[data-st="slant"]'), '-7', 'import ignored the picked file');
+  const mine = JSON.parse(readFileSync(own, 'utf8'));
+  assert.ok(mine.glyphs.A && mine.glyphs.B, 'import should add B and keep A');
 
   assert.ok(await w.$eval('#hSets button.on', b => { b.classList.add('done'); const c = getComputedStyle(b); return c.color !== c.backgroundColor; }), 'a done set is unreadable when active');
 

@@ -97,8 +97,9 @@ ipcMain.handle('bb:exportFont', async (e, bytes) => {
 ipcMain.handle('bb:pickHandwriting', async () => {
   const r = await dialog.showOpenDialog(win, { filters: [{ name: 'Handwriting export', extensions: ['json'] }], properties: ['openFile'] });
   if (r.canceled) return null;
-  store.rememberHandwriting(r.filePaths[0]);
-  return store.findHandwriting();
+  const path = r.filePaths[0];
+  store.rememberHandwriting(path);
+  return { path, text: readFileSync(path, 'utf8') }; // the picked file itself: findHandwriting() would prefer Blackbird's own copy
 });
 
 // which engines can run here, and the settings the page may see (never a key)
