@@ -139,6 +139,11 @@ export const STARTS = {
   blank: { name: 'Blank', about: 'an empty page' },
   cards: { name: 'Three cards', about: 'a heading over three points side by side, no boxes: each a two-colour icon (card1-icon, a draw: redraw it to fit the point), card1-title and card1-text, centred; card1 is the invisible box that holds them' },
   cover: { name: 'Cover', about: 'a big title, a line under it, a footer and a round image' },
+  word: { name: 'One word', about: 'one short word or number in the middle of a full colour, light weight, with a line under it: a beat between fuller pages' },
+  hero: { name: 'Dark photo', about: 'a darkened photo over the whole page with a centred title; shade is the dark layer, keep it so the words read' },
+  essay: { name: 'Text grid', about: 'a long bold statement across the top, small columns of text under it, captions at the edges' },
+  grid: { name: 'Photo grid', about: 'a big photo on one side; captions, a small photo and a short text lined up on columns on the other, lots of empty space' },
+  lists: { name: 'Three lists', about: 'three columns of facts split by thin lines, each a quiet label over a bold value' },
   photo: { name: 'Full photo', about: 'one photo over the whole page, with a title panel at the bottom' },
   split: { name: 'Photo and text', about: 'a photo on one half, a title and text on the other' },
   statement: { name: 'Big statement', about: 'one strong sentence on a dark page' },
@@ -202,6 +207,35 @@ export function startEls(name, { w: W, h: H }, design) {
     I('photo', side ? W - M - d : M, side ? (H - d) / 2 : M, d, d, { r: d });
     T('title', M, ty, tw, 'title', 'A clear title that fits on two lines'); T('subtitle', M, ty + lh('title') * 2 + 16 * u, tw, 'sub', 'One line that says what this is about', { bold: false });
     T('footer', M, H - M - lh('caption'), inner, 'caption', 'Name, class or date');
+  } else if (name === 'word') {
+    bg = 'ink'; const y = (H - lh('big') - lh('sub') - 20 * u) / 2;
+    T('title', M, y, inner, 'big', 'One idea', { color: 'paper', bold: false, align: 'center' }); T('text', M, y + lh('big') + 20 * u, inner, 'sub', 'A short line that explains it', { color: 'paper', bold: false, align: 'center' });
+  } else if (name === 'hero') {
+    bg = 'ink'; const y = (H - lh('big') - lh('sub') - 20 * u) / 2;
+    I('photo', 0, 0, W, H, { adj: { sat: 0 } }); B('shade', 0, 0, W, H, { fill: 'ink', opacity: 0.65 });
+    T('title', M, y, inner, 'big', 'The topic', { color: 'paper', bold: false, align: 'center' }); T('text', M, y + lh('big') + 20 * u, inner, 'sub', 'What to look at', { color: 'paper', bold: false, align: 'center' });
+  } else if (name === 'essay') {
+    const down = tall || sq, w = down ? inner : inner * 0.8, lines = down ? 5 : 3, y = M + (down ? lh('caption') + 48 * u : 0), top = y + lh('title') * lines + (down ? 56 : 88) * u, foot = H - M - lh('caption'), c = (inner - gap * 3) / 4;
+    T('corner', down ? M : W - M - c, M, down ? inner : c, 'caption', 'Subject 001', down ? {} : { align: 'right' }); T('title', M, y, w, 'title', 'Say the whole point in one long, clear sentence that people remember');
+    if (sq) T('text', M, top, inner, 'body', 'Explain it here in two or three short lines.');
+    else (tall ? [[M, top, inner], [M, top + lh('body') * 3 + 40 * u, inner]] : [[M, top, c], [M + c + gap, top, c], [W - M - c, top, c]]).forEach(([x, ty, tw], i) => T('text' + (i + 1), x, ty, tw, 'body', ['Explain the first part in a few short lines.', 'Then the second part, about as long.', 'End with what follows from it.'][i]));
+    T('footer', M, foot, inner / 2, 'caption', 'Name or source');
+  } else if (name === 'grid') {
+    const down = tall || sq, foot = H - M - lh('caption');
+    if (down) {
+      const h = R(H * (sq ? 0.5 : 0.55)), w = (inner - gap) / 2, y = h + 56 * u; I('photo', 0, 0, W, h);
+      T('title', M, y, w, 'sub', 'A short title'); T('text', M + w + gap, y, w, 'body', 'Two or three short lines about the photo.'); T('footer', M, foot, inner / 2, 'caption', 'Name or source');
+    } else {
+      const pw = R(W * 0.4), x0 = pw + M, c = (W - M - x0 - gap * 2) / 3, x3 = x0 + (c + gap) * 2, ph = R(c * 1.25), y = M + ph + 48 * u; I('photo', 0, 0, pw, H); I('photo2', x3, M, c, ph);
+      T('corner', x0, M, c * 2, 'caption', 'Subject 001'); T('title', x0, y, c * 2 + gap - 40 * u, 'heading', 'A short title for the photos'); T('text', x3, y, c, 'body', 'Two or three short lines that explain them.'); T('footer', x0, foot, c * 2, 'caption', 'Name or source');
+    }
+  } else if (name === 'lists') {
+    const down = tall || sq, n = sq ? 2 : 3, rows = down ? (sq ? 2 : 3) : 4, rh = lh('caption') + lh('body') + 44 * u, head = lh('heading') + 28 * u, bh = head + rh * rows;
+    const top = down ? M : (H - bh) / 2, step = down ? (H - 2 * M - bh) / (n - 1) : 0, w = down ? inner : (inner - gap * 2) / 3;
+    for (let i = 0; i < n; i++) {
+      const x = down ? M : M + i * (w + gap), y = top + i * step, g = 'list' + (i + 1); T(g + '-title', x, y, w, 'heading', ['The facts', 'The people', 'The plan'][i], { g });
+      for (let r = 0; r < rows; r++) { const ry = y + head + r * rh, q = `${g}-${r + 1}`; els.push({ id: q + '-rule', t: 'line', x: R(x), y: R(ry), w: R(w), h: 0, stroke: 'line', sw: Math.max(2, R(2 * u)), g }); T(q + '-label', x, ry + 20 * u, w, 'caption', 'Label', { g, opacity: 0.6 }); T(q, x, ry + 20 * u + lh('caption'), w, 'body', 'A short fact', { bold: true, g }); }
+    }
   } else if (name === 'photo') {
     const ph = R(lh('title') + lh('body') * 2 + 2 * pad + 24 * u);
     I('photo', 0, 0, W, H); B('panel', M, H - M - ph, tall || sq ? inner : inner * 0.6, ph, { fill: 'paper', r: card.r, g: 'panel' });

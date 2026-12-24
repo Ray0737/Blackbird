@@ -7,8 +7,8 @@ import { STARTS, STYLES, FONTS, SLOT, IMG_FILE, startEls, typeOf } from './make-
 import { createDesign } from '../src/design.js';
 import { createChat } from './chat.js';
 import { createCanvas, describe } from './make-canvas.js';
-import { dropdown, icon, toast } from './ui.js';
-import { pickColour } from './colour-pick.js';
+import { dropdown, icon, menu, toast } from './ui.js';
+import { pickColour, closeColour } from './colour-pick.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const nice = s => s[0].toUpperCase() + s.slice(1);
@@ -26,6 +26,7 @@ const swatch = p => `<i class="sw" style="background:${p.paper}"><i style="backg
 export const DEFAULT_RULES = `# Design rules
 
 - Keep it plain: thin lines and space, not filled grey boxes. No shadows, no gradients.
+- Line everything up on 3 or 4 columns and leave big areas empty.
 - One colour for text and lines, one accent colour for the key words.
 - Titles under 8 words, points under 20 words. One idea per page.
 - Bold for titles and names only.
@@ -35,8 +36,8 @@ export const DEFAULT_RULES = `# Design rules
 // the three ways in; posts and stories share one
 const WAYS = [{ f: 'slides', name: 'Slides', note: 'For a talk or a class', start: 'cards' }, { f: 'poster', name: 'Poster', note: 'A4, to print or pin up', start: 'event' }, { f: 'post', name: 'Post or story', note: 'For Instagram, LINE and stories', start: 'statement' }];
 
-export function createMaker({ side, main, tools, chatBox, settings, onEmpty = () => {}, onOpen = () => {} }) {
-  let list = [], work = null, cur = null, on = false, styling = false, tgt = 'ink'; // styling: the Style panel; tgt: the colour being picked
+export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setPanel = () => {}, settings, onEmpty = () => {}, onOpen = () => {} }) {
+  let list = [], work = null, cur = null, on = false, styling = false, tgt = 'ink'; // styling: the Edit panel is showing; tgt: the colour being picked
   let step = 'home', draft = null; // the new-design screens: home (what is it), setup (about, look, layout)
   let picking = null;              // the add-page screen in an open design: { start, brief }
   const shut = new Set();          // folded folders in the list
@@ -57,7 +58,7 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
     const files = work?.files ?? [], ICO = { dir: 'open', image: 'image', rules: 'rules', pdf: 'page', file: 'page' };
     const seen = files.filter(f => ![...shut].some(d => f.rel.startsWith(d + '/')));
     side.innerHTML = (work ? `<h2 class="wh"><span title="${esc(work.path)}">${esc(work.name)}</span><button data-a="showdir" title="Show in File Explorer" aria-label="Show in File Explorer">${icon('export')}</button><button data-a="closedir" title="Close folder" aria-label="Close folder">${icon('x')}</button></h2>`
-      + (seen.map(f => f.kind === 'design' ? `<div class="tab frow${f.id === cur?.id ? ' on' : ''}" style="--d:${f.depth}" data-id="${f.id}" title="${esc(f.rel)}">${icon('make')}<span>${esc(f.title)}</span><button data-a="del" title="Delete" aria-label="Delete ${esc(f.title)}">${icon('trash')}</button></div>`
+      + (seen.map(f => f.kind === 'design' ? `<div class="tab frow${f.id === cur?.id ? ' on' : ''}" style="--d:${f.depth}" data-id="${f.id}" title="${esc(f.rel)}">${icon('design')}<span>${esc(f.title)}</span><button data-a="del" title="Delete" aria-label="Delete ${esc(f.title)}">${icon('trash')}</button></div>`
         : `<div class="tab frow" style="--d:${f.depth}" data-rel="${esc(f.rel)}" data-kind="${f.kind}" title="${esc(f.rel)}"${f.kind === 'image' ? ' draggable="true"' : ''}>${icon(f.kind === 'dir' ? shut.has(f.rel) ? 'next' : 'down' : ICO[f.kind])}<span>${esc(f.name)}</span></div>`).join('') || '<p class="none">This folder is empty</p>') : '')
       + (list.length || !work ? `<h2>${work ? 'Kept in Blackbird' : 'Designs'}</h2>` + (list.map(d => row(d.id, d.name, d.format, d.pages)).join('') || '<p class="none">Nothing made yet</p>') : '')
       + `<div class="mfoot"><button class="link" data-a="rules">${icon('rules')}Your rules</button></div>`;
@@ -134,7 +135,7 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   }
   const where = o => { const d = o.design.data; if (!d.pages.length) return ''; const p = o === cur ? canvas.picked() : []; return `The user is on page ${o.sel + 1} of ${d.pages.length}${p.length ? `, with ${p.map(e => e.id).join(', ')} selected` : ''}.`; };
   // start an AI turn from a button: the brief shows in the chat, the note goes along unseen
-  const tell = (o, text, note = '') => { o.note = note; o.chat.el.querySelector('textarea').value = text; o.chat.el.querySelector('.send').click(); };
+  const tell = (o, text, note = '') => { setPanel('chat'); o.note = note; o.chat.el.querySelector('textarea').value = text; o.chat.el.querySelector('.send').click(); };
 
   // ---- pictures: the design keeps them as data URLs (export needs that); the screen draws them from blob URLs, which stay light
   function syncPics(o) {
@@ -167,7 +168,7 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   const canvas = createCanvas(main, {
     now: canvasNow, change: changePage,
     pickImage: then => pickFile(async f => { const o = cur, p = await readImage(f); if (p) then(await addPicture(o, f.name, p.bytes, p.url)); }),
-    ask: () => cur.chat.el.querySelector('textarea').focus(),
+    ask: () => { setPanel('chat'); cur.chat.el.querySelector('textarea').focus(); }, pageTools: () => pageTools(),
     onSelect: els => { const c = cur?.chat.el.querySelector('.csel'); if (!c) return; c.hidden = !els.length; c.textContent = els.length === 1 ? `Picked: ${describe(els[0])}` : `Picked: ${els.length} things`; },
   });
 
@@ -181,28 +182,27 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
     const d = cur.design.data, F = FORMATS[d.format], n = d.pages.length, V = seen(cur); if (n && picking?.first) picking = null;
     cur.sel = Math.min(cur.sel, Math.max(0, n - 1));
     const pg = d.pages[cur.sel], isFree = pg?.layout === 'free', keep = main.querySelector('.thumbs')?.scrollTop ?? 0, pick = picking || !n;
+    const was = main.querySelector('.stage'), at = !pick && was?.dataset.p === pg.layout + cur.sel ? [was.scrollLeft, was.scrollTop] : null; // zoomed in: stay where you were
     main.innerHTML = `<div class="medit">
       <div class="mbar"><input class="mname" value="${esc(d.name)}" aria-label="Design name" spellcheck="false">
         <span class="mfmt">${F.name} · ${F.w}×${F.h}</span>
-        <button class="btn sm${styling ? ' on' : ''}" data-a="style" aria-expanded="${styling}" title="Colours, font and text sizes">${swatch(d.theme)}<span class="bl">Style</span></button>
         ${pg && !isFree ? `<select id="mkLay" aria-label="Layout of this page">${Object.keys(LAYOUTS).map(k => `<option value="${k}"${k === pg.layout ? ' selected' : ''}>${nice(k)}</option>`).join('')}</select>` : ''}
-        <span class="grow"></span>
-        <button class="btn ghost sm sq" data-a="undo" title="Undo (Ctrl+Z)" aria-label="Undo">${icon('undo')}</button><button class="btn ghost sm sq" data-a="redo" title="Redo (Ctrl+Y)" aria-label="Redo">${icon('redo')}</button>
-        <button class="btn sm" data-a="png" ${n ? '' : 'disabled'} title="Each page as a PNG image">PNG</button><button class="btn primary sm" data-a="pdf" ${n ? '' : 'disabled'} title="Export as PDF">${icon('save')}PDF</button></div>
-      ${styling ? `<div class="mstyle" role="dialog" aria-label="Style">${styleHTML(d.theme, d)}</div>` : ''}
+        <button class="btn${styling ? ' on' : ''}" data-a="style" aria-pressed="${styling}" title="Colours, font and text sizes (Ctrl+2)">${icon('edit')}<span class="bl">Edit</span></button></div>
       ${isFree && !pick ? '<div class="ctx" role="toolbar" aria-label="Edit the page"></div>' : ''}
       <div class="mbody"><div class="thumbs">${d.pages.map((p, i) => `<div class="th${i === cur.sel && !picking ? ' on' : ''}" data-i="${i}"><span>${i + 1}</span><div class="tbox" style="aspect-ratio:${F.w}/${F.h}"><div class="tin" data-w="${F.w}">${pageHTML(p, V, { show: true })}</div></div></div>`).join('')}
-        <div class="thadd"><button class="btn sm${pick ? ' on' : ''}" data-a="add">${icon('plus')}Page</button></div></div>
-        <div class="stage">${pick && !n && cur.turn ? '<div class="mnone"><b>The AI is designing</b><p>Pages show up here as it makes them.</p></div>' : pick ? pickHTML(!n) : `<div class="frame edit${isFree ? ' free' : ''}" style="aspect-ratio:${F.w}/${F.h};--ar:${F.w / F.h}"><div class="fin" data-w="${F.w}">${pageHTML(pg, V, { edit: true })}</div></div>
-          <div class="pbar"><button class="btn ghost sm sq" data-a="up" title="Move up" aria-label="Move page up" ${cur.sel ? '' : 'disabled'}>${icon('prev')}</button><span>Page ${cur.sel + 1} of ${n}</span><button class="btn ghost sm sq" data-a="down" title="Move down" aria-label="Move page down" ${cur.sel < n - 1 ? '' : 'disabled'}>${icon('next')}</button>
-          <i class="zsep"></i><button class="btn ghost sm" data-a="copy">${icon('copy')}Duplicate</button>${pg.f?.image && pg.f.image !== 'slot' ? `<button class="btn ghost sm" data-a="noimg">Remove image</button>` : ''}<button class="btn ghost sm danger" data-a="del">${icon('trash')}Delete</button></div>
-          ${isFree ? '' : `<div class="plook">${lookHTML(pg)}</div>`}`}<p class="merr" hidden></p></div></div></div>`;
+        <div class="thadd"><button class="btn${pick ? ' on' : ''}" data-a="add">${icon('plus')}Page</button></div></div>
+        <div class="stage" data-p="${pg ? pg.layout + cur.sel : ''}">${pick && !n && cur.turn ? '<div class="mnone"><b>The AI is designing</b><p>Pages show up here as it makes them.</p></div>' : pick ? pickHTML(!n) : `<div class="frame edit${isFree ? ' free' : ''}" style="aspect-ratio:${F.w}/${F.h};--ar:${F.w / F.h};--z:${cur.zoom ?? 1}"><div class="fin" data-w="${F.w}">${pageHTML(pg, V, { edit: true })}</div></div>
+          ${isFree ? '' : `<div class="plook">${lookHTML(pg)}<span class="look">${pageTools()}</span></div>`}`}<p class="merr" hidden></p></div></div>
+      ${pick ? '' : `<div id="mzoom"><button class="btn sq" data-a="undo" title="Undo (Ctrl+Z)" aria-label="Undo" ${cur.design.canUndo ? '' : 'disabled'}>${icon('undo')}</button><button class="btn sq" data-a="redo" title="Redo (Ctrl+Y)" aria-label="Redo" ${cur.design.canRedo ? '' : 'disabled'}>${icon('redo')}</button>
+        <i class="zsep"></i><button class="btn sq" data-a="pprev" title="Previous page" aria-label="Previous page" ${cur.sel ? '' : 'disabled'}>${icon('prev')}</button><input class="num" id="mkPg" value="${cur.sel + 1}" inputmode="numeric" aria-label="Page number" title="Type a page and press Enter"><span class="unit">/ ${n}</span><button class="btn sq" data-a="pnext" title="Next page" aria-label="Next page" ${cur.sel < n - 1 ? '' : 'disabled'}>${icon('next')}</button>
+        <i class="zsep"></i><button class="btn sq" data-a="zout" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out">${icon('minus')}</button><input class="num" id="mkPct" inputmode="numeric" aria-label="Zoom percent" title="Type a zoom and press Enter"><span class="unit">%</span><button class="btn sq" data-a="zin" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in">${icon('plus')}</button><button class="btn sq" data-a="zfit" title="Show the whole page" aria-label="Show the whole page">${icon('fit')}</button></div>`}</div>`;
+    exportBtn.disabled = !n; paintPanel();
     for (const s of main.querySelectorAll('select')) dropdown(s);
-    main.querySelector('.thumbs').scrollTop = keep;
-    fit(); canvas.draw(); if (framed) watch.unobserve(framed); framed = main.querySelector('.frame'); drawn = framed?.clientWidth; if (framed) watch.observe(framed); // its width also changes with a scrollbar
+    main.querySelector('.thumbs').scrollTop = keep; if (cur.seen !== cur.sel) { cur.seen = cur.sel; main.querySelector('.th.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    fit(); canvas.draw(); if (framed) watch.unobserve(framed); framed = main.querySelector('.frame'); drawn = framed?.clientWidth; if (framed) watch.observe(framed); if (at) { const s = main.querySelector('.stage'); [s.scrollLeft, s.scrollTop] = at; } // its width also changes with a scrollbar
   }
   // pages are drawn at full size and scaled down to their box
-  const fit = () => main.querySelectorAll('.tin,.fin').forEach(el => { el.style.transform = `scale(${el.parentElement.clientWidth / +el.dataset.w})`; });
+  const fit = () => main.querySelectorAll('.tin,.fin').forEach(el => { el.style.transform = `scale(${el.parentElement.clientWidth / +el.dataset.w})`; if (el.classList.contains('fin')) { const p = main.querySelector('#mkPct'); if (p && p !== document.activeElement) p.value = Math.round(el.parentElement.clientWidth / +el.dataset.w * 100); } });
   // resizing inside the observer's own callback loops it ("ResizeObserver loop completed..."): do it on the next frame
   let fitting = 0;
   const watch = new ResizeObserver(() => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(() => { if (on) { fit(); const wide = framed?.clientWidth; if (cur && !canvas.busy && wide !== drawn) { drawn = wide; canvas.draw(); } } }); }); watch.observe(main); let framed = null, drawn = 0;
@@ -212,33 +212,56 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   // lists of colours beside the first one: key in tgt -> [theme field, how many more, the first one, label]
   const LIST = { back: ['backs', 5, 'paper', 'Background'], inkx: ['inks', 4, 'ink', 'Text'], accx: ['accents', 4, 'accent', 'Accent'], dot: ['dots', 6, null, 'Dot'] };
   const listOf = k => /^(back|inkx|accx|dot)(\d)$/.exec(k);
+  // back to how a new design starts: the small button shows only when something was changed
+  const reset = (what, label) => `<button class="btn ghost sm sq" data-a="reset" data-r="${what}" title="Reset ${label}" aria-label="Reset ${label}">${icon('reset')}</button>`;
+  const family = k => { const m = listOf(k); return m ? [m[1], +m[2] + (m[1] === 'dot' ? 0 : 1)] : [{ paper: 'back', ink: 'inkx', accent: 'accx' }[k], 0]; }; // a colour's row, and its place in it
+  const countOf = (t, k) => (t[LIST[k][0]] ?? []).length + (k === 'dot' ? 0 : 1);
+  const plainOf = k => { const [r, i] = family(k); return r === 'dot' ? PLAIN.dots[i] ?? PLAIN.dots[0] : PLAIN[LIST[r][2]]; };
+  const nameOf = (t, k) => { const [r, i] = family(k), n = countOf(t, r); return LIST[r][3] + (n > 1 || r === 'dot' ? ` ${i + 1}` : ''); };
   function styleHTML(t, d) {
-    const now = colours(t), T = typeOf(d);
-    const ball = (k, c, label) => `<button class="ball${tgt === k ? ' on' : ''}" data-c="${k}" data-colour-anchor data-label="${label}" title="${label} ${c}" aria-label="${label}: change colour" aria-haspopup="dialog" style="--c:${c}"></button>`;
-    // the first colour, its extra ones, and + / - (dots have no separate first one)
-    const balls = k => {
-      const [f, max, first, label] = LIST[k], xs = t[f] ?? [], dot = k === 'dot', n = dot ? xs.length : xs.length + 1;
-      return (first ? ball(first, t[first], xs.length ? label + ' 1' : label) : '') + xs.map((c, i) => ball(k + i, c, `${label} ${dot ? i + 1 : i + 2}`)).join('')
-        + `<button class="btn ghost sm sq" data-a="${k}+" title="Add a colour" aria-label="Add a ${label.toLowerCase()} colour" ${xs.length >= max ? 'disabled' : ''}>${icon('plus')}</button>`
-        + `<button class="btn ghost sm sq" data-a="${k}-" title="Remove the last colour" aria-label="Remove the last ${label.toLowerCase()} colour" ${n <= 1 ? 'disabled' : ''}>${icon('minus')}</button>`;
-    };
+    if (family(tgt)[1] >= countOf(t, family(tgt)[0])) tgt = 'ink'; // the picked colour is gone (undo, or removed)
+    const now = colours(t), T = typeOf(d), base = typeOf({ format: d.format }), size = Math.round((t.size ?? 1) * 100);
+    const ball = (k, c) => { const l = nameOf(t, k); return `<button class="ball${tgt === k ? ' on' : ''}" data-c="${k}" data-colour-anchor data-label="${l}" title="${l} ${c}" aria-label="${l}: change colour" aria-haspopup="dialog" style="--c:${c}"></button>`; };
+    // the first colour, its extra ones, and + (dots have no separate first one)
+    const balls = k => { const [f, max, first, label] = LIST[k], xs = t[f] ?? []; return (first ? ball(first, t[first]) : '') + xs.map((c, i) => ball(k + i, c)).join('') + `<button class="btn ghost sm sq" data-a="${k}+" title="Add a colour" aria-label="Add a ${label.toLowerCase()} colour" ${xs.length >= max ? 'disabled' : ''}>${icon('plus')}</button>`; };
     const row = (label, body, cls = '') => `<div class="lr${cls}"><span class="lk">${label}</span><div class="lv">${body}</div></div>`;
-    const m = listOf(tgt), label = m ? `${LIST[m[1]][3]} ${+m[2] + (m[1] === 'dot' ? 1 : 2)}` : { paper: 'Background', ink: 'Text', accent: 'Accent' }[tgt] + ((t[{ paper: 'backs', ink: 'inks', accent: 'accents' }[tgt]] ?? []).length ? ' 1' : '');
+    const label = nameOf(t, tgt), can = countOf(t, family(tgt)[0]) > 1;
+    const recoloured = colours(t) !== colours(PLAIN) || ['backs', 'inks', 'accents'].some(k => t[k]?.length), retyped = t.font || t.type || size !== 100;
     return `<div class="lpanel">
-      <section class="lsec"><h3>Colours</h3>
-        ${row('Background', balls('back'))}
-        <div class="lpair">${row('Text', balls('inkx'))}${row('Accent', balls('accx'), ' r')}</div>
-        ${row('Dots', balls('dot'))}
-        ${row('Hex', `<i class="hexsw" style="background:${tgtColour(t)}"></i><span class="hexof">${esc(label)}</span><input class="hex" value="${esc(tgtColour(t))}" aria-label="Hex colour of the picked circle" spellcheck="false" maxlength="7"><small class="hint">Click a circle to pick from colours, or type a hex</small>`)}
+      <section class="lsec"><h3>Colours${recoloured ? reset('colours', 'all colours') : ''}</h3>
+        <div class="lpair">${row('Background', balls('back'))}${row('Text', balls('inkx'))}</div>
+        <div class="lpair">${row('Accent', balls('accx'))}${row('Dots', balls('dot'))}</div>
+        ${row('Hex: ' + esc(label), `<i class="hexsw" style="background:${tgtColour(t)}"></i><input class="hex" value="${esc(tgtColour(t))}" aria-label="Hex colour of the picked circle" spellcheck="false" maxlength="7">${tgtColour(t).toLowerCase() !== plainOf(tgt) ? reset('colour', label.toLowerCase()) : ''}${can ? `<button class="btn ghost sm sq danger" data-a="uncolour" title="Remove ${label.toLowerCase()} (Delete)" aria-label="Remove ${label.toLowerCase()}">${icon('trash')}</button>` : ''}`)}
       </section>
-      <section class="lsec"><h3>Text</h3>
-        <div class="lpair">${row('Font', `<select id="mkFont" aria-label="Font">${Object.entries(FONTS).map(([k, f]) => `<option value="${k}"${(t.font ?? 'seed') === k ? ' selected' : ''}>${f.name}</option>`).join('')}</select>`)}${row('All text', `<input type="range" id="mkSize" min="70" max="150" step="5" value="${Math.round((t.size ?? 1) * 100)}" aria-label="Text size"><b>${Math.round((t.size ?? 1) * 100)}%</b>`, ' r')}</div>
-        ${row('Sizes', `<span class="tys">${STYLES.map(k => `<label>${nice(k)}<input class="val" data-ty="${k}" value="${T[k]}" inputmode="numeric" aria-label="${nice(k)} size"></label>`).join('')}</span>`)}
+      <section class="lsec"><h3>Text${retyped ? reset('text', 'font and sizes') : ''}</h3>
+        <div class="lpair">${row('Font', `<select id="mkFont" aria-label="Font">${Object.entries(FONTS).map(([k, f]) => `<option value="${k}"${(t.font ?? 'seed') === k ? ' selected' : ''}>${f.name}</option>`).join('')}</select>`)}${row('All text', `<input type="range" id="mkSize" min="70" max="150" step="5" value="${size}" aria-label="Text size"><b>${size}%</b>${size !== 100 ? reset('size', 'text size') : ''}`)}</div>
+        ${row('Sizes', `<span class="tys">${STYLES.map(k => `<label><span>${nice(k)}</span><input class="val" data-ty="${k}" value="${T[k]}" inputmode="numeric" aria-label="${nice(k)} size">${T[k] !== base[k] ? reset('type:' + k, k + ' size') : '<i></i>'}</label>`).join('')}</span>`, ' top')}
       </section>
       <section class="lsec"><h3>Presets</h3>
-        <div class="lpair">${row('Yours', `<span class="pals">${presets().length ? '' : '<span class="none">None yet</span>'}${presets().map(p => `<span class="pal${colours(p) === now ? ' on' : ''}" data-pk="${p.k}" role="button" tabindex="0" title="${esc(p.name)}">${swatch(p)}<span>${esc(p.name)}</span><button data-a="unpreset" aria-label="Delete preset ${esc(p.name)}" title="Delete preset">${icon('x')}</button></span>`).join('')}</span>`)}${row('Save', `<input class="pname" placeholder="Name this look" aria-label="Preset name" spellcheck="false"><button class="link" data-a="preset">Save as preset</button>`, ' r')}</div>
+        <div class="lpair">${row('Yours', `<span class="pals">${presets().length ? '' : '<span class="none">None yet</span>'}${presets().map(p => `<span class="pal${colours(p) === now ? ' on' : ''}" data-pk="${p.k}" role="button" tabindex="0" title="${esc(p.name)}">${swatch(p)}<span>${esc(p.name)}</span><button data-a="unpreset" aria-label="Delete preset ${esc(p.name)}" title="Delete preset">${icon('x')}</button></span>`).join('')}</span>`)}${row('Name', `<input class="pname" placeholder="Name this look" aria-label="Preset name" spellcheck="false"><button class="btn sm" data-a="preset">Save</button>`)}</div>
       </section></div>`;
   }
+  // Edit, beside the chat: the same place and size as Lines in Files, so it never covers the page
+  function paintPanel() {
+    if (!cur || !styling) return;
+    const top = panel.scrollTop, d = cur.design.data;
+    panel.innerHTML = `<div class="chead"><b class="ctitle">Edit</b></div><div class="mstyle">${styleHTML(d.theme, d)}</div>`;
+    for (const s of panel.querySelectorAll('select')) dropdown(s);
+    panel.scrollTop = top;
+  }
+  const looks = () => cur ? panel : main; // where the style controls are: the Edit panel, or the setup page
+  const both = (type, f) => { main.addEventListener(type, f); panel.addEventListener(type, f); };
+  // a whole page's buttons, in the bar over it (the same place and icons as for a picked element)
+  function pageTools() {
+    const n = cur.design.data.pages.length, b = (a, ico, label, off) => `<button class="btn ghost sq${a === 'del' ? ' danger' : ''}" data-a="${a}" title="${label}" aria-label="${label}" ${off ? 'disabled' : ''}>${icon(ico)}</button>`;
+    return `<span class="ctxl">Page ${cur.sel + 1}</span>${b('up', 'front', 'Move page up', !cur.sel)}${b('down', 'back', 'Move page down', cur.sel >= n - 1)}${b('copy', 'copy', 'Duplicate page')}${b('del', 'trash', 'Delete page')}`;
+  }
+  // zoom: 1 shows the whole page; the percent is of the page's real size, like in Files
+  const zoomTo = z => {
+    const f = main.querySelector('.frame'), s = main.querySelector('.stage'); if (!f || !cur) return;
+    const was = cur.zoom ?? 1; cur.zoom = Math.min(8, Math.max(0.25, z)); const k = cur.zoom / was;
+    f.style.setProperty('--z', cur.zoom); s.scrollLeft = (s.scrollLeft + s.clientWidth / 2) * k - s.clientWidth / 2; s.scrollTop = (s.scrollTop + s.clientHeight / 2) * k - s.clientHeight / 2; fit(); canvas.draw(); drawn = f.clientWidth;
+  };
   const tgtColour = t => { const m = listOf(tgt); if (!m) return t[tgt]; const [f, , first] = LIST[m[1]]; return t[f]?.[+m[2]] ?? t[first ?? 'ink'] ?? t.dots[0]; };
   // the style controls work on the open design, or on the design being set up
   const themeNow = () => cur ? cur.design.data.theme : draft?.theme;
@@ -269,22 +292,22 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   }
   function paintWork() {
     const el = main.querySelector('.mwork'); if (!el) return;
-    el.innerHTML = work ? `${icon('open')}<span>Working in <b title="${esc(work.path)}">${esc(work.name)}</b>. Designs, images and exports are saved there.</span><button class="btn sm" data-a="folder">Change</button>`
-      : `${icon('open')}<span>Work in a folder, and designs, images and exports are saved there as files.</span><button class="btn sm" data-a="folder">Open folder</button>`;
+    el.innerHTML = work ? `${icon('open')}<span>Working in <b title="${esc(work.path)}">${esc(work.name)}</b>. Designs, images and exports are saved there.</span><button class="btn" data-a="folder">Change</button>`
+      : `${icon('open')}<span>Work in a folder, and designs, images and exports are saved there as files.</span><button class="btn" data-a="folder">Open folder</button>`;
   }
   // the opening layouts, three in a row
   const startsHTML = (format, theme, picked, auto) => `<div class="starts" role="radiogroup" aria-label="Opening layout">${auto ? `<button class="st${picked === 'auto' ? ' on' : ''}" data-start="auto" role="radio" aria-checked="${picked === 'auto'}"><span class="spic ai">${icon('spark')}</span><b>AI picks</b></button>` : ''}${Object.entries(STARTS).filter(([k]) => !auto || k !== 'blank').map(([k, s]) => `<button class="st${picked === k ? ' on' : ''}" data-start="${k}" role="radio" aria-checked="${picked === k}" title="${esc(s.about)}"><span class="spic${FORMATS[format].w > FORMATS[format].h ? ' wide' : ''}"><span class="tbox" style="aspect-ratio:${FORMATS[format].w}/${FORMATS[format].h};--ar:${FORMATS[format].w / FORMATS[format].h}">${sample(k, format, theme)}</span></span><b>${s.name}</b></button>`).join('')}</div>`;
-  const composer = (brief, hint, buttons, rows = 2) => `<div class="cbx"><textarea id="mkBrief" rows="${rows}" spellcheck="false" placeholder="${esc(hint)}" aria-label="What is it about?">${esc(brief)}</textarea><div class="row">${buttons}</div></div>`;
+  const composer = (brief, hint, rows = 2) => `<div class="cbx"><textarea id="mkBrief" rows="${rows}" spellcheck="false" placeholder="${esc(hint)}" aria-label="What is it about?">${esc(brief)}</textarea></div>`;
   // second screen: say what it is for, set the look for this work, pick the opening layout
   function paintSetup() {
     const top = main.scrollTop, F = FORMATS[draft.format], social = draft.format === 'post' || draft.format === 'story', d = { format: draft.format, theme: draft.theme };
     const HINT = { slides: 'What is it for? e.g. A 6-slide talk on plastic in the sea for my M.5 science class, ending with what students can do', poster: 'What is it for? e.g. A poster for our school science fair on 20 January in the main hall', post: 'What is it for? e.g. A post that invites people to join the robotics club', story: 'What is it for? e.g. A story that counts down to the open house on Friday' };
-    main.innerHTML = `<div class="msetup"><div class="mtop"><button class="btn ghost sm" data-a="home">${icon('prev')}Back</button></div>
-      <div class="mhead"><div><h1>New ${F.name.toLowerCase()}</h1><p class="lead">${F.w}×${F.h} px · ${esc(F.note)}</p></div>
-        ${social ? `<div class="sizes" role="radiogroup" aria-label="Size">${['post', 'story'].map(f => `<button class="size${draft.format === f ? ' on' : ''}" data-fm="${f}" role="radio" aria-checked="${draft.format === f}">${shape(f, 22)}<span><b>${FORMATS[f].name}</b><small>${FORMATS[f].w}×${FORMATS[f].h}</small></span></button>`).join('')}</div>` : ''}</div>
-      ${composer(draft.brief, HINT[draft.format], `<small class="cnote">The AI designs it from this, the look and the opening layout below.</small><span class="grow"></span><button class="link" data-a="empty">Start by hand</button><button class="btn primary sm" data-a="make">${icon('spark')}Make it</button>`, 3)}
-      <p class="merr" hidden></p>
-      <h2 class="sep">Look</h2><div class="mstyle in">${styleHTML(draft.theme, d)}</div>
+    main.innerHTML = `<div class="gbar mgbar"><button class="btn ghost sq" data-a="home" title="Back" aria-label="Back">${icon('prev')}</button><b>New ${F.name.toLowerCase()}</b><span class="lbl">${F.w}×${F.h}</span><span class="grow"></span>
+        ${social ? `<div class="seg" role="radiogroup" aria-label="Size">${['post', 'story'].map(f => `<button class="${draft.format === f ? 'on' : ''}" data-fm="${f}" role="radio" aria-checked="${draft.format === f}">${FORMATS[f].name}</button>`).join('')}</div><i class="zsep"></i>` : ''}
+        <button class="btn" data-a="empty" title="Open the page empty and design it yourself">Start by hand</button><button class="btn primary" data-a="make" title="The AI designs it from your words, the look and the layout">${icon('spark')}Make it</button></div>
+      <div class="msetup"><p class="merr" hidden></p>
+      ${composer(draft.brief, HINT[draft.format], 3)}
+      <h2>Look</h2><div class="mstyle">${styleHTML(draft.theme, d)}</div>
       <h2 class="sep">Opening layout</h2>${startsHTML(draft.format, draft.theme, draft.start, true)}</div>`;
     for (const s of main.querySelectorAll('select')) dropdown(s);
     main.scrollTop = top; fit();
@@ -292,8 +315,9 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   // + Page in an open design: the same choice for one page
   function pickHTML(first) {
     const d = cur.design.data; picking ??= { start: 'cards', brief: '', first };
-    return `<div class="mpick">${first ? '' : `<div class="mtop"><button class="btn ghost sm" data-a="nopick">${icon('prev')}Back to page ${cur.sel + 1}</button></div>`}<h1>${first ? 'Add the first page' : 'Add a page'}</h1>
-      ${composer(picking.brief, 'What is this page for? e.g. The three causes, one card each', `<span class="grow"></span><button class="link" data-a="addempty">Add it empty</button><button class="btn primary sm" data-a="addai">${icon('spark')}Make it</button>`)}
+    return `<div class="gbar mgbar">${first ? '' : `<button class="btn ghost sq" data-a="nopick" title="Back to page ${cur.sel + 1}" aria-label="Back to page ${cur.sel + 1}">${icon('prev')}</button>`}<b>${first ? 'Add the first page' : 'Add a page'}</b><span class="grow"></span><button class="btn" data-a="addempty" title="Add the layout with its sample words">Add empty</button><button class="btn primary" data-a="addai" title="The AI fills the layout in from your words">${icon('spark')}Make it</button></div>
+      <div class="mpick">${composer(picking.brief, 'What is this page for? e.g. The three causes, one card each')}
+      <h2>Opening layout</h2>
       ${startsHTML(d.format, d.theme, picking.start, false)}</div>`;
   }
   async function create(ai) {
@@ -307,7 +331,7 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   }
 
   // ---- clicks and typing in the middle
-  main.addEventListener('click', async e => {
+  both('click', async e => {
     const a = e.target.closest('[data-a]')?.dataset.a, brief = main.querySelector('#mkBrief');
     if (a === 'folder') return pickFolder(); if (a === 'rules') return editRules();
     const st = e.target.closest('[data-start]')?.dataset.start;
@@ -339,15 +363,13 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
       if (pk) { const P = presets().find(p => p.k === pk); return setTheme({ paper: P.paper, backs: P.backs ?? [], ink: P.ink, inks: P.inks ?? [], accent: P.accent, accents: P.accents ?? [], dots: P.dots, font: P.font ?? null, type: { ...Object.fromEntries(STYLES.map(k => [k, null])), ...P.type } }); }
       const c = e.target.closest('[data-c]')?.dataset.c;
       if (c) { tgt = c; paint(); return openPicker(); }
-      const pm = /^(back|inkx|accx|dot)([+-])$/.exec(a ?? '');
-      if (pm) {
-        const [f, , first] = LIST[pm[1]], xs = T[f] ?? [];
-        if (pm[2] === '+') { tgt = pm[1] + xs.length; return setTheme({ [f]: [...xs, pm[1] === 'back' ? '#f4f4f4' : pm[1] === 'dot' ? T.accent : T[first]] }); }
-        if (tgt === pm[1] + (xs.length - 1)) tgt = first ?? 'ink';
-        return setTheme({ [f]: xs.slice(0, -1) });
-      }
+      const pm = /^(back|inkx|accx|dot)\+$/.exec(a ?? '');
+      if (pm) { const [f, , first] = LIST[pm[1]], xs = T[f] ?? []; tgt = pm[1] + xs.length; return setTheme({ [f]: [...xs, pm[1] === 'back' ? '#f4f4f4' : pm[1] === 'dot' ? T.accent : T[first]] }); }
+      if (a === 'uncolour') return dropColour();
+      const rs = e.target.closest('[data-r]')?.dataset.r;
+      if (rs) return resetLook(rs);
       if (a === 'preset') {
-        const nm = main.querySelector('.pname').value.trim().slice(0, 30) || `My look ${mine().length + 1}`;
+        const nm = looks().querySelector('.pname').value.trim().slice(0, 30) || `My look ${mine().length + 1}`;
         saveMine([...mine(), { name: nm, paper: T.paper, ...(T.backs ? { backs: T.backs } : {}), ...(T.inks ? { inks: T.inks } : {}), ...(T.accents ? { accents: T.accents } : {}), ink: T.ink, accent: T.accent, dots: T.dots, ...(T.font ? { font: T.font } : {}), ...(T.type ? { type: T.type } : {}) }]); return paint();
       }
     }
@@ -362,8 +384,9 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
     if (a === 'copy') return run(() => { cur.sel++; canvas.clear(); D.copy(n); });
     if (a === 'del') return run(() => { canvas.clear(); D.remove(n); });
     if (a === 'noimg') return run(() => D.edit(n, { fields: { image: 'slot' } }));
-    if (a === 'pdf' || a === 'png') return exportAs(a);
-    if (a === 'style') { styling = !styling; return paint(); }
+    if (a === 'pprev' || a === 'pnext') { cur.sel += a === 'pnext' ? 1 : -1; canvas.clear(); return paint(); }
+    if (a === 'zin' || a === 'zout') return zoomTo((cur.zoom ?? 1) * (a === 'zin' ? 1.2 : 1 / 1.2)); if (a === 'zfit') return zoomTo(1);
+    if (a === 'style') return setPanel(styling ? 'chat' : 'edit');
     // a fixed-layout page's look
     const lb = e.target.closest('[data-look]');
     if (lb && D.data.pages[cur.sel]) {
@@ -378,11 +401,28 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   });
   // the picked circle's colour popup: dragging previews on the circle, a pick or a typed hex changes the design
   const openPicker = () => {
-    const at = main.querySelector(`.ball[data-c="${tgt}"]`), T = themeNow(); if (!at || !T) return;
+    const at = looks().querySelector(`.ball[data-c="${tgt}"]`), T = themeNow(); if (!at || !T) return;
     pickColour(at, { value: tgtColour(T), title: at.dataset.label, mine: [T.paper, ...(T.backs ?? []), T.ink, ...(T.inks ?? []), T.accent, ...(T.accents ?? []), ...T.dots],
-      onInput: c => { const b = main.querySelector(`.ball[data-c="${tgt}"]`); if (b) b.style.setProperty('--c', c); },
-      onPick: c => setColour(c) });
+      onInput: c => { const b = looks().querySelector(`.ball[data-c="${tgt}"]`); if (b) b.style.setProperty('--c', c); },
+      onPick: c => setColour(c), onReset: () => { resetLook('colour'); return tgtColour(themeNow()); }, onRemove: countOf(T, family(tgt)[0]) > 1 ? () => dropColour() : null });
   };
+  // take the picked colour out: what used it goes back to the row's first colour (src/design.js moves the names along)
+  function dropColour() {
+    const [r, i] = family(tgt); if (countOf(themeNow(), r) < 2) return;
+    closeColour(); tgt = LIST[r][2] ?? 'dot0'; const kind = { inkx: 'ink', accx: 'accent' }[r] ?? r;
+    if (cur) return cur.design.dropColour(kind, i);
+    const probe = createDesign({ format: draft.format, theme: draft.theme }); probe.dropColour(kind, i); draft.theme = probe.data.theme; paintSetup();
+  }
+  const noType = () => Object.fromEntries(STYLES.map(k => [k, null]));
+  function resetLook(what) {
+    if (what === 'colour') return setColour(plainOf(tgt));
+    if (what === 'colours') { tgt = 'ink'; closeColour(); return setTheme({ paper: PLAIN.paper, ink: PLAIN.ink, accent: PLAIN.accent, dots: [...PLAIN.dots], backs: [], inks: [], accents: [] }); }
+    if (what === 'text') return setTheme({ font: null, size: 1, type: noType() });
+    if (what === 'size') return setTheme({ size: 1 });
+    if (what.startsWith('type:')) return setTheme({ type: { [what.slice(5)]: null } });
+  }
+  exportBtn.onclick = () => cur && menu(exportBtn, [{ v: 'pdf', name: 'PDF', icon: 'page' }, { v: 'png', name: 'PNG images', icon: 'image' }], exportAs);
+  main.addEventListener('wheel', e => { if (e.ctrlKey && cur && e.target.closest('.stage')) { e.preventDefault(); zoomTo((cur.zoom ?? 1) * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); } }, { passive: false });
   const setColour = c => {
     if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) return flash('A colour looks like #292d7a');
     const T = themeNow(), m = listOf(tgt), f = m && LIST[m[1]][0];
@@ -390,13 +430,15 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   };
   // a fixed-layout page changed to a layout with items needs at least one item to start from
   const blank = l => LAYOUTS[l].items ? { items: Array.from({ length: LAYOUTS[l].items.min }, () => ({})) } : {};
-  main.addEventListener('change', e => {
+  both('change', e => {
     const t = e.target; if (t.closest('.ctx') || !themeNow()) return;
     if (t.id === 'mkSize') return setTheme({ size: +t.value / 100 });
     if (t.id === 'mkFont') return setTheme({ font: t.value });
     if (t.dataset.ty) { const v = Math.round(parseFloat(t.value)); return setTheme({ type: { [t.dataset.ty]: Number.isFinite(v) ? Math.min(400, Math.max(10, v)) : null } }); }
     if (t.classList.contains('hex')) { const v = t.value.trim(); return setColour(v.startsWith('#') ? v : '#' + v); }
     if (!cur) return;
+    if (t.id === 'mkPg') { const v = parseInt(t.value), n = cur.design.data.pages.length; if (v >= 1) { cur.sel = Math.min(v, n) - 1; canvas.clear(); } return paint(); }
+    if (t.id === 'mkPct') { const v = parseFloat(t.value), f = main.querySelector('.frame'); if (v > 0) zoomTo(v / 100 * FORMATS[cur.design.data.format].w / (f.clientWidth / (cur.zoom ?? 1))); return fit(); }
     if (t.id === 'mkLay') try { cur.design.edit(cur.sel + 1, { layout: t.value, fields: LAYOUTS[t.value].items && !cur.design.data.pages[cur.sel].items ? blank(t.value) : {} }); } catch (err) { flash(err.message); paint(); }
     if (t.classList.contains('mname') && t.value.trim()) try { cur.design.set({ name: t.value }); } catch (err) { flash(err.message); }
   });
@@ -411,13 +453,14 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
     const fields = a === 'items' ? { items: pg.items.map((it, j) => j === +i ? { ...it, [k]: v } : it) } : { [a]: v };
     try { cur.design.edit(cur.sel + 1, { fields }); } catch (err) { flash(err.message); paint(); }
   });
-  main.addEventListener('keydown', e => {
+  both('keydown', e => {
     if (e.key === 'Escape' && e.target.closest('[data-f]')) e.target.blur();
-    if (e.key === 'Enter' && e.target.matches('.mname,.val,.hex,.pname') && !e.target.closest('.ctx')) e.target.blur();
+    if (e.key === 'Enter' && e.target.matches('.mname,.val,.hex,.pname,.num') && !e.target.closest('.ctx')) e.target.blur();
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'mkBrief') { e.preventDefault(); main.querySelector('[data-a="make"],[data-a="addai"]')?.click(); }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && e.target.matches('.ball[data-c]')) { e.preventDefault(); tgt = e.target.dataset.c; return dropColour(); }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-pk]')) { e.preventDefault(); e.target.click(); }
   });
-  main.addEventListener('input', e => {
+  both('input', e => {
     if (e.target.id === 'mkSize') e.target.nextElementSibling.textContent = e.target.value + '%';
     if (e.target.id === 'mkBrief') { if (cur && picking) picking.brief = e.target.value; else if (draft) draft.brief = e.target.value; }
   });
@@ -458,9 +501,9 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   const pagesHTML = o => o.design.data.pages.map(p => pageHTML(p, o.design.data));
   const writeOut = (o, type) => { const d = o.design.data, F = FORMATS[d.format]; return bb.exportDesign(d.name, pagesHTML(o), F.w, F.h, type, o.id); };
   async function exportAs(type) {
-    const o = cur, left = o.design.data.pages.flatMap((p, i) => p.layout === 'free' && p.els.some(e => e.ph || e.src === SLOT) ? [i + 1] : []), b = main.querySelector(`[data-a="${type}"]`); if (b) b.disabled = true;
+    const o = cur, left = o.design.data.pages.flatMap((p, i) => p.layout === 'free' && p.els.some(e => e.ph || e.src === SLOT) ? [i + 1] : []); exportBtn.disabled = true;
     try { const out = await writeOut(o, type); if (out) { toast((o.folder ? `Saved ${out.length === 1 ? out[0] : out.length + ' images in output'}.` : 'Saved.') + (left.length ? ` ${left.length > 1 ? `Pages ${left.join(', ')} still have` : `Page ${left[0]} still has`} sample words or empty image spots, which are left out.` : '')); refresh(); } } catch (err) { flash(why(err)); }
-    if (b?.isConnected) b.disabled = false;
+    exportBtn.disabled = !cur?.design.data.pages.length;
   }
 
   // ---- the AI's tools: they run on the design the chat belongs to, even if another one is on screen.
@@ -523,6 +566,9 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
     // on = the Make view is showing
     show(v) { on = v; if (v) refresh(); paint(); },
     owns: key => open.has(key),
+    // the Edit panel was shown or hidden
+    editing(v) { styling = v; const b = main.querySelector('[data-a="style"]'); b?.classList.toggle('on', v); b?.setAttribute('aria-pressed', v); paintPanel(); },
+    zoom: k => cur && zoomTo(k ? (cur.zoom ?? 1) * k : 1),
     async tool(key, name, args) { const o = open.get(key); if (!o) throw new Error('That design is no longer open'); if (!Object.hasOwn(TOOLS, name)) throw new Error(`${name} is not a design tool`); return TOOLS[name](o, args ?? {}); },
     item(key, item) {
       const o = open.get(key); if (!o) return;

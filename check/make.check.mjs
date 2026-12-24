@@ -120,4 +120,14 @@ assert.strictEqual(cssColour('accent3'), 'var(--accent3)'); assert.ok(COLOURS.in
 // the colour popup's square and hue bar round-trip every colour exactly
 for (const c of ['#000000', '#ffffff', '#292d7a', '#f5423d', '#8acd6e', '#123abc', '#7f7f7f']) assert.strictEqual(hsvToHex(...hexToHsv(c)), c);
 assert.strictEqual(hsvToHex(...hexToHsv('#fff')), '#ffffff');
+// taking a colour away: what used it moves to the first one, later ones keep their colour, one undo brings it all back
+{
+  const r = createDesign({ kind: 'slides' }), text = c => ({ t: 'text', x: 100, y: 100, w: 400, text: 'hi', color: c });
+  r.set({ theme: { accents: ['#eb6132', '#00aa55'] } }); r.add({ layout: 'free', add: [text('accent2'), text('accent3'), text('ink')] });
+  const before = JSON.stringify(r.data.pages), used = () => r.data.pages.at(-1).els.map(e => e.color);
+  r.dropColour('accent', 1);
+  assert.deepStrictEqual(used(), ['accent', 'accent2', 'ink']); assert.deepStrictEqual(r.data.theme.accents, ['#00aa55']);
+  r.undo(); assert.strictEqual(JSON.stringify(r.data.pages), before); assert.strictEqual(r.data.theme.accents.length, 2);
+  assert.throws(() => r.dropColour('back', 0), /last colour stays/);
+}
 console.log('make ok');

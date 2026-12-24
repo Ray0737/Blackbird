@@ -22,14 +22,15 @@ const outside = e => { if (box && !box.contains(e.target) && !e.target.closest('
 const esc = e => { if (e.key === 'Escape' && box) { e.stopPropagation(); closeColour(); } };
 
 // anchor: the element it opens beside; mine: colours already used in the design
-export function pickColour(anchor, { value = '#000000', mine = [], title = 'Colour', onInput = () => {}, onPick, onClose }) {
+export function pickColour(anchor, { value = '#000000', mine = [], title = 'Colour', onInput = () => {}, onPick, onReset, onRemove, onClose }) {
   closeColour(); done = onClose;
   let [h, s, v] = hexToHsv(HEX.test(value) ? value : '#000000'), now = full(HEX.test(value) ? value : '#000000').toLowerCase();
   const dots = cs => [...new Set(cs.map(c => full(c).toLowerCase()))].map(c => `<button data-pc="${c}" style="background:${c}" title="${c}" aria-label="${c}"></button>`).join('');
   box = document.createElement('div'); box.className = 'cpick'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', title);
   box.innerHTML = `<div class="cph"><b>${title}</b><i class="cpnow"></i><input class="cphex" aria-label="Hex colour" spellcheck="false" maxlength="7"></div>
     <div class="cpsv" tabindex="0" aria-label="Colour square: drag, or use the arrow keys"><i></i></div><div class="cphue" tabindex="0" aria-label="Hue: drag, or use the arrow keys"><i></i></div>
-    ${mine.length ? `<small>In this design</small><div class="cpgrid">${dots(mine)}</div>` : ''}<small>Colours</small><div class="cpgrid">${dots(DEFAULTS)}</div>`;
+    ${mine.length ? `<small>In this design</small><div class="cpgrid">${dots(mine)}</div>` : ''}<small>Colours</small><div class="cpgrid">${dots(DEFAULTS)}</div>
+    ${onReset || onRemove ? `<div class="cpend">${onReset ? '<button class="btn sm" data-pa="reset">Reset</button>' : ''}${onRemove ? '<button class="btn sm danger" data-pa="remove">Remove</button>' : ''}</div>` : ''}`;
   document.body.append(box);
   const sv = box.querySelector('.cpsv'), hue = box.querySelector('.cphue'), hex = box.querySelector('.cphex');
   const show = (typed = false) => {
@@ -50,7 +51,7 @@ export function pickColour(anchor, { value = '#000000', mine = [], title = 'Colo
   // typing: any full hex applies at once; # is added if left out
   hex.addEventListener('input', () => { const t = hex.value.trim(), c = t.startsWith('#') ? t : '#' + t; if (HEX.test(c)) set(c, true, true); });
   hex.addEventListener('keydown', e => { if (e.key === 'Enter') { const t = hex.value.trim(), c = t.startsWith('#') ? t : '#' + t; if (HEX.test(c)) { set(c, true); closeColour(); } else hex.classList.add('bad'); } else hex.classList.remove('bad'); });
-  box.addEventListener('click', e => { const c = e.target.closest('[data-pc]')?.dataset.pc; if (c) set(c, true); });
+  box.addEventListener('click', e => { const c = e.target.closest('[data-pc]')?.dataset.pc; if (c) set(c, true); const a = e.target.closest('[data-pa]')?.dataset.pa; if (a === 'remove') onRemove(); if (a === 'reset') { [h, s, v] = hexToHsv(onReset()); show(); } });
   // beside the anchor, kept on screen
   const r = anchor.getBoundingClientRect(), W = box.offsetWidth, H = box.offsetHeight;
   box.style.left = `${Math.max(8, Math.min(innerWidth - W - 8, r.left))}px`;

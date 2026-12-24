@@ -161,7 +161,7 @@ dialog.pop .err{margin:0 0 12px}
 .keys{display:flex;gap:4px;flex:none;height:42px;align-items:center;padding:0 8px}
 .keys .dd{min-width:0}
 .keys .dd>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-#save{flex:none;height:26px;padding:0 10px;font-size:11px}
+:is(#save,#mkExport){flex:none;height:26px;padding:0 10px;font-size:11px}
 .box .send{height:26px;padding:0 10px;font-size:11px}
 .key{display:grid;place-items:center;width:32px;height:26px;padding:0;border:0;border-radius:6px;background:none;color:var(--fg);font-size:12px;font-weight:700;cursor:pointer}
 .key:hover{color:var(--fg);background:var(--hover)}
@@ -241,14 +241,14 @@ body.making #docPane{grid-column:3/-1}
 .gbox .hc{position:absolute;right:-6px;bottom:-6px;width:11px;height:11px;background:var(--red);cursor:nwse-resize;z-index:1}
 body.grp .note .hc{display:none!important}
 /* zoom: bottom-right of the document */
-#zoom{position:absolute;right:16px;bottom:16px;z-index:10;display:flex;gap:0;padding:2px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 6px 20px var(--shade)}
-#zoom .btn{border:0;height:26px}
-#zoom .btn.sq{width:26px}
-#zoom{align-items:center}
-#zoom .num{width:34px;height:20px;border:0;border-bottom:1px solid transparent;background:none;outline:0;text-align:right;font-family:var(--mono);font-size:11px;color:var(--fg);padding:0 2px}
-#zoom .num:hover{border-bottom-color:var(--line2)}
-#zoom .num:focus{border-bottom-color:var(--fg)}
-#zoom .unit{font-family:var(--mono);font-size:11px;color:var(--dim);padding:0 6px 0 3px;white-space:nowrap}
+:is(#zoom,#mzoom){position:absolute;right:16px;bottom:16px;z-index:10;display:flex;gap:0;padding:2px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 6px 20px var(--shade)}
+:is(#zoom,#mzoom) .btn{border:0;height:26px}
+:is(#zoom,#mzoom) .btn.sq{width:26px}
+:is(#zoom,#mzoom){align-items:center}
+:is(#zoom,#mzoom) .num{width:34px;height:20px;border:0;border-bottom:1px solid transparent;background:none;outline:0;text-align:right;font-family:var(--mono);font-size:11px;color:var(--fg);padding:0 2px}
+:is(#zoom,#mzoom) .num:hover{border-bottom-color:var(--line2)}
+:is(#zoom,#mzoom) .num:focus{border-bottom-color:var(--fg)}
+:is(#zoom,#mzoom) .unit{font-family:var(--mono);font-size:11px;color:var(--dim);padding:0 6px 0 3px;white-space:nowrap}
 .zsep{width:1px;align-self:stretch;background:var(--line2);margin:5px 4px}
 
 /* ---- chat: plain, like the Claude Code panel. Your message is a grey bubble, the AI is plain text, steps are grey lines */
@@ -475,26 +475,19 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .mrow small{font-size:11px;color:var(--mute)}
 .mrow .fshape{justify-self:center}
 /* a new design: three ways in, then what it is about, the look and the opening layout */
-.mhome,.msetup,.mpick{width:min(620px,100%);margin:0 auto;padding:24px 20px;display:flex;flex-direction:column;gap:14px}
+.mhome,.msetup,.mpick{width:min(620px,100%);margin:0 auto;padding:24px 20px;display:flex;flex-direction:column;gap:16px}
+/* the bar on top of a new design or page: the same bar as in Hand, and it stays while you scroll */
+.mgbar{top:0;z-index:6;flex:none;margin:0;padding:10px 16px 10px 10px}.mgbar b{white-space:nowrap}.mgbar .lbl{font-size:12px;font-weight:400;color:var(--dim);white-space:nowrap}.mgbar .zsep{margin:3px 2px}
+.stage>.mgbar{top:-20px;align-self:stretch;margin:-20px -20px 0}
 .mhome{margin:auto}
 /* the setup page grows with the window, so the look settings get room */
-.msetup{width:min(1180px,100%);padding:28px 40px 40px;gap:18px}
-.mpick{padding:4px 8px 24px}
+.msetup{width:min(1080px,100%);padding:24px 32px 48px}
+.mpick{padding:12px 4px 32px}
 #makeMain h1{font-size:16px;line-height:1.3;margin:0}
 .mhome .lead{margin:-14px 0 4px;font-size:12px;color:var(--dim)}
-.msetup h2,.mpick h2{font-size:13px;margin:28px 0 0}
-.msetup h2.sep{margin-top:20px;padding-top:24px;border-top:1px solid var(--line)}
-/* setup header: title and size on the left, the post/story choice on the right */
-.mhead{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
-.mhead h1{margin:0}.mhead .lead{margin:2px 0 0;font-size:12px;color:var(--dim)}
-.sizes{display:flex;gap:4px}
-.size{display:flex;align-items:center;gap:10px;height:44px;padding:0 12px 0 10px;border:1px solid transparent;border-radius:8px;background:none;color:var(--dim);font:inherit;cursor:pointer;text-align:left}
-.size span{display:flex;flex-direction:column;line-height:1.25}.size b{font-weight:400;font-size:12px}.size small{font-size:11px;color:var(--mute)}
-.size:hover{background:var(--hover)}.size.on{border-color:var(--line2);color:var(--fg)}.size.on b{color:var(--fg)}
-.size .fshape{width:auto}
-.msetup .cbx textarea{font-size:14px;line-height:1.5;padding:10px 0}
-.cnote{font-size:11px;color:var(--mute)}
-.mtop{margin:0 0 -8px -9px}
+.msetup h2,.mpick h2{font-size:14px;line-height:1.3;margin:24px 0 0}.mpick h2{margin-top:8px}
+.msetup h2.sep{margin-top:16px;padding-top:32px;border-top:1px solid var(--line)}
+.msetup .cbx textarea{font-size:14px;line-height:1.5;padding:4px 0 8px}
 .ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .way{display:flex;flex-direction:column;gap:2px;padding:10px 12px 12px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--dim);font:inherit;text-align:left;cursor:pointer}
 .way:hover{background:var(--hover)}
@@ -503,16 +496,15 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .way small{font-size:11px;color:var(--mute)}
 .wpic{display:flex;align-items:center;justify-content:center;height:104px;margin-bottom:8px}
 .wpic .tbox{flex:none;display:block;height:92px;max-width:100%;outline:0;border-radius:3px}
-.mwork{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim)}
+.mwork{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
 .mwork>span{flex:1}.mwork b{color:var(--fg);font-weight:400}
 .cbx textarea{display:block;width:100%;padding:4px 0 6px;border:0;border-bottom:1px solid var(--line2);outline:0;background:none;color:var(--fg);font:inherit;font-size:13px;resize:none}
 .cbx textarea:focus{border-bottom-color:var(--fg)}
 .cbx textarea::placeholder{color:var(--mute)}
-.cbx .row{margin-top:8px;gap:12px}.cbx .link{font-size:11px;font-weight:400}.cbx .btn.ghost{margin-left:-9px;font-weight:400}
-.mtop .btn,.seg2 .btn,.mwork .btn,.mbar .btn:not(.primary),.pbar .btn.ghost,.plook .btn.ghost,.thadd .btn,.mfoot .link{font-weight:400}
-.seg2{display:flex;gap:4px;margin-top:-8px}.seg2 .btn.on,.thadd .btn.on{background:var(--pick);color:var(--fg);border-color:var(--line2)}
-.starts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.st{display:flex;flex-direction:column;gap:6px;padding:6px 6px 8px;border:1px solid transparent;border-radius:8px;background:none;color:var(--dim);font:inherit;font-size:11px;cursor:pointer}
+.plook .btn.ghost,.mfoot .link{font-weight:400}
+.thadd .btn.on{background:var(--pick);color:var(--fg);border-color:var(--line2)}
+.starts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;margin:0 -6px}
+.st{display:flex;flex-direction:column;gap:8px;padding:6px 6px 10px;border:1px solid transparent;border-radius:8px;background:none;color:var(--dim);font:inherit;font-size:12px;cursor:pointer}
 .st b{font-weight:400}
 .st:hover{background:var(--hover);color:var(--fg)}
 .st.on{border-color:var(--fg);color:var(--fg)}
@@ -523,18 +515,19 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 /* the work folder in the sidebar: a plain file list, like an editor's */
 #side h2.wh{display:flex;align-items:center;gap:2px;color:var(--fg);font-weight:700;padding-right:0}
 .wh span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wh button{display:grid;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:4px;background:none;color:var(--dim);cursor:pointer}
+.wh button{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:4px;background:none;color:var(--dim);cursor:pointer}
 .wh button:hover{background:var(--hover);color:var(--fg)}.wh .i{width:12px;height:12px}
-.frow{flex:none;max-width:none;height:24px;gap:6px;padding:0 4px 0 calc(8px + var(--d,0)*14px)}
+.frow{flex:none;max-width:none;height:26px;gap:6px;padding:0 4px 0 calc(8px + var(--d,0)*14px)}
 .mfoot{margin-top:auto;padding:14px 8px 4px}
 .mfoot .link{display:flex;align-items:center;gap:8px;color:var(--dim)}.mfoot .link:hover{color:var(--fg)}
 /* the bar over the page: add things, or change what is picked */
-.ctx{position:relative;z-index:5;display:flex;align-items:center;gap:1px;min-height:34px;padding:3px 8px;border-bottom:1px solid var(--line);font-size:11px;flex-wrap:wrap}
+.ctx{position:relative;z-index:5;display:flex;align-items:center;gap:1px;min-height:38px;padding:5px 10px;border-bottom:1px solid var(--line);font-size:12px;flex-wrap:wrap}
+.ctxl{padding:0 6px;color:var(--dim)}
 .ctx .btn.on{background:var(--pick);color:var(--fg);border-color:transparent}
-.ctx .btn.ghost{padding:0 7px;gap:5px;font-weight:400}.ctx .btn.ghost.sq{padding:0}.ctx .btn .i{width:13px;height:13px}.ctx .btn:not(.ghost){font-weight:400}
+.ctx .btn.ghost{padding:0 8px;font-weight:400}.ctx .btn.ghost.sq{padding:0}
 .ctx .zsep{width:1px;align-self:center;height:16px;background:var(--line2);margin:0 6px}
 .ctx .it{font-style:italic;font-family:Georgia,serif}
-.ctx .dd{height:22px;border-color:transparent}
+.ctx .dd{border-color:transparent}
 .cxc i{width:12px;height:12px;border-radius:3px;outline:1px solid var(--line2)}
 .cxc .no,.cxs .no{background:linear-gradient(135deg,transparent 46%,var(--red) 46%,var(--red) 54%,transparent 54%)!important}
 .cxn{display:flex;align-items:center;gap:4px;padding:0 6px;color:var(--dim)}.cxn .val{width:32px;border-bottom-color:var(--line2);color:var(--fg)}
@@ -572,11 +565,11 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .sw{display:flex;gap:2px;padding:3px;border-radius:5px}
 .sw i{width:6px;height:10px;border-radius:2px}
 /* the editor: a bar, the page list, the page */
-.medit{container-type:inline-size;flex:1;min-height:0;display:flex;flex-direction:column}
-.mbar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.medit{position:relative;container-type:inline-size;flex:1;min-height:0;display:flex;flex-direction:column}
+.mbar{display:flex;align-items:center;gap:10px;flex:none;height:42px;padding:0 10px 0 16px;background:var(--panel)}
 .mname{flex:1 1 200px;min-width:60px;text-overflow:ellipsis;border:0;border-bottom:1px solid transparent;background:none;color:var(--fg);font:inherit;font-weight:700;font-size:13px;padding:2px 0;outline:0}
 .mname:hover{border-bottom-color:var(--line2)}.mname:focus{border-bottom-color:var(--fg)}
-.mfmt{white-space:nowrap;font-size:11px;color:var(--mute)}
+.mfmt{white-space:nowrap;font-size:12px;color:var(--mute)}
 .mbody{flex:1;min-height:0;display:flex}
 .thumbs{flex:none;width:156px;overflow:auto;padding:12px 10px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
 .th{display:flex;gap:6px;align-items:flex-start;cursor:pointer}
@@ -587,45 +580,42 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .tin,.fin{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .fin{pointer-events:auto}
 .thadd{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-left:22px}
-.stage{flex:1;min-width:0;overflow:auto;padding:20px;display:flex;flex-direction:column;align-items:center;gap:10px}
-.frame{position:relative;width:min(100%,calc((100vh - 220px) * var(--ar,1.78)));overflow:hidden;border-radius:4px;flex:none}
-.pbar{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--dim)}
-.pbar .zsep{width:1px;align-self:center;height:16px;background:var(--line2);margin:0 4px}
+.stage{flex:1;min-width:0;overflow:auto;padding:20px 20px 60px;display:flex;flex-direction:column;align-items:safe center;gap:12px}
+.frame{position:relative;width:calc(min(100%,(100vh - 184px) * var(--ar,1.78)) * var(--z,1));overflow:hidden;border-radius:4px;flex:none}
 .cxn .val,.tys .val{font-family:inherit}
 /* a narrow middle: icons without words, then the pages in a row on top */
-@container (max-width:640px){.mfmt,.ctx .bl{display:none}.ctx .cxn .bl{display:inline}.ctx:has([data-sel=style]) .cxn .bl{display:none}.thumbs{width:116px;padding:12px 8px}}
+@container (max-width:760px){.ctx .bl,.ctx .ask{display:none}.ctx [data-cx=ask]{width:26px;padding:0;justify-content:center}.ctx .cxn .bl{display:inline}.ctx:has([data-sel=style]) .cxn .bl{display:none}}
+@container (max-width:560px){.mfmt{display:none}.thumbs{width:116px;padding:12px 8px}}
 @container (max-width:460px){
-  .ctx .cxn .bl{display:none}.ctx .zsep{display:none}.ctx .cxn{padding:0 3px}.ctx:has([data-sel=style]) .cxn:has([data-num=opacity]){display:none}.ctx [data-cx=ask]{width:22px;padding:0;font-size:0;gap:0;justify-content:center}
-  .mbar{gap:4px}.mbar .bl{display:none}
+  .ctx .cxn .bl{display:none}.ctx .zsep{display:none}.ctx .cxn{padding:0 3px}.ctx:has([data-sel=style]) .cxn:has([data-num=opacity]){display:none}.ctx .cxn .val{width:26px}.ctx .btn.sq,.ctx .btn.ghost{width:22px;padding:0;justify-content:center}.ctx .ctxl{display:none}
+  .mgbar .lbl{display:none}
   .mbody{flex-direction:column}.thumbs{flex-direction:row;align-items:center;width:auto;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line)}
   .th{flex:none}.th>span{display:none}.th .tbox{flex:none;height:44px}.thadd{padding:0;flex:none}
-  .stage{padding:12px}.mpick{padding:4px 0 16px}
+  .stage{padding:12px 12px 56px}.mpick{padding:12px 0 16px}.stage>.mgbar{top:-12px;margin:-12px -12px 0}
+  .plook{gap:6px}
 }
 .mnone{margin:auto;text-align:center;color:var(--dim)}
 .mnone b{color:var(--fg);display:block;font-size:14px}
 .merr{color:var(--red);font-size:12px;margin:0}
-.mbar .btn .sw{margin-right:2px;padding:2px}.mbar .btn .sw i{width:6px;height:10px}
 /* Style panel: presets, colour boxes, quick colours, text size */
-.mstyle{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#makeEdit .mstyle{padding:4px 16px 24px}#makeEdit .chead{height:39px;position:sticky;top:0;z-index:1;background:var(--panel)}
 .mstyle .pal button{display:grid;place-items:center;width:16px;height:16px;margin-left:2px;padding:0;border:0;border-radius:4px;background:none;color:var(--mute);cursor:pointer;font:inherit;line-height:1}
 .mstyle .pal button:hover{background:var(--line2);color:var(--red)}
-.mstyle.in{padding:0;border:0}
 .mstyle .pals{margin-left:-5px}.mstyle .link{font-size:11px;font-weight:400}.mstyle .pals .link{margin-left:6px}.mstyle .link:hover{color:var(--fg)}
-.tys{display:flex;flex-wrap:wrap;gap:4px 14px}.tys label{display:flex;align-items:center;gap:4px}.tys .val{width:34px;border-bottom-color:var(--line2);color:var(--fg)}
+.tys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 40px;flex:1}.tys label{display:flex;align-items:center;gap:6px;height:26px}.tys label span{flex:1}.tys .val{width:38px;font-size:12px;border-bottom-color:var(--line2);color:var(--fg)}.tys i:not(.i){width:22px}
 /* Look: a label column and a value column, grouped under small headings; colours are balls */
-.lpanel{display:flex;flex-direction:column;font-size:11px;color:var(--dim)}
-.lsec{display:flex;flex-direction:column;gap:14px;padding:18px 0;border-top:1px solid var(--line)}.lsec:first-child{border-top:0;padding-top:4px}.lsec:last-child{padding-bottom:0}
-.lsec h3{margin:0 0 2px;font-size:12px;color:var(--fg)}
-.lr{display:grid;grid-template-columns:var(--lw,100px) 1fr;align-items:center;gap:16px;min-width:0}
-.lr .lk{color:var(--mute)}
-/* two short rows side by side; on a narrow window they stack */
-.lpair{display:grid;grid-template-columns:1fr 1fr;gap:14px 40px}.lpair .lr.r{--lw:64px}
-@container (max-width:640px){.lpair{grid-template-columns:1fr}.lpair .lr.r{--lw:100px}}
+.lpanel{display:flex;flex-direction:column;font-size:12px;color:var(--dim)}
+.lsec{display:flex;flex-direction:column;gap:8px;padding:20px 0;border-top:1px solid var(--line)}.lsec:first-child{border-top:0;padding-top:8px}.lsec:last-child{padding-bottom:0}
+.lsec h3{display:flex;align-items:center;justify-content:space-between;height:26px;margin:0;font-size:12px;color:var(--fg)}
+.lr{display:grid;grid-template-columns:112px 1fr;align-items:center;gap:12px;min-height:30px;min-width:0}.lr.top{align-items:start}.lr.top .lk{line-height:26px}
+/* two short rows side by side; in the Edit panel and on a narrow window they stack */
+.lpair{display:grid;grid-template-columns:1fr 1fr;gap:8px 40px}
+@container (max-width:640px){.lpair{grid-template-columns:1fr}.lr.top{grid-template-columns:1fr}.lr.top .lk{display:none}.tys{grid-template-columns:1fr 1fr;gap:6px 24px}}
 .mstyle{container-type:inline-size}
 .lv{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
-.lv .hexsw{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 1px var(--line2)}.lv .hexof{color:var(--fg);min-width:80px}
-.lv .hex{width:90px;border:0;border-bottom:1px solid var(--line2);background:none;color:var(--fg);font:11px var(--mono);padding:2px 0;outline:0}.lv .hex:focus{border-bottom-color:var(--fg)}
-.lv .hint{color:var(--mute);font-size:11px;margin-left:8px}.lv .none{color:var(--mute)}
+.lv .hexsw{width:22px;height:22px;border-radius:50%;box-shadow:0 0 0 1px var(--line2)}
+.lv .hex{width:90px;border:0;border-bottom:1px solid var(--line2);background:none;color:var(--fg);font:12px var(--mono);padding:3px 0;outline:0}.lv .hex:focus{border-bottom-color:var(--fg)}
+.lv .none{padding:0 0 0 5px}
 /* the colour popup (colour-pick.js) */
 .cpick{position:fixed;z-index:200;width:260px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;font-size:11px;color:var(--dim)}
 .cph{display:flex;align-items:center;gap:8px}.cph b{flex:1;color:var(--fg);font-size:12px}
@@ -636,13 +626,13 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .cpsv i,.cphue i{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0006;pointer-events:none}
 .cphue i{top:50%}
 .cpsv:focus-visible i,.cphue:focus-visible i{box-shadow:0 0 0 2px var(--fg)}
+.cpend{display:flex;justify-content:space-between;padding-top:10px;border-top:1px solid var(--line)}
 .cpick small{font-size:11px;color:var(--mute);margin-bottom:-4px}
 .cpgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
 .cpgrid button{aspect-ratio:1;padding:0;border:0;border-radius:50%;box-shadow:0 0 0 1px var(--line2);cursor:pointer}
 .cpgrid button:hover{box-shadow:0 0 0 1px var(--dim)}.cpgrid button.on{box-shadow:0 0 0 2px var(--panel),0 0 0 3px var(--fg)}
-.lv input[type=range]{width:140px}.lv b{font-weight:400;color:var(--fg);min-width:36px}
-.lv .pname{width:160px;border:0;border-bottom:1px solid var(--line2);background:none;color:var(--fg);font:inherit;padding:2px 0;outline:0}.lv .pname:focus{border-bottom-color:var(--fg)}
-.lv .link{font-size:11px;font-weight:400}.lv .link:hover{color:var(--fg)}
+.lv input[type=range]{flex:1;max-width:180px}.lv b{font-weight:400;color:var(--fg);min-width:36px}
+.lv .pname{flex:1;min-width:80px;max-width:200px;border:0;border-bottom:1px solid var(--line2);background:none;color:var(--fg);font:inherit;padding:2px 0;outline:0}.lv .pname:focus{border-bottom-color:var(--fg)}
 .ball{width:22px;height:22px;flex:none;padding:0;border:0;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px var(--line2);cursor:pointer}
 .ball:hover{box-shadow:0 0 0 1px var(--dim)}
 .ball.on{box-shadow:0 0 0 2px var(--base),0 0 0 3px var(--fg)}
@@ -651,5 +641,5 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .plook{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 18px}
 .look{display:inline-flex;align-items:center;gap:1px}
 .look small{font-size:11px;color:var(--mute);margin-right:6px}
-.plook .btn.on,.mbar .btn.on{background:var(--pick);color:var(--fg);border-color:var(--line2)}
+.plook{font-size:12px;margin-top:4px}.plook .btn.on,.mbar .btn.on{background:var(--pick);color:var(--fg);border-color:var(--line2)}
 .lsz{min-width:38px;text-align:center;font-size:12px}

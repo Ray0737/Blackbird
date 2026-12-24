@@ -135,14 +135,16 @@ async function restore() {
 // anything that fails without its own message (opening, exporting, saving) shows here instead of failing quietly
 const why = e => String(e?.message || e || 'Something went wrong.').replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 addEventListener('unhandledrejection', e => toast(why(e.reason), true));
-addEventListener('error', e => toast(why(e.error || e.message), true));
-// the right panel: the open PDF's chat and Lines, or in Make the open design's chat (Make has no Lines or Export there)
+// a layout that settles one frame later is not an error (Chromium reports it as one)
+addEventListener('error', e => /^ResizeObserver loop/.test(e.message) || toast(why(e.error || e.message), true));
+// the right panel: the open PDF's chat and Lines, or in Make the open design's chat and Edit
 function rightPanel() {
   const mk = view === 'make';
   for (const x of tabs) x.chat.el.hidden = mk || x !== cur();
   $('chatNone').hidden = mk || !!cur(); if (!mk && !cur()) $('chatNone').innerHTML = noDocHTML();
   document.querySelector('.key[data-p="lines"]').hidden = $('save').hidden = mk;
-  if (mk && panel === 'lines') setPanel('chat');
+  document.querySelector('.key[data-p="edit"]').hidden = $('mkExport').hidden = !mk;
+  if (panel === (mk ? 'lines' : 'edit')) setPanel('chat');
   maker.show(mk); if (!mk) document.body.classList.remove('making');
 }
 function close(i) {
@@ -323,7 +325,8 @@ addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), t = cur(), stop = () => e.preventDefault();
   if (mod && !e.altKey) {
     if (k === 'o') return stop(), $('open').click();
-    if (k === 's') return stop(), $('save').click();
+    if (k === 's') return stop(), $(view === 'make' ? 'mkExport' : 'save').click();
+    if (view === 'make' && '=+-0'.includes(k)) return stop(), maker.zoom(k === '0' ? 0 : k === '-' ? 1 / 1.2 : 1.2);
     if (['1', '2', '3'].includes(k)) return stop(), setPanel(['chat', 'lines', 'hand'][k - 1]);
     if (k === 'e') return stop(), setView('files');
     if (k === 'f' && t) return stop(), setPanel('lines'), $('lq').focus();
@@ -482,9 +485,10 @@ function setView(v) {
 }
 function setPanel(p) {
   if (p === 'hand') return setView('hand');
+  if (view === 'make' ? p === 'lines' : p === 'edit') p = view === 'make' ? 'edit' : 'lines'; // the second panel: Lines, or Edit in Make
   panel = p;
   document.querySelectorAll('.key').forEach(k => { k.classList.toggle('on', k.dataset.p === p); k.setAttribute('aria-selected', k.dataset.p === p); });
-  $('chat').hidden = p !== 'chat'; $('lines').hidden = p !== 'lines';
+  $('chat').hidden = p !== 'chat'; $('lines').hidden = p !== 'lines'; $('makeEdit').hidden = p !== 'edit'; maker?.editing(p === 'edit');
   if (p === 'lines') renderLines();
   remember();
 }
@@ -494,11 +498,12 @@ $('act').onclick = e => { // clicking the view that is on folds the sidebar away
   if (b.dataset.v === view && view !== 'hand') { $('side').hidden = !$('side').hidden; b.classList.toggle('on', !$('side').hidden); } else setView(b.dataset.v);
 };
 // Make: slides, posters and posts, with their own chats in the right panel
-const maker = createMaker({ side: $('makeSide'), main: $('makeMain'), tools: $('makeTools'), chatBox: $('chat'), settings: () => openAiSettings(),
+const maker = createMaker({ side: $('makeSide'), main: $('makeMain'), tools: $('makeTools'), chatBox: $('chat'), panel: $('makeEdit'), exportBtn: $('mkExport'), setPanel: p => setPanel(p), settings: () => openAiSettings(),
   onEmpty: none => { $('chatNone').hidden = !none; if (none) $('chatNone').innerHTML = `<div class="nodoc"><p>Start a design or open one on the left, then ask for changes here.</p></div>`; }, onOpen: () => roomy() });
 // a design in a narrow window: the file list folds away so the page has room (its icon brings it back)
-const NARROW = 1000, roomy = () => { if (view !== 'make' || !maker.state.cur || innerWidth > NARROW || innerWidth <= 760) return; $('side').hidden = true; document.querySelector('#act [data-v=make]').classList.remove('on'); };
-let wasWide = innerWidth > NARROW; addEventListener('resize', () => { const wide = innerWidth > NARROW; if (wasWide && !wide) roomy(); wasWide = wide; });
+const NARROW = 1000, roomy = () => { if (view !== 'make' || !maker.state.cur || innerWidth > NARROW || innerWidth <= 760 || $('side').hidden) return; folded = $('side').hidden = true; document.querySelector('#act [data-v=make]').classList.remove('on'); };
+let folded = false; // by us, not by you: a wide window opens it again
+let wasWide = innerWidth > NARROW; addEventListener('resize', () => { const wide = innerWidth > NARROW; if (wasWide && !wide) roomy(); if (wide && !wasWide && folded && view === 'make') { $('side').hidden = false; document.querySelector('#act [data-v=make]').classList.add('on'); } if (wide) folded = false; wasWide = wide; });
 const editor = createHandEditor($('handSide'), $('handMain'), $('handTools'), {
   G, pen: () => penR, setPen: r => { penR = r; }, changed: hwChanged, join: joinV, setJoin: v => { localStorage.setItem('bb-join', v); paintAll(); renderLines(); },
   style: () => styleV, setStyle: s => { styleV = s; hwChanged(); },

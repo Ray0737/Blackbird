@@ -40,7 +40,7 @@ export function createDesign({ name = 'Untitled', format = 'slides', palette = '
   const fieldsOf = p => ({ ...p.f, ...(p.items ? { items: p.items } : {}) });
 
   return {
-    get data() { return d; },
+    get data() { return d; }, get canUndo() { return undos.length > 0; }, get canRedo() { return redos.length > 0; },
     onChange: f => subs.push(f),
     batch(f) { quiet++; try { return f(); } finally { if (!--quiet) { inStep = false; if (dirty) { dirty = false; changed(); } } } },
     undo: () => swap(undos, redos), redo: () => swap(redos, undos),
@@ -83,6 +83,18 @@ export function createDesign({ name = 'Untitled', format = 'slides', palette = '
     asset(ref, url) { if (!isRef(ref) || !isData(url)) throw new Error('That is not an image Blackbird can use (PNG, JPG, WebP or GIF)'); d.assets[ref] = url; return ref; },
     // the file changed outside the app: take it over as one undoable step
     load(raw) { const n = createDesign({ ...raw, format: d.format }); Object.assign(d.assets, n.data.assets); rec(); d.name = n.data.name; d.palette = n.data.palette; d.theme = n.data.theme; d.pages = n.data.pages; changed(); },
+    // take one colour out of a row (kind back, ink, accent or dot; i counts from 0, the main colour first). One step: what used it
+    // gets the row's first colour, and the colours after it keep their own colour under a new name
+    dropColour(kind, i) {
+      const R = { back: ['paper', 'backs', 1], ink: ['ink', 'inks', 2], accent: ['accent', 'accents', 2], dot: [null, 'dots', 1] }[kind]; if (!R) throw new Error('kind must be back, ink, accent or dot');
+      const [first, list, from] = R, t = d.theme, all = [...(first ? [t[first]] : []), ...(t[list] ?? [])], names = all.map((_, j) => first && !j ? first : kind + (j - (first ? 1 : 0) + from));
+      if (!Number.isInteger(i) || i < 0 || i >= all.length) throw new Error('There is no such colour'); if (all.length < 2) throw new Error('The last colour stays: change it instead');
+      const left = all.filter((_, j) => j !== i), to = Object.fromEntries(names.map((n, j) => [n, j === i ? names[0] : j > i ? names[j - 1] : n])), re = v => Object.hasOwn(to, v) ? to[v] : v;
+      const paint = o => { for (const k of ['color', 'fill', 'stroke', 'bg']) if (typeof o[k] === 'string') o[k] = re(o[k]); return o; };
+      const theme = checkTheme({ ...t, ...(first ? { [first]: left[0], [list]: left.slice(1) } : { [list]: left }) });
+      const pages = JSON.parse(JSON.stringify(d.pages)); for (const p of pages) { paint(p); if (p.look) paint(p.look); for (const e of p.els ?? []) { paint(e); e.shapes?.forEach(paint); } }
+      rec(); d.theme = theme; d.pages = pages; changed(); return { theme };
+    },
     // theme changes any of paper, backs, ink, accent, dots, size, font, type
     set({ name, theme } = {}) {
       if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 80)) throw new Error('name must be 1 to 80 characters');

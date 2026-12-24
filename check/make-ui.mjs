@@ -27,12 +27,19 @@ try {
   await w.click('.ball[data-c="ink"]'); await w.click('.cpick [data-pc="#5271ff"]');
   const sq = await w.locator('.cpsv').boundingBox(); await w.mouse.move(sq.x + sq.width * 0.9, sq.y + sq.height * 0.6); await w.mouse.down(); await w.mouse.move(sq.x + sq.width * 0.5, sq.y + sq.height * 0.2, { steps: 4 }); await w.mouse.up();
   await shot('colour'); await w.fill('.cphex', '#292d7a'); await w.press('.cphex', 'Enter'); assert.strictEqual(await w.locator('.cpick').count(), 0, 'Enter closes the popup');
-  await w.click('[data-a="inkx+"]'); await w.click('[data-a="accx+"]'); await w.click('[data-a="accx+"]'); await w.click('[data-a="accx-"]');
+  await w.click('[data-a="inkx+"]'); await w.click('[data-a="accx+"]'); await w.click('[data-a="accx+"]'); await w.click('[data-a="uncolour"]'); assert.strictEqual(await w.locator('.ball[data-c^="accx"]').count(), 1, 'the picked colour was not removed');
   await w.click('.ball[data-c="accx0"]'); await w.keyboard.press('Escape'); await w.fill('.lv .hex', '#eb6132'); await w.press('.lv .hex', 'Enter'); await w.click('.ball[data-c="ink"]'); await w.keyboard.press('Escape');
   await w.fill('.lv .hex', '#111111'); await w.press('.lv .hex', 'Enter'); await w.click('.ball[data-c="ink"]'); await w.keyboard.press('Escape'); assert.strictEqual(await w.locator('.cpick').count(), 0, 'Escape closes it');
   await w.fill('[data-ty="title"]', '96'); await w.press('[data-ty="title"]', 'Enter'); await w.fill('#mkBrief', 'Plastic in the sea'); await w.click('[data-start="cards"]');
+  await w.fill('[data-ty="body"]', '50'); await w.press('[data-ty="body"]', 'Enter'); await w.click('[data-r="type:body"]'); assert.strictEqual(await w.inputValue('[data-ty="body"]'), '30', 'a size does not reset');
   assert.strictEqual(await w.inputValue('#mkBrief'), 'Plastic in the sea', 'picking a layout lost the words'); await shot('setup');
   await w.click('[data-a="empty"]'); await w.waitForSelector('.frame.free [data-el="card2"]'); assert.strictEqual((await data()).theme.type.title, 96); assert.deepStrictEqual([(await data()).theme.backs, (await data()).theme.ink, (await data()).theme.accents], [['#ffb162'], '#111111', ['#eb6132']]); assert.strictEqual((await data()).theme.inks.length, 1); assert.ok(readdirSync(wk).includes('Plastic in the sea.blackbird.json'));
+
+  // Edit sits beside the chat, never over the page; removing a colour keeps what used the others right, and undo brings it back
+  const wide = (await w.locator('.frame').boundingBox()).width; await w.click('.mbar [data-a="style"]'); await w.waitForSelector('#makeEdit .ball'); await shot('edit'); assert.strictEqual((await w.locator('.frame').boundingBox()).width, wide, 'Edit moved the page');
+  await tool('edit_page', { page: 1, change: [{ id: 'card1-title', color: 'accent2' }] }); await w.click('#makeEdit .ball[data-c="accent"]'); await w.click('.cpick [data-pa="remove"]');
+  assert.deepStrictEqual([(await data()).theme.accent, (await data()).theme.accents, (await el('card1-title')).color], ['#eb6132', undefined, 'accent']); await w.click('#mzoom [data-a="undo"]'); await w.click('#mzoom [data-a="undo"]'); assert.strictEqual((await data()).theme.accents.length, 1);
+  await w.click('#mzoom [data-a="zin"]'); assert.ok((await w.locator('.frame').boundingBox()).width > wide * 1.15, 'zoom does nothing'); await w.click('#mzoom [data-a="zfit"]'); await w.click('.key[data-p="chat"]');
 
   // drag: a card moves as one; undo puts it back
   const x0 = (await el('card2')).x, t0 = (await el('card2-title')).x, [cx, , b] = await mid('[data-el="card2"]'), cy = b.y + b.height * 0.8;
@@ -65,7 +72,7 @@ try {
   await w.click('#act [data-v="files"]'); await tool('edit_page', { page: 3, change: [{ id: 'title', text: 'Away' }] }); await w.click('#act [data-v="make"]'); await w.waitForSelector('.frame');
   // rules, exports, a change made outside
   await w.click('.mfoot .link'); await w.fill('#mkRulesT', '# Mine\nAlways blue'); await w.click('#mkRules .primary'); await w.waitForSelector('.toast'); assert.match(readFileSync(join(wk, 'rules.md'), 'utf8'), /Always blue/); assert.match((await tool('design_info')).rules, /Always blue/);
-  assert.strictEqual((await tool('export_design', { type: 'png' })).files.length, 3); await w.click('[data-a="pdf"]'); await w.waitForSelector('.toast >> text=output/');
+  assert.strictEqual((await tool('export_design', { type: 'png' })).files.length, 3); await w.click('#mkExport'); await w.click('.ddmenu [data-v="pdf"]'); await w.waitForSelector('.toast >> text=output/');
   const out = readdirSync(join(wk, 'output')).sort(); assert.deepStrictEqual(out, ['Plastic in the sea-1.png', 'Plastic in the sea-2.png', 'Plastic in the sea-3.png', 'Plastic in the sea.pdf']); assert.strictEqual(readFileSync(join(wk, 'output', out[0])).readUInt32BE(16), 1920, 'the PNG is not at full size');
   await w.waitForTimeout(500); const f = join(wk, 'Plastic in the sea.blackbird.json'), j = JSON.parse(readFileSync(f, 'utf8')); assert.ok(!j.chats && !JSON.stringify(j).includes('base64')); j.pages[1].els.find(e => e.id === 'title').text = 'From VS Code'; writeFileSync(f, JSON.stringify(j, null, 2));
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].emit('focus')); await w.waitForFunction(() => window.__bb.maker.state.cur.design.data.pages[1].els.some(e => e.text === 'From VS Code'));
@@ -73,7 +80,7 @@ try {
   const size = (x, y) => app.evaluate(({ BrowserWindow }, [x, y]) => BrowserWindow.getAllWindows()[0].setContentSize(x, y), [x, y]), was = await w.evaluate(() => [innerWidth, innerHeight]);
   await size(1200, 760); await w.waitForTimeout(300); await size(820, 620); await w.waitForSelector('#side', { state: 'hidden' }); await w.waitForTimeout(300); await shot('small');
   assert.ok((await w.locator('.frame').boundingBox()).width > 250, 'no room for the page'); assert.strictEqual(await w.evaluate(() => { const m = document.querySelector('#makeMain'); return m.scrollWidth - m.clientWidth; }), 0, 'the bar runs off');
-  await size(...was); await w.click('#act [data-v="make"]'); await w.waitForSelector('#side', { state: 'visible' });
+  await size(...was); await w.waitForSelector('#side', { state: 'visible' });
   // without a folder a design stays inside the app, pictures too
   await w.click('[data-a="closedir"]'); await w.waitForSelector('.way'); await w.click('[data-way="post"]'); await w.click('[data-fm="story"]'); await w.click('[data-a="empty"]'); await w.waitForSelector('.frame.free'); assert.strictEqual((await data()).format, 'story'); await w.waitForSelector('.mrow.on');
   assert.deepStrictEqual(errs, []); console.log('make ui ok');

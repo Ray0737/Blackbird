@@ -84,6 +84,24 @@ export function dropdown(sel, ico) {
   return (sel.dd = { paint });
 }
 
+// a small menu under a button: menu(btn, [{ v, name, icon }]) -> pick(v)
+export function menu(btn, items, pick) {
+  if (openMenu?.btn === btn) return closeMenu();
+  closeMenu();
+  const m = document.createElement('div'); m.className = 'ddmenu'; m.setAttribute('role', 'menu');
+  m.innerHTML = items.map(o => `<button type="button" role="menuitem" data-v="${o.v}">${icon(o.icon)}<span>${o.name}</span></button>`).join('');
+  document.body.append(m);
+  const r = btn.getBoundingClientRect(); m.style.minWidth = r.width + 'px';
+  m.style.left = Math.max(4, Math.min(r.left, innerWidth - m.offsetWidth - 10)) + 'px'; m.style.top = r.bottom + 4 + 'px';
+  m.onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { closeMenu(); pick(v); } };
+  m.onkeydown = e => {
+    const all = [...m.children], i = all.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus(); }
+    else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeMenu(); btn.focus(); }
+  };
+  openMenu = { menu: m, btn }; btn.setAttribute('aria-expanded', 'true'); m.firstChild.focus();
+}
+
 // a popup question: ask({ title, text, ok, cancel, danger }) -> Promise<boolean>
 export function ask({ title, text = '', ok = 'OK', cancel = 'Cancel', danger = false }) {
   const d = document.createElement('dialog');

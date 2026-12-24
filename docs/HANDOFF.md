@@ -169,6 +169,18 @@ Ray works by screenshot: change something, take a Playwright screenshot, show it
 - Three cards opening: heading top left, three columns with a two-colour icon (bulb, puzzle, trophy; ink + accent) over a centred title and text, no boxes; on tall and square pages the icon sits left of the words. Each card keeps an invisible holder rect (`card{n}`) so it drags as one.
 - Tall pages (story, poster) are taller than the screen: drawPages zooms by min(width, height) fit and shot() captures just the page rect, so page_image and PNG export are no longer stretched.
 
+## Make: same parts as Files and Hand (2026-12-24, after 2373baa)
+
+- **Edit panel:** the look controls (Colours, Text, Presets) moved from above the page into the right panel, beside Chat (`#makeEdit`, `setPanel('edit')`, Ctrl+2). They used to push the page away and block scrolling. The "Edit" button by the design's name opens the same panel. `paintPanel` and `looks()` in `make.js`; the setup page uses the same rows.
+- **Same places as the other two:** Export (`#mkExport`, PDF or PNG images) at the top right, 26 px `.btn`, undo / page / zoom in the floating bar at the bottom right (`#mzoom`, Ctrl +, -, 0). Page up, down, copy and delete sit in the bar over the page (`pageTools`).
+- **Setup and Add a page:** a title bar that stays while you scroll (`.gbar.mgbar`, from Hand) with Back, the title, "Start by hand" or "Add empty", and "Make it".
+- **Remove and reset:** the colour popup has Reset and Remove (Delete key on a circle too). `dropColour` in `design.js` moves what used the colour to the first one, in one undo step. Each group and each size has its own reset.
+- **Opening layouts:** 5 more from Ray's reference PDFs and pictures: One word, Dark photo, Text grid, Photo grid, Three lists. `MAKE_PROMPT` has a grid and page-rhythm part from the same references.
+- **Icons:** Make = palette, design files = layout (`i-design`), Edit = note-pencil (`i-edit`).
+- **File list:** folded by a narrow window, it opens again when the window is wide; folded by hand, it stays folded.
+- **References not seen:** the Instagram page and the Drive file could not be opened from the cloud machine.
+- **Still not done:** a run with a real AI model, and one on Windows.
+
 ## Open items
 
 - Ray's handwriting has messy 0: suggest raising it so E shows.
