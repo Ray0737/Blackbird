@@ -70,3 +70,12 @@ assert.ok(ys(T('ท่')[1])[1] < ys(T('ท่')[0])[0], 'tone mark touches the 
 const [nyo, u] = T('ญุ'); assert.ok(ys(u)[0] > ys(nyo)[1], 'below vowel overlaps the tail');
 console.log('thai ok');
 
+
+// style: slant leans letters, the font file is real TrueType (the full table checks live in Website - Coder/check-hand.mjs)
+const lean = s => s[0] - s[2]; // top x minus bottom x of a one-stroke glyph
+const S = st => layout('x', G, { size: 10, natural: false, join: 'none', style: st }).strokes[0];
+assert.ok(lean(S({ slant: 15, messy: 0 })) > lean(S({ messy: 0 })), 'slant does not lean');
+const { fontFile } = await import('../renderer/hand-font.js');
+const ttf = fontFile(G, 0.03);
+assert.strictEqual(new DataView(ttf.buffer).getUint32(0), 0x00010000, 'not a TrueType file');
+console.log('style + font ok');

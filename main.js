@@ -87,6 +87,13 @@ ipcMain.handle('bb:exportHandwriting', async (e, text) => {
   writeFileSync(r.filePath, String(text));
   return r.filePath;
 });
+ipcMain.handle('bb:exportFont', async (e, bytes) => {
+  if (!(bytes instanceof Uint8Array) || bytes.length > 50e6 || bytes[0] !== 0 || bytes[1] !== 1) throw new Error('bad font'); // TrueType starts 00 01 00 00
+  const r = await dialog.showSaveDialog(win, { defaultPath: join(app.getPath('downloads'), 'my-handwriting.ttf'), filters: [{ name: 'TrueType font', extensions: ['ttf'] }] });
+  if (r.canceled) return null;
+  writeFileSync(r.filePath, bytes);
+  return r.filePath;
+});
 ipcMain.handle('bb:pickHandwriting', async () => {
   const r = await dialog.showOpenDialog(win, { filters: [{ name: 'Handwriting export', extensions: ['json'] }], properties: ['openFile'] });
   if (r.canceled) return null;

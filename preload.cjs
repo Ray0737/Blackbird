@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('bb', {
   pickHandwriting: () => call('pickHandwriting'),
   saveHandwriting: text => call('saveHandwriting', text),
   exportHandwriting: text => call('exportHandwriting', text),
+  exportFont: bytes => call('exportFont', bytes),
   send: (key, text, opts) => call('send', key, text, opts),
   ai: () => call('ai'),
   setAi: v => call('setAi', v),

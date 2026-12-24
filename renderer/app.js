@@ -1,6 +1,6 @@
 // Blackbird page: PDF tabs, the handwritten lines on them, the AI's document tools, and Save.
 // Lines change only through each tab's doc (src/doc.js), so the AI's writes and the user's drags never clash.
-import { layout, pathD, readExport, fixThai, CELL } from './hand.js';
+import { layout, pathD, readExport, fixThai, CELL, STYLE } from './hand.js';
 import { createDoc } from '../src/doc.js';
 import { createChat, setEngines } from './chat.js';
 import { createHandEditor } from './hand-editor.js';
@@ -18,7 +18,8 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 // ---- handwriting: drawn in the HAND panel or imported from a pdf.html export. G is edited in place, never replaced.
 const G = {};
-let penR = 3.2 / 96;
+let penR = 3.2 / 96, styleV = { ...STYLE };
+const hwJSON = () => JSON.stringify({ v: 2, pen: penR, glyphs: G, style: styleV });
 const joinV = () => localStorage.getItem('bb-join') || 'en';
 const readFile = f => { try { return f && readExport(JSON.parse(f.text)); } catch { return null; } };
 function hwStatus() {
@@ -26,16 +27,16 @@ function hwStatus() {
   $('hwStat').textContent = 'No handwriting yet: draw it in Hand'; $('hwStat').hidden = !!keys.length; // only a warning, never a count
 }
 function useHandwriting(x) {
-  if (x) { Object.assign(G, x.glyphs); if (x.pen) penR = x.pen; }
+  if (x) { Object.assign(G, x.glyphs); if (x.pen) penR = x.pen; styleV = x.style; }
   hwStatus(); paintAll(); renderLines();
 }
 let hwT = 0;
 const hwChanged = () => { // every stroke: redraw, and keep Blackbird's own copy (debounced)
   hwStatus(); paintAll(); renderLines();
-  clearTimeout(hwT); hwT = setTimeout(() => bb.saveHandwriting(JSON.stringify({ v: 2, pen: penR, glyphs: G })), 500);
+  clearTimeout(hwT); hwT = setTimeout(() => bb.saveHandwriting(hwJSON()), 500);
 };
 $('join').value = joinV();
-$('join').onchange = e => { localStorage.setItem('bb-join', e.target.value); paintAll(); renderLines(); };
+$('join').onchange = e => { localStorage.setItem('bb-join', e.target.value); paintAll(); renderLines(); if (panel === 'hand') editor.render(); };
 dropdown($('join'), 'link');
 
 // ---- viewer: one pdf.js viewer, the active tab's PDF in it
@@ -79,7 +80,7 @@ async function openFiles(files) {
     // chats: every conversation on this PDF, { cid, sid (the CLI session to resume), title, at, log: chat items }
     const chats = st.chats?.length ? st.chats : st.session ? [{ cid: 'c0', sid: st.session, title: 'Earlier chat', at: Date.now(), log: [] }] : [];
     const t = { ...f, pdf, chats, cid: chats.some(c => c.cid === st.cid) ? st.cid : chats.at(-1)?.cid ?? null, fresh: new Set() };
-    t.doc = createDoc({ pages, lines: st.lines, glyphs: G, layoutFn: (text, g, o) => layout(text, G, { ...o, join: joinV() }) });
+    t.doc = createDoc({ pages, lines: st.lines, glyphs: G, layoutFn: (text, g, o) => layout(text, G, { ...o, join: joinV(), style: styleV }) });
     t.doc.onChange(() => { save(t); if (t === cur()) { paintAll(); renderLines(); } });
     t.chat = createChat($('chat'), {
       send: (text, opts) => {
@@ -140,7 +141,7 @@ const picked = new Set(); // every selected line; sel = the one clicked last
 const calc = v => `calc(var(--scale-factor)*${v}px)`;
 const sfOf = div => parseFloat(getComputedStyle(div).getPropertyValue('--scale-factor')) || 1;
 function render(n) {
-  const r = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0, join: joinV() });
+  const r = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0, join: joinV(), style: styleV });
   return { r, d: r.strokes.map(s => pathD(s)).join('') };
 }
 function paintNote(el, n) {
@@ -415,13 +416,15 @@ function setPanel(p) {
 }
 document.querySelector('.keys').onclick = e => { const k = e.target.closest('.key'); if (k) setPanel(k.dataset.p); };
 const editor = createHandEditor($('handSide'), $('handMain'), {
-  G, pen: () => penR, setPen: r => { penR = r; }, changed: hwChanged, joinOn: () => joinV() !== 'none',
+  G, pen: () => penR, setPen: r => { penR = r; }, changed: hwChanged, join: joinV,
+  style: () => styleV, setStyle: s => { styleV = s; hwChanged(); },
   importFile: async () => {
     const f = await bb.pickHandwriting(), x = readFile(f);
     if (!x) { if (f) { $('hwStat').textContent = 'That file is not a handwriting export'; $('hwStat').hidden = false; } return false; }
     useHandwriting(x); hwChanged(); return true;
   },
-  exportFile: () => bb.exportHandwriting(JSON.stringify({ v: 2, pen: penR, glyphs: G })),
+  exportFile: () => bb.exportHandwriting(hwJSON()),
+  fontFile: async () => { const { fontFile } = await import('./hand-font.js'); bb.exportFont(fontFile(G, penR)); },
 });
 
 // ---- the AI's tools: run on the tab the CLI turn belongs to, even when another tab is on screen
@@ -473,7 +476,7 @@ async function outBytes(t) {
   const { PDFDocument, rgb, LineCapStyle } = await import('../node_modules/pdf-lib/dist/pdf-lib.esm.min.js');
   const out = await PDFDocument.load(t.bytes, { ignoreEncryption: true }), pages = out.getPages();
   for (const n of t.doc.lines) {
-    const { strokes } = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0, join: joinV() });
+    const { strokes } = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0, join: joinV(), style: styleV });
     if (!strokes.length) continue;
     const vp = (await t.pdf.getPage(n.page)).getViewport({ scale: 1 });
     const d = strokes.map(s => pathD(s, (x, y) => { const [px, py] = vp.convertToPdfPoint(n.x + x, n.y + y); return [px, -py]; })).join('');

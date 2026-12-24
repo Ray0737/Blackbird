@@ -1,6 +1,6 @@
 // ponytail: copied from Website - Coder/hand.js (2026-12-23, commit fa9c338); upgrade = a shared package if the two copies drift
 // Handwriting engine: turns typed text into the user's own drawn glyph strokes. Pure functions, no DOM,
-// so pdf.html draws the result as SVG on screen and writes the same strokes into the saved PDF.
+// so blackbird.html draws the result as SVG on screen and writes the same strokes into the saved PDF.
 //
 // A glyph is drawn in a square cell, coordinates 0..1, y down. Guides: TOP 0.2, CAP 0.35, MID 0.5, BASE 0.7, DESC 0.86.
 // Store shape: { "ก": [ { s: [[x,y,x,y,...], ...], r?: 0.61, a?: [inX,inY,outX,outY] }, ... up to 4 variants ], "the": [...] }
@@ -19,6 +19,10 @@ const TALL = 'ปฝฟฬ';                  // consonants with a tall right st
 const TALL_SHIFT = 0.05;
 const JOIN_MAX = 0.35;                // longest gap a connector bridges, in cells
 const WOBBLE = { y: 0.003, scale: 0.012, slant: 0.03 }; // per-letter variation steps, so repeats don't look stamped
+// the hand's own style: slant in degrees (+ leans right), messy = how much each letter wobbles (0 = stamped, 1 = default),
+// word = word gap as a share of the default. Saved in the export file so every place writes the same way.
+export const STYLE = { slant: 0, messy: 1, word: 1 };
+export const STYLE_RANGE = { slant: [-25, 25], messy: [0, 3], word: [0.4, 3] };
 
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => String.fromCharCode(a + i)).join('');
 export const UPPER = 'ัิีึื็ํ';
@@ -121,9 +125,9 @@ function stackFractions(cs) {
 
 // pick a variant and the width for one cluster; k keeps the choice stable while the text is edited elsewhere.
 // sc = [scale, shift] for a raised or lowered letter, or null
-function measure(c, glyphs, k, missing, spacing, sc) {
+function measure(c, glyphs, k, missing, spacing, sc, word = 1) {
   const s = sc ? sc[0] : 1, m = { c, k, adv: 0, base: null, marks: [], sk: s, sy: sc ? sc[1] : 0 };
-  if (c.ch && (/\s/.test(c.ch) || c.ch === NBS)) m.adv = (c.ch === '\t' ? SPACE * 4 : SPACE) * s;
+  if (c.ch && (/\s/.test(c.ch) || c.ch === NBS)) m.adv = (c.ch === '\t' ? SPACE * 4 : SPACE) * s * word;
   else if (c.ch) {
     const list = glyphs[c.ch];
     if (list?.length) { const v = list[hash(k) % list.length], b = bbox(v); m.base = { v, b }; m.adv = Math.max(0.02, (b.x1 - b.x0 + GAP) * s + spacing); }
@@ -150,10 +154,11 @@ export function anchors(v) {
   return ss.length ? [ss[0][0], ss[0][1], ss.at(-1).at(-2), ss.at(-1).at(-1)] : null;
 }
 
-function draw(m, x, ly, out, natural) { // ly = the line's top, in cells
-  const h = hash(m.k), step = (sh, n) => natural ? ((h >>> sh) % (2 * n + 1)) - n : 0;
+function draw(m, x, ly, out, natural, st = STYLE) { // ly = the line's top, in cells
+  const h = hash(m.k), step = (sh, n) => natural ? (((h >>> sh) % (2 * n + 1)) - n) * st.messy : 0;
   const ty = ly - TRIM + step(8, 4) * WOBBLE.y + m.sy;            // tiny baseline wobble (+ raised/lowered)
-  const k = (1 + step(13, 2) * WOBBLE.scale) * m.sk, sl = step(18, 2) * WOBBLE.slant / 2; // a little size and lean
+  // a little size and lean per letter, on top of the hand's own slant
+  const k = (1 + step(13, 2) * WOBBLE.scale) * m.sk, sl = step(18, 2) * WOBBLE.slant / 2 + Math.tan(st.slant * Math.PI / 180);
   // marks share the base letter's transform, so stacks stay lined up
   const put = (s, dx, dy) => out.push(place(s, dx, dy, x, ty + GUIDES.base, k, sl));
   let right = x, ends = null;
@@ -192,7 +197,9 @@ function connector([x1, y1], [x2, y2]) {
 // text -> strokes in points, relative to the box's top-left. width = box width in points (Infinity = one line per paragraph).
 // spacing = extra gap between letters, in font sizes (negative packs them tighter); natural = small per-letter wobble
 // join = connectors between letters that touch: 'none', 'en' (English only) or 'all' (English and Thai)
-export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natural = true, join = 'en' }) {
+// style = { slant, messy, word } (see STYLE); missing keys take the default
+export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natural = true, join = 'en', style }) {
+  const st = { ...STYLE, ...style };
   text = mathMarks(text.replace(SAME_RE, c => SAME[c]), glyphs);
   const LH = text.includes(NUM) ? LINE * FRAC_LINE : LINE; // stacked fractions need taller lines
   const cell = size * CELL, W = width / cell;
@@ -217,7 +224,7 @@ export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natu
         if (SCRIPT[c.ch]) { modes.push(SCRIPT[c.ch]); return { skip: true, open: c.ch, adv: 0 }; }
         // nested parts multiply: v^2 in a numerator is a small copy of a small copy
         const sc = modes.reduce((a, [s, dy]) => [a[0] * s, a[1] + dy * a[0]], [1, 0]);
-        return measure(c, glyphs, k++, missing, spacing / CELL, modes.length ? sc : null);
+        return measure(c, glyphs, k++, missing, spacing / CELL, modes.length ? sc : null, st.word);
       }));
       const w = cs.reduce((a, c) => a + c.adv, 0);
       if (!word.trim()) { if (x > 0) x += w; continue; }      // spaces: none at the start of a line
@@ -239,7 +246,7 @@ export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natu
           const by = line * LH - TRIM + BAR, cx = x + c.w / 2; let half = 0;
           for (const [part, up] of [[c.num, true], [c.den, false]]) {
             const ink = []; let px = x;
-            for (const p of part) if (!p.skip) { draw(p, px, line * LH, ink, natural); px += p.adv; }
+            for (const p of part) if (!p.skip) { draw(p, px, line * LH, ink, natural, st); px += p.adv; }
             const e = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
             for (const st of ink) for (let i = 0; i < st.length; i += 2) { e.x0 = Math.min(e.x0, st[i]); e.x1 = Math.max(e.x1, st[i]); e.y0 = Math.min(e.y0, st[i + 1]); e.y1 = Math.max(e.y1, st[i + 1]); }
             if (!ink.length) continue;
@@ -252,7 +259,7 @@ export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natu
         }
         if (run) { c.sy += run.dy; if (/[A-Z0-9bdfhklt]/.test(c.c.ch)) run.tall = true; } // a tall subscript pushes the stacked one away
         if (x > 0 && x + c.adv > W) { line++; x = 0; }        // word wider than the box: break inside it
-        const n = strokes.length, ends = draw(c, x, line * LH, strokes, natural), sc = c.sk === 1 ? script(c.c.ch[0]) : null; // small letters never join
+        const n = strokes.length, ends = draw(c, x, line * LH, strokes, natural, st), sc = c.sk === 1 ? script(c.c.ch[0]) : null; // small letters never join
         if (prev && ends && prev.line === line && prev.sc === sc && joins(join, sc) && Math.hypot(ends.entry[0] - prev.exit[0], ends.entry[1] - prev.exit[1]) < JOIN_MAX)
           strokes.splice(n, 0, connector(prev.exit, ends.entry));
         prev = ends && { exit: ends.exit, line, sc: c.sk === 1 ? script(c.c.ch.at(-1)) : null };
@@ -275,16 +282,18 @@ export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natu
 const THAI_PUA = '\u0E10\u0E34\u0E35\u0E36\u0E37\u0E48\u0E49\u0E4A\u0E4B\u0E4C\u0E48\u0E49\u0E4A\u0E4B\u0E4C\u0E0D\u0E31\u0E4D\u0E47\u0E48\u0E49\u0E4A\u0E4B\u0E4C\u0E38\u0E39\u0E3A';
 export const fixThai = s => s.replace(/[\uF700-\uF71A]/g, c => THAI_PUA[c.charCodeAt(0) - 0xF700]).replace(/\u0E4D([\u0E48-\u0E4B]?)\u0E32/g, '$1\u0E33'); // nikhahit + aa = sara am
 
-// a handwriting export file: { v: 2, pen, glyphs } (v1 is the same; older exports are the bare glyph map).
+// a handwriting export file: { v: 2, pen, glyphs, style } (style is optional; v1 is the same; older exports are the bare glyph map).
 // Keys are letters, or drawn words up to 16 characters. a = join anchors [inX, inY, outX, outY].
 // It comes from outside, so accept only short keys with up to 4 versions of finite numbers. -> { glyphs, pen } or null
 const nums = (a, n) => Array.isArray(a) && (n === undefined ? a.length % 2 === 0 : a.length === n) && a.every(Number.isFinite);
 const validGlyphs = o => o && typeof o === 'object' && !Array.isArray(o) && Object.entries(o).every(([k, l]) => k !== '__proto__' && [...k].length >= 1 && [...k].length <= 16 && Array.isArray(l) && l.length <= 4
   && l.every(v => Array.isArray(v?.s) && v.s.every(s => nums(s)) && (v.r === undefined || Number.isFinite(v.r)) && (v.a === undefined || nums(v.a, 4))));
+// style: only the known keys, each a number inside its range; anything else is dropped
+export const readStyle = o => Object.fromEntries(Object.entries(STYLE_RANGE).filter(([k, [a, b]]) => Number.isFinite(o?.[k]) && o[k] >= a && o[k] <= b).map(([k]) => [k, o[k]]));
 export function readExport(o) {
   const glyphs = o?.glyphs ?? o, pen = o?.glyphs ? o.pen : undefined;
   if (!validGlyphs(glyphs) || (pen !== undefined && !(Number.isFinite(pen) && pen > 0 && pen < 0.2))) return null;
-  return { glyphs, pen };
+  return { glyphs, pen, style: { ...STYLE, ...readStyle(o?.style) } };
 }
 
 // one stroke -> smooth SVG/PDF path: midpoint quadratic curves. f maps a point (used to flip into PDF space)

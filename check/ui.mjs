@@ -151,6 +151,11 @@ try {
   const own = join(dir, 'handwriting.json');
   assert.ok(existsSync(own), 'own handwriting file not saved');
   assert.strictEqual(JSON.parse(readFileSync(own, 'utf8')).glyphs.A[0].s.length, 1);
+  // Try it writes the typed line in the hand; Slant is saved in the same file
+  await w.fill('#hTry', 'A A'); assert.strictEqual(await w.locator('#hTryOut path').count(), 2, 'Try it should draw both A');
+  await w.locator('[data-st="slant"]').fill('12'); await w.waitForTimeout(900);
+  assert.strictEqual(JSON.parse(readFileSync(own, 'utf8')).style.slant, 12, 'slant not saved');
+  assert.strictEqual(await w.isDisabled('#hTtf'), false, 'font button off with a letter drawn');
   await w.screenshot({ path: join(shots, 'blackbird-hand.png') });
 
   assert.ok(await w.$eval('#hSets button.on', b => { b.classList.add('done'); const c = getComputedStyle(b); return c.color !== c.backgroundColor; }), 'a done set is unreadable when active');
