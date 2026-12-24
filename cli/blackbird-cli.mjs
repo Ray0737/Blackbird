@@ -7,6 +7,7 @@
 //   node blackbird-cli.mjs svg "สวัสดีครับ" -o hello.svg [--size 16] [--width 240] [--spacing 0] [--color #111111] [--join en]
 //   node blackbird-cli.mjs info  homework.pdf
 //   node blackbird-cli.mjs text  homework.pdf [--page 1]
+//   node blackbird-cli.mjs image homework.pdf -o page1.png [--page 1]
 //   node blackbird-cli.mjs pdf   homework.pdf -o done.pdf --page 1 --x 72 --y 200 "คำตอบ"
 //   node blackbird-cli.mjs pdf   homework.pdf -o done.pdf --notes notes.json      (notes = [{ page, x, y, text, size?, width?, spacing?, color?, join? }])
 //   node blackbird-cli.mjs mcp   (MCP server on stdio, for Claude Code, Claude Desktop and other AI tools)
@@ -127,6 +128,20 @@ export async function writePdf(file, out, notes, hw, { overwrite = false } = {})
   return { out: dst, notes: placed, missing: [...missing] };
 }
 
+// a page as a PNG, so an AI can see a scanned page (no text) or check the handwriting it wrote into an output PDF
+export async function pdfImage(file, only, scale = 1.5) {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs'), { createCanvas } = await import('@napi-rs/canvas');
+  const fonts = join(dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json'))), 'standard_fonts') + '/'; // PDFs that name Helvetica & co. without embedding it
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(readFileSync(readPdf(file))), verbosity: 0, isEvalSupported: false, standardFontDataUrl: fonts }).promise;
+  try {
+    const page = await doc.getPage(num(only, 'page', 1, doc.numPages, 1)), vp = page.getViewport({ scale: num(scale, 'scale', 0.5, 4, 1.5) });
+    const cv = createCanvas(Math.ceil(vp.width), Math.ceil(vp.height)), cx = cv.getContext('2d');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); // PDFs draw on white paper; a PNG would be see-through
+    await page.render({ canvasContext: cx, viewport: vp }).promise;
+    return cv.toBuffer('image/png');
+  } finally { await doc.destroy(); }
+}
+
 // text lines with positions, so a caller can find where to write (blanks, questions, boxes)
 export async function pdfText(file, only) {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -181,6 +196,8 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { pdf: { type: 'string', description: 'Path to the PDF.' } }, required: ['pdf'] } },
   { name: 'pdf_text', description: 'Text lines of a PDF with positions (points from the page top-left), to find where answers go. Thai text is repaired.',
     inputSchema: { type: 'object', properties: { pdf: { type: 'string' }, page: { type: 'number', description: 'Only this page (1-based).' } }, required: ['pdf'] } },
+  { name: 'pdf_image', description: "A picture (PNG) of one PDF page. Use it to see a scanned page whose pdf_text is empty, and after pdf_write to check the handwriting in the output PDF: placement, overlaps, size. Pixels = points x 1.5.",
+    inputSchema: { type: 'object', properties: { pdf: { type: 'string', description: 'Path to the PDF (the input or an output of pdf_write).' }, page: { type: 'number', description: 'Page (1-based). Default 1.' } }, required: ['pdf'] } },
   { name: 'pdf_write', description: "Write text onto PDF pages in the user's own handwriting and save a new PDF. x, y = top-left of the writing box in points from the page's top-left corner.",
     inputSchema: { type: 'object', properties: {
       pdf: { type: 'string', description: 'Input PDF path.' },
@@ -216,7 +233,10 @@ function mcp(glyphArg) {
       if (method === 'ping') return send({ id, result: {} });
       if (method === 'tools/list') return send({ id, result: { tools: TOOLS } });
       if (method === 'tools/call') {
-        try { send({ id, result: { content: [{ type: 'text', text: JSON.stringify(await callTool(params?.name, params?.arguments, glyphArg), null, 2) }] } }); }
+        try {
+          if (params?.name === 'pdf_image') { const png = await pdfImage(params.arguments?.pdf, params.arguments?.page); return send({ id, result: { content: [{ type: 'image', data: png.toString('base64'), mimeType: 'image/png' }] } }); }
+          send({ id, result: { content: [{ type: 'text', text: JSON.stringify(await callTool(params?.name, params?.arguments, glyphArg), null, 2) }] } });
+        }
         catch (e) { send({ id, result: { content: [{ type: 'text', text: e.message }], isError: true } }); }
         return;
       }
@@ -239,6 +259,7 @@ async function main() {
   if (cmd === 'mcp') return mcp(o.glyphs);
   if (cmd === 'info') return print(await pdfInfo(rest[0] ?? ''));
   if (cmd === 'text') return print(await pdfText(rest[0] ?? '', o.page));
+  if (cmd === 'image') { if (!o.out) throw new Error('image needs -o file.png'); writeFileSync(resolve(o.out), await pdfImage(rest[0] ?? '', o.page)); return print({ out: resolve(o.out) }); }
   const hw = loadGlyphs(o.glyphs);
   if (cmd === 'status') return print(status(hw));
   if (cmd === 'svg') {

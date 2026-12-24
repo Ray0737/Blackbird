@@ -5,7 +5,7 @@ import { writeFileSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument, degrees } from 'pdf-lib';
-import { pageMap, toSvg, writePdf, pdfText } from './blackbird-cli.mjs';
+import { pageMap, toSvg, writePdf, pdfText, pdfImage } from './blackbird-cli.mjs';
 import { ALL } from '../renderer/hand.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'blackbird-cli-'));
@@ -54,7 +54,7 @@ try {
   assert.strictEqual(init.result.serverInfo.name, 'blackbird');
   srv.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
   const names = (await rpc('tools/list')).result.tools.map(t => t.name);
-  assert.deepStrictEqual(names.sort(), ['handwriting_status', 'handwriting_svg', 'pdf_info', 'pdf_text', 'pdf_write']);
+  assert.deepStrictEqual(names.sort(), ['handwriting_status', 'handwriting_svg', 'pdf_image', 'pdf_info', 'pdf_text', 'pdf_write']);
   const out = join(dir, 'out.pdf');
   const w = await rpc('tools/call', { name: 'pdf_write', arguments: { pdf, out, notes: [{ page: 1, x: 50, y: 110, text: 'คำตอบ 4' }, { page: 2, x: 20, y: 20, text: 'rotated' }] } });
   assert.ok(!w.result.isError, w.result.content[0].text);
@@ -62,6 +62,14 @@ try {
   assert.strictEqual((await PDFDocument.load(readFileSync(out))).getPageCount(), 4);
   const bad = await rpc('tools/call', { name: 'pdf_write', arguments: { pdf, out, notes: [{ page: 1, x: 50, y: 110, text: 'a', color: 'red' }] } });
   assert.ok(bad.result.isError && /color/.test(bad.result.content[0].text));
+  // pdf_image: a PNG of the output page, and the handwriting shows up as dark ink that the input page lacks
+  const img = await rpc('tools/call', { name: 'pdf_image', arguments: { pdf: out, page: 1 } }), c0 = img.result.content[0];
+  assert.ok(!img.result.isError && c0.type === 'image' && c0.mimeType === 'image/png', JSON.stringify(c0).slice(0, 200));
+  const { loadImage, createCanvas } = await import('@napi-rs/canvas');
+  const dark = async png => { const im = await loadImage(png), cv = createCanvas(im.width, im.height), cx = cv.getContext('2d'); cx.drawImage(im, 0, 0);
+    const d = cx.getImageData(0, 0, im.width, im.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] < 128; return n; };
+  assert.ok(await dark(Buffer.from(c0.data, 'base64')) > await dark(await pdfImage(pdf, 1)), 'no handwriting in the picture');
+  assert.ok((await rpc('tools/call', { name: 'pdf_image', arguments: { pdf, page: 99 } })).result.isError);
   srv.kill();
   // with no --glyphs it finds Blackbird's own copy in the app's data folder
   writeFileSync(join(dir, 'handwriting.json'), JSON.stringify({ v: 2, pen: 0.03, glyphs: { A: glyphs.A } }));

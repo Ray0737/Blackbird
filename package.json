@@ -13,6 +13,7 @@
     "dist": "electron-builder --win nsis --publish never"
   },
   "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
     "electron-updater": "6.8.11",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "4.10.38"
@@ -44,6 +45,10 @@
       "allowToChangeInstallationDirectory": true
     },
     "artifactName": "Blackbird-Setup.${ext}",
-    "publish": { "provider": "github", "owner": "Ray0737", "repo": "Blackbird" }
+    "publish": {
+      "provider": "github",
+      "owner": "Ray0737",
+      "repo": "Blackbird"
+    }
   }
 }

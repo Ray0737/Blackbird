@@ -97,7 +97,7 @@ node blackbird-cli.mjs status                     # which handwriting, how many 
 claude mcp add blackbird -s user -- node "C:/path/to/Blackbird/cli/blackbird-cli.mjs" mcp
 ```
 
-Tools: `handwriting_status`, `pdf_info`, `pdf_text` (lines with positions, to find where answers go), `pdf_write` (always a new file, never the input) and `handwriting_svg`. Run `node blackbird-cli.mjs --help` for the commands. To use it from your phone, start `claude --remote-control` on the PC in the folder with your PDFs and open that session in the Claude app; the work and the files stay on the PC.
+Tools: `handwriting_status`, `pdf_info`, `pdf_text` (lines with positions, to find where answers go), `pdf_image` (a PNG of a page, so the AI can see a scanned page and check its writing; rendered with `@napi-rs/canvas`), `pdf_write` (always a new file, never the input) and `handwriting_svg`. Run `node blackbird-cli.mjs --help` for the commands. To use it from your phone, start `claude --remote-control` on the PC in the folder with your PDFs and open that session in the Claude app; the work and the files stay on the PC.
 
 ## Where your data lives
 
