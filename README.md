@@ -84,6 +84,19 @@ Then:
 
 If you already have a handwriting export from the web version (`my-handwriting.json`), Blackbird picks it up from your Downloads folder. You can also import it from Hand.
 
+## Use it from an AI (CLI and MCP)
+
+`cli/blackbird-cli.mjs` writes in your handwriting without the app window, and doubles as an MCP server so Claude Code, Claude Desktop or another AI tool can fill PDFs for you. It reads the handwriting you drew in Blackbird (`%APPDATA%/blackbird/handwriting.json`), or `--glyphs file`, `HW_GLYPHS`, or the newest `my-handwriting*.json` in Downloads. It uses the same engine as the app (`renderer/hand.js`).
+
+```sh
+cd cli
+npm install
+node blackbird-cli.mjs status                     # which handwriting, how many letters drawn
+claude mcp add blackbird -s user -- node "C:/path/to/Blackbird/cli/blackbird-cli.mjs" mcp
+```
+
+Tools: `handwriting_status`, `pdf_info`, `pdf_text` (lines with positions, to find where answers go), `pdf_write` (always a new file, never the input) and `handwriting_svg`. Run `node blackbird-cli.mjs --help` for the commands. To use it from your phone, start `claude --remote-control` on the PC in the folder with your PDFs and open that session in the Claude app; the work and the files stay on the PC.
+
 ## Where your data lives
 
 Everything is in Electron's user-data folder (`%APPDATA%/blackbird` on Windows):
@@ -113,6 +126,7 @@ renderer/
   hand.js          the handwriting engine (layout, math, Thai marks)
   hand-editor.js   the Hand panel
 check/             checks (see below)
+cli/               blackbird-cli: the handwriting as a command line tool and MCP server (no window)
 ```
 
 ## Building the installer
@@ -129,6 +143,7 @@ This writes `dist/Blackbird-Setup.exe` (electron-builder, NSIS). The app icon is
 npm run check   # fast logic checks, no window: handwriting, math, documents, parsers, API loop, key storage
 npm run ui      # drives the real app with no AI: lines, selection, zoom, pages, Hand, chat history, AI settings
 npm run e2e     # one real Claude Code turn (uses your subscription)
+cd cli && npm run check   # the CLI and MCP server: page corners, text positions, writing, tools
 ```
 
 `npm run ui` uses a throwaway data folder, so it never touches your real handwriting or keys.

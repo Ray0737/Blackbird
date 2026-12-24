@@ -1,0 +1,14 @@
+{
+  "name": "blackbird-cli",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Blackbird's handwriting without the app: write text in your own handwriting onto a PDF or SVG. Also an MCP server for AI tools.",
+  "license": "MIT",
+  "bin": { "blackbird-cli": "blackbird-cli.mjs" },
+  "scripts": { "check": "node check-cli.mjs" },
+  "dependencies": {
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "4.10.38"
+  }
+}
