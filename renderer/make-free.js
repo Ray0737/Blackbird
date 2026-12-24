@@ -266,7 +266,7 @@ export function startEls(name, { w: W, h: H }, design) {
     }
   } else if (name === 'badge') {
     bg = 'ink'; const w = Math.min(inner, 940 * u), h = lh('sub') + lh('body') * 2 + 2 * pad, x = (W - w) / 2, y = (H - h) / 2, nw = 190 * u, g = 'card', p = { color: 'paper', bold: false, g };
-    I('photo', 0, 0, W, H); B('shade', 0, 0, W, H, { fill: '#000000', opacity: 0.55 }); B('card', x, y, w, h, { fill: 'accent', g });
+    I('photo', 0, 0, W, H); B('shade', 0, 0, W, H, { fill: '#000000', opacity: 0.55 }); B('card', x, y, w, h, { fill: 'ink', g });
     T('number', x + pad, y + (h - lh('title')) / 2, nw, 'title', '01', p); T('title', x + pad + nw, y + pad, w - 2 * pad - nw, 'sub', 'Name of the point', p); T('text', x + pad + nw, y + pad + lh('sub'), w - 2 * pad - nw, 'body', 'What it does, in one or two short lines.', p);
   } else if (name === 'tiers') {
     const down = tall || sq, h = H / 2, nx = down ? M : M + inner * 0.68, nw = W - M - nx, lead = lh('title') + lh('body'), note = lh('body') * (down ? 2 : 3); B('half', 0, h, W, H - h, { fill: 'ink' });
