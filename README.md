@@ -8,7 +8,7 @@ You draw your alphabet once. Then you open a PDF and ask, "answer all the questi
 
 Blackbird is a desktop app (Electron) that runs on your own computer. Your handwriting and your documents stay on your machine.
 
-**Download:** [Blackbird-Setup.exe for Windows](https://github.com/Ray0737/Blackbird/releases/latest) · **Project page:** [learnc0de.vercel.app/blackbird](https://learnc0de.vercel.app/blackbird), where you can also draw your handwriting in the browser.
+**Download:** [Blackbird-Setup.exe for Windows](https://github.com/Ray0737/Blackbird/releases/latest) · **Project page:** [learnc0de.vercel.app/solution/blackbird](https://learnc0de.vercel.app/solution/blackbird), where you can also draw your handwriting in the browser.
 
 ## What it does
 
