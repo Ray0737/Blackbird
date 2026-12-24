@@ -125,17 +125,19 @@ function stackFractions(cs) {
 
 // pick a variant and the width for one cluster; k keeps the choice stable while the text is edited elsewhere.
 // sc = [scale, shift] for a raised or lowered letter, or null
-function measure(c, glyphs, k, missing, spacing, sc, word = 1) {
+// used = the version each letter took last time, so the same letter never comes out twice in a row the same way ("ll", "000")
+const pickV = (list, h, ch, used) => { let i = h % list.length; if (list.length > 1 && used?.get(ch) === i) i = (i + 1) % list.length; used?.set(ch, i); return list[i]; };
+function measure(c, glyphs, k, missing, spacing, sc, word = 1, used) {
   const s = sc ? sc[0] : 1, m = { c, k, adv: 0, base: null, marks: [], sk: s, sy: sc ? sc[1] : 0 };
   if (c.ch && (/\s/.test(c.ch) || c.ch === NBS)) m.adv = (c.ch === '\t' ? SPACE * 4 : SPACE) * s * word;
   else if (c.ch) {
     const list = glyphs[c.ch];
-    if (list?.length) { const v = list[hash(k) % list.length], b = bbox(v); m.base = { v, b }; m.adv = Math.max(0.02, (b.x1 - b.x0 + GAP) * s + spacing); }
+    if (list?.length) { const v = pickV(list, hash(k), c.ch, used), b = bbox(v); m.base = { v, b }; m.adv = Math.max(0.02, (b.x1 - b.x0 + GAP) * s + spacing); }
     else { missing.add(c.ch); m.adv = MISSING * s; }
   }
   for (const mk of c.marks) {
     const list = glyphs[mk];
-    if (list?.length) m.marks.push({ ch: mk, v: list[hash(k + mk.charCodeAt(0)) % list.length] });
+    if (list?.length) m.marks.push({ ch: mk, v: pickV(list, hash(k + mk.charCodeAt(0)), mk, used) });
     else missing.add(mk);
   }
   return m;
@@ -201,9 +203,12 @@ function connector([x1, y1], [x2, y2]) {
 export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natural = true, join = 'en', style }) {
   const st = { ...STYLE, ...style };
   text = mathMarks(text.replace(SAME_RE, c => SAME[c]), glyphs);
+  // the letter x between two numbers ("12 x 3", "2x10^3") means times: draw the user's × if they drew one.
+  // ponytail: digits on both sides only, so 3x + 2 stays a letter; "3x2" meaning 3x² would turn into 3×2 (the prompt asks for x^2)
+  if (glyphs['×']?.length) text = text.replace(/(\d\s*)[xX](?=\s*\d)/g, '$1×');
   const LH = text.includes(NUM) ? LINE * FRAC_LINE : LINE; // stacked fractions need taller lines
   const cell = size * CELL, W = width / cell;
-  const missing = new Set(), strokes = [];
+  const missing = new Set(), strokes = [], used = new Map();
   const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null;
   let line = 0, maxX = 0, k = 0;
   const max = longest(glyphs);
@@ -224,7 +229,7 @@ export function layout(text, glyphs, { size, width = Infinity, spacing = 0, natu
         if (SCRIPT[c.ch]) { modes.push(SCRIPT[c.ch]); return { skip: true, open: c.ch, adv: 0 }; }
         // nested parts multiply: v^2 in a numerator is a small copy of a small copy
         const sc = modes.reduce((a, [s, dy]) => [a[0] * s, a[1] + dy * a[0]], [1, 0]);
-        return measure(c, glyphs, k++, missing, spacing / CELL, modes.length ? sc : null, st.word);
+        return measure(c, glyphs, k++, missing, spacing / CELL, modes.length ? sc : null, st.word, used);
       }));
       const w = cs.reduce((a, c) => a + c.adv, 0);
       if (!word.trim()) { if (x > 0) x += w; continue; }      // spaces: none at the start of a line

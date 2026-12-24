@@ -26,7 +26,7 @@ export function dropdown(sel, ico) {
     const menu = document.createElement('div');
     menu.className = 'ddmenu'; menu.setAttribute('role', 'listbox');
     menu.innerHTML = [...sel.options].map(o => `<button type="button" role="option" data-v="${o.value}" aria-selected="${o.selected}" class="${o.selected ? 'on' : ''}">${icon('check', 'tick')}<span>${o.textContent}</span></button>`).join('');
-    document.body.append(menu);
+    (btn.closest('dialog[open]') || document.body).append(menu); // inside a modal popup, or it sits under it
     const r = btn.getBoundingClientRect(), h = menu.offsetHeight;
     menu.style.minWidth = r.width + 'px';
     menu.style.left = Math.min(r.left, innerWidth - menu.offsetWidth - 4) + 'px';

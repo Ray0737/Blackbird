@@ -322,14 +322,14 @@ function rowHTML(n, i, np) {
       <span class="lbl">Ink</span><span class="inks">${INKS.map(c => inkHTML(c, n)).join('')}<i class="isep"></i>${PASTELS.map(c => inkHTML(c, n)).join('')}</span></div></div>`;
 }
 // an empty side panel says what to do first: open a PDF, and draw handwriting if there is none yet
-const noDocHTML = what => `<div class="nodoc">${icon('info')}<p>Open a PDF to ${what}.</p><button class="btn go" data-go="open">${icon('open')}Open a PDF</button>${Object.keys(G).length ? '' : `<p class="warn">${icon('alert')}No handwriting yet: draw it first.</p><button class="btn go" data-go="hand">${icon('pen')}Go to Hand</button>`}</div>`;
+const noDocHTML = () => `<div class="nodoc"><button class="link" data-go="open">Open a PDF first</button>${Object.keys(G).length ? '' : '<button class="link warn" data-go="hand">No handwriting yet: draw it in Hand</button>'}</div>`; // plain words, the words are the link
 document.addEventListener('click', e => { const g = e.target.closest('[data-go]')?.dataset.go; if (g === 'open') $('open').click(); else if (g === 'hand') setPanel('hand'); });
 let lq = '', lpg = 0; // Lines search text and page filter (0 = all pages)
 function renderLines() {
   const t = cur(), box = $('lineList');
   $('lines').querySelector('.lbar').hidden = !t;
   $('chatNone').hidden = !!t; $('lines').querySelector('.lbar').hidden = !t;
-  if (!t) { $('chatNone').innerHTML = noDocHTML('start a chat'); box.innerHTML = noDocHTML('see and edit its lines'); linesSig = ''; return; }
+  if (!t) { $('chatNone').innerHTML = box.innerHTML = noDocHTML(); linesSig = ''; return; }
   const np = t.pdf.numPages;
   $('lpgN').textContent = '/ ' + np; if (lpg > np) { lpg = 0; $('lpg').value = ''; } // another PDF may have fewer pages
   const sig = t.key + lq + '|' + lpg + t.doc.lines.map(l => l.id + l.page).join();
@@ -523,17 +523,30 @@ async function refreshAI() {
   setEngines(L); return a;
 }
 $('aiBtn').onclick = () => openAiSettings();
+// Settings: one page top to bottom, like the Coder site's (big title, section headings, outlined lists of rows)
+// theme tiles: a small drawing of this app in each theme's colours
+const tileSVG = ([, f, p, d, t, a, m]) => `<svg viewBox="0 0 150 90" aria-hidden="true"><rect width="150" height="90" rx="8" fill="${f}"/>${[14, 24].map((y, i) => `<rect x="6" y="${y}" width="8" height="6" rx="2" fill="${i ? m : a}"/>`).join('')}<rect x="20" y="6" width="30" height="78" rx="4" fill="${p}"/><rect x="25" y="14" width="18" height="3" rx="1.5" fill="${t}"/><rect x="25" y="22" width="14" height="3" rx="1.5" fill="${m}"/><rect x="54" y="6" width="56" height="78" rx="4" fill="${d}"/><rect x="68" y="16" width="28" height="62" rx="1" fill="#fff"/><rect x="72" y="24" width="16" height="2" fill="#1a1a1a"/><rect x="72" y="30" width="12" height="2" fill="#1a1a1a"/><rect x="114" y="6" width="30" height="78" rx="4" fill="${p}"/><rect x="124" y="14" width="16" height="7" rx="3" fill="${m}"/><rect x="118" y="72" width="22" height="7" rx="3" fill="${a}"/></svg>`;
+function paintPrefs() {
+  const { theme, lang } = bbPrefs.now;
+  $('tiles').innerHTML = Object.entries(bbPrefs.THEMES).map(([id, c]) => `<button type="button" class="tile${id === theme ? ' on' : ''}" data-t="${id}" aria-pressed="${id === theme}">${tileSVG(c)}<span class="nm"><span>${c[0]}</span>${id === theme ? '<small>In use</small>' : ''}</span></button>`).join('');
+  $('langSel').value = lang; dropdown($('langSel'), 'globe').paint();
+}
+$('tiles').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { bbPrefs.theme(b.dataset.t); paintPrefs(); } };
+$('langSel').onchange = () => { bbPrefs.lang($('langSel').value); paintPrefs(); };
 async function openAiSettings() {
+  paintPrefs();
   const a = await refreshAI(), d = $('aiSet');
   $('kA').value = $('kO').value = ''; delete $('kA').dataset.rm; delete $('kO').dataset.rm;
   $('kA').placeholder = a.anthropic ? 'Saved: type a new key to replace it' : 'sk-ant-…';
   $('kO').placeholder = a.openai ? 'Saved: type a new key to replace it' : 'sk-… (blank for a local server)';
   $('kBase').value = a.openaiBase; $('kM').value = a.openaiModels.join(', ');
-  $('kStat').textContent = `Claude Code: ${a.claude ? 'found' : 'not installed'} · OpenCode: ${a.opencode ? `found, ${ocList.length} models` : 'not installed'}`;
-  $('kMcp').value = await bb.mcpCommand(); $('kMcpCopy').textContent = 'Copy';
-  $('kErr').hidden = true; d.showModal();
+  $('kCC').textContent = a.claude ? 'Found on this PC' : 'Not installed';
+  $('kOC').textContent = a.opencode ? `Found on this PC · ${ocList.length} models` : 'Not installed';
+  $('kMcp').value = await bb.mcpCommand(); $('kMcpCopy').innerHTML = icon('copy'); $('kMcpCopy').title = 'Copy';
+  $('kErr').hidden = true; if (!d.open) d.showModal();
+  d.querySelector('.setmain').scrollTop = 0; // always opens at the top
 }
-$('kMcpCopy').onclick = async () => { await navigator.clipboard.writeText($('kMcp').value); $('kMcpCopy').textContent = 'Copied'; };
+$('kMcpCopy').onclick = async () => { await navigator.clipboard.writeText($('kMcp').value); $('kMcpCopy').innerHTML = icon('check'); $('kMcpCopy').title = 'Copied'; }; // the tick says it worked
 $('aiSet').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { const i = $(b.dataset.rm); i.value = ''; i.dataset.rm = '1'; i.placeholder = 'Will be removed when you save'; } });
 $('kSave').onclick = async () => {
   const key = i => i.dataset.rm ? '' : i.value.trim() || undefined; // blank = keep the saved one

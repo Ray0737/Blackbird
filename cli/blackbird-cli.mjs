@@ -202,7 +202,7 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {
       pdf: { type: 'string', description: 'Input PDF path.' },
       out: { type: 'string', description: 'Output PDF path (must differ from the input).' },
-      notes: { type: 'array', items: { type: 'object', properties: { page: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, text: { type: 'string', description: 'Text to write; \\n starts a new line.' }, ...STYLE }, required: ['page', 'x', 'y', 'text'] } },
+      notes: { type: 'array', items: { type: 'object', properties: { page: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, text: { type: 'string', description: 'Text to write; \\n starts a new line. Times is ×, never the letter x; powers as x^2, fractions as {top}/{bottom}.' }, ...STYLE }, required: ['page', 'x', 'y', 'text'] } },
     }, required: ['pdf', 'out', 'notes'] } },
   { name: 'handwriting_svg', description: "Write text in the user's handwriting to an SVG file.",
     inputSchema: { type: 'object', properties: { text: { type: 'string' }, out: { type: 'string', description: 'SVG file path.' }, ...STYLE }, required: ['text', 'out'] } },

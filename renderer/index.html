@@ -6,6 +6,7 @@
 <title>Blackbird</title>
 <link rel="stylesheet" href="../node_modules/pdfjs-dist/web/pdf_viewer.css">
 <link rel="stylesheet" href="style.css">
+<script src="prefs.js"></script>
 </head>
 <body>
 <!-- line icons: 24 grid, square ends, drawn with currentColor -->
@@ -45,6 +46,13 @@
     <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16zM12 8v4l3 2"/></symbol>
     <!-- gear: Lucide "settings" (ISC licence) -->
     <symbol id="i-gear" viewBox="0 0 24 24" stroke-linejoin="round" stroke-linecap="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <!-- eye, globe: Lucide "eye" and "globe" (ISC licence) -->
+    <symbol id="i-eye" viewBox="0 0 24 24" stroke-linejoin="round" stroke-linecap="round"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></symbol>
+    <!-- refresh: Lucide "refresh-cw" (ISC licence) -->
+    <symbol id="i-refresh" viewBox="0 0 24 24" stroke-linejoin="round" stroke-linecap="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+    <!-- spark: Lucide "sparkles" (ISC licence) -->
+    <symbol id="i-spark" viewBox="0 0 24 24" stroke-linejoin="round" stroke-linecap="round"><path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.13-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.13a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.13 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.13a.5.5 0 0 1-.96 0z"/><path d="M20 3v4M22 5h-4"/></symbol>
     <symbol id="i-ink" viewBox="0 0 24 24"><path d="M12 3l6 9a6 6 0 1 1-12 0z"/></symbol>
   </defs>
 </svg>
@@ -52,7 +60,7 @@
   <button class="on" data-v="files" role="tab" aria-selected="true" title="Files (Ctrl+E)" aria-label="Files"><svg class="i"><use href="#i-page"/></svg></button>
   <button data-v="hand" role="tab" aria-selected="false" title="Hand: draw your handwriting (Ctrl+3)" aria-label="Hand"><svg class="i"><use href="#i-pen"/></svg></button>
   <span class="gap"></span>
-  <button id="aiBtn" title="AI settings: engines and API keys" aria-label="AI settings"><svg class="i"><use href="#i-gear"/></svg></button>
+  <button id="aiBtn" title="Settings" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
 </nav>
 <aside id="side">
   <div class="shead"><b id="sideT">Files</b><span class="grow"></span><span id="handTools" class="tools" hidden></span><button class="btn ghost sm sq" id="open" title="Open a PDF (Ctrl+O)" aria-label="Open a PDF"><svg class="i"><use href="#i-plus"/></svg></button></div>
@@ -93,19 +101,41 @@
   <textarea id="edText" rows="4" aria-label="Line text"></textarea>
   <div class="row end"><button class="btn danger" value="del"><svg class="i"><use href="#i-trash"/></svg>Delete</button><span class="grow"></span><button class="btn" value="">Cancel</button><button class="btn primary" value="ok"><svg class="i"><use href="#i-check"/></svg>Save</button></div>
 </form></dialog>
-<dialog id="aiSet" class="pop wide"><form method="dialog">
-  <div class="pophead"><span>AI settings</span></div>
-  <p>Claude Code and OpenCode use their own sign-in. API keys are encrypted on this PC and only ever sent to that API.</p>
-  <div class="sec"><span class="lbl">Claude API</span></div>
-  <div class="fld"><span class="lbl">Key</span><input id="kA" type="password" autocomplete="off" spellcheck="false" aria-label="Claude API key"><button class="btn ghost sm danger" type="button" data-rm="kA">Remove</button></div>
-  <div class="sec"><span class="lbl">OpenAI-style API</span></div>
-  <div class="fld"><span class="lbl">Address</span><input id="kBase" spellcheck="false" aria-label="API address"><span></span></div>
-  <div class="fld"><span class="lbl">Key</span><input id="kO" type="password" autocomplete="off" spellcheck="false" aria-label="OpenAI-style API key"><button class="btn ghost sm danger" type="button" data-rm="kO">Remove</button></div>
-  <div class="fld"><span class="lbl">Models</span><input id="kM" spellcheck="false" placeholder="gpt-4o-mini, llama3.2" aria-label="Model names, comma separated"><span></span></div>
-  <div class="sec"><span class="lbl">Use from Claude Code (MCP)</span></div>
-  <div class="fld"><span class="lbl">Command</span><input id="kMcp" readonly spellcheck="false" aria-label="Command that adds Blackbird to Claude Code" title="Run it once in a terminal. Then Claude Code can write PDFs in your handwriting, also from your phone with claude --remote-control."><button class="btn ghost sm" type="button" id="kMcpCopy">Copy</button></div>
-  <p class="err" id="kErr" hidden></p>
-  <div class="row end"><span class="note2" id="kStat"></span><span class="grow"></span><button class="btn" value="">Cancel</button><button class="btn primary" type="button" id="kSave"><svg class="i"><use href="#i-check"/></svg>Save</button></div>
+<dialog id="aiSet" class="pop set" aria-label="Settings"><form method="dialog">
+  <button class="btn ghost sq setx" value="" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+  <div class="setmain">
+    <h1>Settings</h1>
+    <p class="lead">Look, language and the AI that writes for you</p>
+
+    <h2 class="ph" id="set-look">Theme</h2>
+    <div class="setlist"><div class="sr"><div class="st"><b>Colour theme</b><p>Changes right away. The PDF always stays white paper.</p></div></div></div>
+    <div class="tiles" id="tiles"></div>
+
+    <h2 class="ph">Language</h2>
+    <div class="setlist"><div class="sr"><div class="st"><b>Language</b><p>Menus and buttons. Your chats and PDFs stay as they are.</p></div><select id="langSel" aria-label="Language"><option value="en">English (EN)</option><option value="th">ไทย (TH)</option></select></div></div>
+
+    <h2 class="ph" id="set-ai">AI engines</h2>
+    <div class="setlist">
+      <div class="sr"><div class="st"><b>Claude Code</b><p>Uses its own sign-in.</p></div><span class="v" id="kCC"></span></div>
+      <div class="sr"><div class="st"><b>OpenCode</b><p>Uses its own sign-in.</p></div><span class="v" id="kOC"></span></div>
+    </div>
+    <h3>Claude API</h3>
+    <div class="setlist">
+      <div class="sr"><div class="st"><b>Key</b><p>Encrypted on this PC, only ever sent to that API.</p></div><div class="sc"><input id="kA" type="password" autocomplete="off" spellcheck="false" aria-label="Claude API key"><button class="btn soft danger sq" type="button" data-rm="kA" title="Remove the saved key" aria-label="Remove the saved key"><svg class="i"><use href="#i-trash"/></svg></button></div></div>
+    </div>
+    <h3>OpenAI-style API</h3>
+    <div class="setlist">
+      <div class="sr"><div class="st"><b>Address</b><p>OpenAI, or a local server such as Ollama.</p></div><div class="sc"><input id="kBase" spellcheck="false" aria-label="API address"></div></div>
+      <div class="sr"><div class="st"><b>Key</b><p>Encrypted on this PC. Leave blank for a local server.</p></div><div class="sc"><input id="kO" type="password" autocomplete="off" spellcheck="false" aria-label="OpenAI-style API key"><button class="btn soft danger sq" type="button" data-rm="kO" title="Remove the saved key" aria-label="Remove the saved key"><svg class="i"><use href="#i-trash"/></svg></button></div></div>
+      <div class="sr"><div class="st"><b>Models</b><p>Names, separated by commas.</p></div><div class="sc"><input id="kM" spellcheck="false" placeholder="gpt-4o-mini, llama3.2" aria-label="Model names, comma separated"></div></div>
+    </div>
+    <p class="err" id="kErr" hidden></p>
+    <div class="row end"><button class="btn primary" type="button" id="kSave"><svg class="i"><use href="#i-refresh"/></svg>Update Info</button></div>
+
+    <h2 class="ph" id="set-mcp">Claude Code (MCP)</h2>
+    <div class="setlist"><div class="sr"><div class="st"><b>Use from Claude Code</b><p>Run this once in a terminal. Then Claude Code can write PDFs in your handwriting, also from your phone with claude --remote-control.</p></div></div>
+      <div class="sr"><div class="sc wide"><input id="kMcp" readonly spellcheck="false" aria-label="Command that adds Blackbird to Claude Code"><button class="btn soft sq" type="button" id="kMcpCopy" title="Copy" aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button></div></div></div>
+  </div>
 </form></dialog>
 <div id="upd" class="upd" role="status" hidden><span id="updT"></span><button class="btn ghost sm" id="updLater">Later</button><button class="btn primary sm" id="updGo">Restart</button></div>
 <script type="module" src="app.js"></script>

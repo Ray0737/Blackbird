@@ -79,3 +79,17 @@ const { fontFile } = await import('../renderer/hand-font.js');
 const ttf = fontFile(G, 0.03);
 assert.strictEqual(new DataView(ttf.buffer).getUint32(0), 0x00010000, 'not a TrueType file');
 console.log('style + font ok');
+
+// versions: a letter drawn 2 ways never comes out the same way twice in a row
+const three = { l: [0.35, 0.45, 0.55].map(y => ({ s: [[0.1, y, 0.1, 0.7]] })) }; // versions differ in where the stroke starts
+const tops = layout('l'.repeat(40), three, { size: 10, natural: false, join: 'none' }).strokes.map(s => +s[1].toFixed(4));
+for (let i = 1; i < tops.length; i++) assert.notStrictEqual(tops[i], tops[i - 1], 'same version twice in a row at ' + i);
+// times: x between numbers draws the user's ×, but only when they drew one; a letter x stays x
+const TG = { ...G, '×': [{ s: [[0.1, 0.4, 0.3, 0.6]] }], '3': G['2'], '+': G['1'] };
+const n = (t, g) => layout(t, g, { size: 10, natural: false, join: 'none' }).strokes;
+assert.deepStrictEqual(n('2 x 5', TG), n('2 × 5', TG), '"2 x 5" is not drawn as 2 × 5');
+assert.deepStrictEqual(n('2x10', TG), n('2×10', TG), '"2x10" is not drawn as 2×10');
+assert.notDeepStrictEqual(n('2x + 1', TG), n('2× + 1', TG), 'the letter x in 2x + 1 became ×');
+assert.deepStrictEqual(n('2 x 5', G), n('2 x 5', G), 'no × drawn: keep the letter');
+assert.deepStrictEqual(layout('2 x 5', G, { size: 10 }).missing, [], 'asked for × the user never drew');
+console.log('versions + times ok');

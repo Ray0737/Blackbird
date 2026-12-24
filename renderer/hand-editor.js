@@ -61,15 +61,17 @@ export function createHandEditor(side, main, tools, { G, pen, setPen, changed, j
     cellPx = $('hGrid').querySelector('canvas')?.clientWidth || cellPx;
     for (const card of $('hGrid').querySelectorAll('.gcard')) paintCard(card);
   }
+  const css = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim(); // canvas colours follow the theme
+  addEventListener('bb-theme', () => main.querySelectorAll('.gcard').forEach(c => paintCard(c)));
   const guides = (x, W, H) => {
     for (const [k, y] of Object.entries(GUIDES)) {
-      x.strokeStyle = k === 'base' ? '#333' : '#202020'; x.lineWidth = 1; x.setLineDash(k === 'base' ? [] : [3, 3]);
+      x.strokeStyle = css(k === 'base' ? '--line2' : '--line'); x.lineWidth = 1; x.setLineDash(k === 'base' ? [] : [3, 3]);
       x.beginPath(); x.moveTo(0, Math.round(y * H) + .5); x.lineTo(W, Math.round(y * H) + .5); x.stroke();
     }
     x.setLineDash([]);
   };
   const ink = (x, strokes) => {
-    x.strokeStyle = '#f2f2f2'; x.lineWidth = pen(); x.lineCap = x.lineJoin = 'round';
+    x.strokeStyle = css('--fg'); x.lineWidth = pen(); x.lineCap = x.lineJoin = 'round';
     for (const s of strokes) { x.beginPath(); x.moveTo(s[0], s[1]); for (let i = 2; i < s.length; i += 2) x.lineTo(s[i], s[i + 1]); if (s.length === 2) x.lineTo(s[0] + 0.001, s[1]); x.stroke(); }
   };
   const showJoin = c => pts && joinOn() && !isMark(c) && /[A-Za-z\u0E01-\u0E5B]/.test(c);
@@ -78,14 +80,14 @@ export function createHandEditor(side, main, tools, { G, pen, setPen, changed, j
     const c = card.dataset.ch, cv = card.querySelector('canvas'), S = cellPx, dpr = devicePixelRatio || 1, x = cv.getContext('2d');
     if (cv.width !== Math.round(S * dpr)) cv.width = cv.height = Math.round(S * dpr);
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, S, S); guides(x, S, S);
-    x.font = `${0.42 * S}px "LINE Seed"`; x.fillStyle = '#1e2226';
+    x.font = `${0.42 * S}px "LINE Seed"`; x.fillStyle = css('--ghost');
     const bw = x.measureText(isMark(c) ? 'ก' : c).width, left = (S - bw) / 2;
     x.fillText(isMark(c) ? 'ก' + c : c, left, GUIDES.base * S);
     card.ghostR = (left + bw) / S;
     x.setTransform(dpr * S, 0, 0, dpr * S, 0, 0);
     ink(x, [...(G[c]?.[vi(c)]?.s || []), ...(live ? [live] : [])]);
     const a = showJoin(c) && !live && G[c]?.[vi(c)] && anchors(G[c][vi(c)]);
-    if (a) { x.lineWidth = 1.5 / S; x.strokeStyle = x.fillStyle = '#e5402f'; const q = 0.035; x.strokeRect(a[0] - q / 2, a[1] - q / 2, q, q); x.fillRect(a[2] - q / 2, a[3] - q / 2, q, q); }
+    if (a) { x.lineWidth = 1.5 / S; x.strokeStyle = x.fillStyle = css('--red'); const q = 0.035; x.strokeRect(a[0] - q / 2, a[1] - q / 2, q, q); x.fillRect(a[2] - q / 2, a[3] - q / 2, q, q); }
   }
   const point = (cv, e, h) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / (h ? r.height : r.width), (e.clientY - r.top) / r.height]; };
   const cardRow = card => { const c = card.dataset.ch; card.querySelector('.vars').innerHTML = varsHTML(c); card.querySelector('.st').classList.toggle('done', !!G[c]?.length); };
