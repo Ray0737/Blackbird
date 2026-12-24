@@ -205,26 +205,27 @@ try {
   await w.click('.chead [data-a="ai"]'); await w.click('[data-rm="kA"]'); await w.click('#kSave');
   await w.waitForFunction(() => !document.getElementById('aiSet').open);
   assert.ok(!JSON.parse(readFileSync(join(dir, 'ai.json'), 'utf8')).anthropic, 'Remove did not remove the key');
-  // Settings: a theme applies live and is remembered; TH translates the app and EN puts the English back
-  await w.click('#aiBtn'); assert.ok(await w.isVisible('#tiles')); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-settings.png') });
-  await w.locator('#set-mcp').scrollIntoViewIfNeeded(); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-mcp.png') }); await w.locator('#set-look').scrollIntoViewIfNeeded();
-  await w.click('.tile[data-t="light"]');
-  assert.strictEqual(await w.evaluate(() => [document.documentElement.dataset.theme, localStorage.getItem('bb-theme'), getComputedStyle(document.body).backgroundColor].join()), 'light,light,rgb(236, 236, 236)');
+  // Settings: TH translates the app and EN puts the English back
+  await w.click('#aiBtn'); assert.ok(await w.isVisible('#langSel + .dd')); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-settings.png') });
+  await w.locator('#set-mcp').scrollIntoViewIfNeeded(); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-mcp.png') });
+  await w.locator('.setmain h1').scrollIntoViewIfNeeded();
   await w.click('#langSel + .dd'); await w.click('.ddmenu [data-v="th"]'); await w.waitForTimeout(50);
   assert.strictEqual(await w.textContent('.setmain h1'), 'การตั้งค่า'); assert.strictEqual(await w.getAttribute('#save', 'title'), 'ส่งออก PDF พร้อมลายมือของคุณ (Ctrl+S)');
   await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-settings-th.png') });
   await w.click('#langSel + .dd'); await w.click('.ddmenu [data-v="en"]');
   assert.strictEqual(await w.textContent('.setmain h1'), 'Settings'); assert.strictEqual(await w.getAttribute('#save', 'title'), 'Export the PDF with your handwriting (Ctrl+S)');
-  await w.click('#langSel + .dd'); await w.click('.ddmenu [data-v="th"]'); await w.keyboard.press('Escape'); await w.screenshot({ path: join(shots, 'blackbird-light-th.png') });
-  await w.evaluate(() => bbPrefs.theme('light')); await w.click('#act [data-v="hand"]'); await w.waitForSelector('.gcard canvas'); await w.screenshot({ path: join(shots, 'blackbird-light-hand.png') }); await w.click('#act [data-v="files"]');
-  await w.evaluate(() => { bbPrefs.lang('en'); bbPrefs.theme('mono'); });
+  await w.click('#langSel + .dd'); await w.click('.ddmenu [data-v="th"]'); await w.keyboard.press('Escape'); await w.screenshot({ path: join(shots, 'blackbird-th.png') });
+  await w.evaluate(() => bbPrefs.lang('en'));
   await w.fill('.box textarea', 'hi'); await w.press('.box textarea', 'Enter'); // a local model that is not running: a clear error, no crash
   await w.waitForSelector('#chat .err', { timeout: 20000 });
   console.log('error shown:', await w.textContent('#chat .err'));
   // start page: closing the last PDF shows it under Recent, and a click opens it again
   await w.keyboard.press('Control+w'); await w.waitForSelector('#recent .rrow');
-  assert.match(await w.textContent('#chatNone'), /Open a PDF first/, 'empty chat panel says what to do');
-  await w.click('#act [data-v="hand"]'); await w.hover('#chatNone .link'); await w.locator('#right').screenshot({ path: join(shots, 'blackbird-nodoc.png') }); await w.click('#act [data-v="files"]');
+  assert.match(await w.textContent('#chatNone'), /Drop PDFs or a folder here/, 'empty chat panel says what to do');
+  await w.click('#act [data-v="hand"]'); await w.hover('#chatNone .link'); await w.locator('#right').screenshot({ path: join(shots, 'blackbird-nodoc.png') });
+  const yChat = (await w.locator('#chatNone .link').first().boundingBox()).y; await w.click('.keys [data-p="lines"]');
+  assert.strictEqual((await w.locator('#lineList .link').first().boundingBox()).y, yChat, 'Chat and Lines say "Open a PDF first" at the same height');
+  await w.locator('#right').screenshot({ path: join(shots, 'blackbird-nodoc-lines.png') }); await w.click('.keys [data-p="chat"]'); await w.click('#act [data-v="files"]');
   assert.match(await w.textContent('#recent .rrow'), /\.pdf/);
   await w.click('#recent .rrow .rname'); await w.waitForFunction(() => window.__bb.cur());
   assert.match(await w.evaluate(() => bb.openRecent('C:/Windows/win.ini').then(() => '', e => e.message)), /not in the recent list/);

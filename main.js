@@ -3,7 +3,7 @@
 import { app, BrowserWindow, ipcMain, dialog, safeStorage, Menu } from 'electron';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './src/store.js';
@@ -30,7 +30,10 @@ const PROMPT = "You fill the PDF that is open in Blackbird, in the user's handwr
   '2) the working, exactly one equation per line; 3) one short sentence that states the answer with its unit. ' +
   'Before writing, find the free space for the answer: from under the question to the next question or the page edge (page_text gives their positions). ' +
   'Every line must fit on one line inside that space: keep each equation short, and use the returned w and h to check. ' +
-  'If the lines do not all fit going down, start a second column to the right of the first, back at the top of the space, and continue there.';
+  'If the lines do not all fit going down, start a second column to the right of the first, back at the top of the space, and continue there. ' +
+  'Multiple choice (ก ข ค ง, A B C D) and tick boxes are answered with draw, not words: a circle mark around the chosen letter or choice, a tick in the box. ' +
+  'Graphs, number lines and simple diagrams are drawn with draw in free space: arrow lines as axes, each labelled with its unit, dots for points, a poly for a curve. ' +
+  'After drawing, look with page_image and fix anything that covers printed text.';
 
 let win = null, server = null, store = null;
 const token = randomBytes(24).toString('hex');
@@ -61,14 +64,25 @@ ipcMain.handle('bb:openPdf', async () => {
   const r = await dialog.showOpenDialog(win, { filters: [{ name: 'PDF', extensions: ['pdf'] }], properties: ['openFile', 'multiSelections'] });
   return r.canceled ? [] : r.filePaths.map(readPdf);
 });
+// a folder: the PDFs directly in it (not subfolders), by name.
+// ponytail: only the first 50, so a huge folder cannot freeze the app; upgrade = say how many were left out, or ask first
+const pdfsIn = dir => readdirSync(dir).filter(n => /\.pdf$/i.test(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  .map(n => join(dir, n)).filter(p => statSync(p).isFile()).slice(0, 50);
+ipcMain.handle('bb:openFolder', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+  return r.canceled ? [] : pdfsIn(r.filePaths[0]).map(readPdf);
+});
+// dropped on the window: PDFs and folders (each folder = its PDFs); anything else is skipped. 50 at most, as for a folder
+ipcMain.handle('bb:openPaths', (e, paths) => (Array.isArray(paths) ? paths : []).filter(p => typeof p === 'string' && existsSync(p))
+  .flatMap(p => statSync(p).isDirectory() ? pdfsIn(p) : /\.pdf$/i.test(p) && statSync(p).isFile() ? [p] : []).slice(0, 50).map(readPdf));
 ipcMain.handle('bb:recent', () => store.recent());
 ipcMain.handle('bb:openRecent', (e, path) => {
   if (!store.isRecent(path)) throw new Error('That file is not in the recent list');
   return [readPdf(path)];
 });
 ipcMain.handle('bb:forgetRecent', (e, path) => store.forgetRecent(path));
-// test hook: BB_OPEN=path opens that PDF at start
-ipcMain.handle('bb:initialFiles', () => process.env.BB_OPEN ? [readPdf(process.env.BB_OPEN)] : []);
+// test hook: BB_OPEN=path opens that PDF (or every PDF in that folder) at start
+ipcMain.handle('bb:initialFiles', () => { const p = process.env.BB_OPEN; return !p ? [] : statSync(p).isDirectory() ? pdfsIn(p).map(readPdf) : [readPdf(p)]; });
 ipcMain.handle('bb:loadState', (e, key) => store.loadState(key));
 ipcMain.handle('bb:saveState', (e, key, state) => store.saveState(key, state));
 ipcMain.handle('bb:savePdf', async (e, name, bytes) => {

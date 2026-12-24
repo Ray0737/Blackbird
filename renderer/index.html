@@ -63,7 +63,7 @@
   <button id="aiBtn" title="Settings" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
 </nav>
 <aside id="side">
-  <div class="shead"><b id="sideT">Files</b><span class="grow"></span><span id="handTools" class="tools" hidden></span><button class="btn ghost sm sq" id="open" title="Open a PDF (Ctrl+O)" aria-label="Open a PDF"><svg class="i"><use href="#i-plus"/></svg></button></div>
+  <div class="shead"><b id="sideT">Files</b><span class="grow"></span><span id="handTools" class="tools" hidden></span><button class="btn ghost sm sq" id="open" title="Open a PDF (Ctrl+O)" aria-label="Open a PDF"><svg class="i"><use href="#i-plus"/></svg></button><button class="btn ghost sm sq" id="openDir" title="Open a folder of PDFs" aria-label="Open a folder of PDFs"><svg class="i"><use href="#i-open"/></svg></button></div>
   <div id="files" class="panel" aria-label="Files">
     <h2>Open</h2><div id="openList"></div>
   </div>
@@ -82,7 +82,7 @@
       <i class="zsep"></i>
       <button class="btn sq" id="zOut" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out"><svg class="i"><use href="#i-minus"/></svg></button><input class="num" id="zPct" inputmode="numeric" aria-label="Zoom percent" title="Type a zoom and press Enter"><span class="unit">%</span><button class="btn sq" id="zIn" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in"><svg class="i"><use href="#i-plus"/></svg></button><button class="btn sq" id="zFit" title="Fit to width" aria-label="Fit to width"><svg class="i"><use href="#i-fit"/></svg></button></div>
     <div id="handMain" hidden></div>
-    <div id="empty"><div class="start"><button id="open2" class="openbox"><svg class="i"><use href="#i-open"/></svg><span>Open a PDF</span><kbd>Ctrl+O</kbd></button><div id="recent"></div></div></div>
+    <div id="empty"><div class="start"><div id="drop" class="drop"><svg class="i"><use href="#i-page"/></svg><b>Drop PDFs or a folder here</b><p>Or <button class="link" id="open2">choose a PDF</button> or <button class="link" id="openDir2">open a folder</button> <kbd>Ctrl+O</kbd></p></div><div id="recent"></div></div></div>
   </div>
 </section>
 <div id="grip" title="Drag to resize"></div>
@@ -105,11 +105,7 @@
   <button class="btn ghost sq setx" value="" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
   <div class="setmain">
     <h1>Settings</h1>
-    <p class="lead">Look, language and the AI that writes for you</p>
-
-    <h2 class="ph" id="set-look">Theme</h2>
-    <div class="setlist"><div class="sr"><div class="st"><b>Colour theme</b><p>Changes right away. The PDF always stays white paper.</p></div></div></div>
-    <div class="tiles" id="tiles"></div>
+    <p class="lead">Language and the AI that writes for you</p>
 
     <h2 class="ph">Language</h2>
     <div class="setlist"><div class="sr"><div class="st"><b>Language</b><p>Menus and buttons. Your chats and PDFs stay as they are.</p></div><select id="langSel" aria-label="Language"><option value="en">English (EN)</option><option value="th">ไทย (TH)</option></select></div></div>

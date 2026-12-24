@@ -1,5 +1,5 @@
-// Theme and language: a classic script in <head>, so the saved look is set before anything draws.
-// Both apply live (no reload), because a reload would close the open PDFs.
+// Language: a classic script in <head>, so the saved one is set before anything draws.
+// It applies live (no reload), because a reload would close the open PDFs.
 // ponytail: Thai is a word list matched against whole text nodes and title/placeholder/aria-label, kept up to date by
 // a MutationObserver, so the app's code stays English. Ceiling: a string not listed here stays English; add it to TH or RX.
 (() => {
@@ -7,19 +7,11 @@
   const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   const root = document.documentElement;
 
-  // Settings tiles: name, then frame, panel, document, text, accent, faint, then one line about it
-  const THEMES = {
-    mono: ['Mono', '#0a0a0a', '#121212', '#181818', '#ececec', '#ececec', '#5e5e5e', 'Dark greys with white highlights. Easy on the eyes at night.'],
-    claude: ['Claude', '#0f0f0e', '#141413', '#1a1a19', '#f5f4ee', '#d97757', '#7d7c75', 'Warm near-black with one orange, like the Claude app.'],
-    light: ['Light', '#ececec', '#ffffff', '#f5f5f5', '#111111', '#111111', '#9a9a9a', 'White panels on light grey, black text. Best in daylight.'],
-  };
-  const theme = t => { if (!THEMES[t]) t = 'mono'; root.dataset.theme = t; put('bb-theme', t); dispatchEvent(new Event('bb-theme')); };
-  root.dataset.theme = THEMES[get('bb-theme')] ? get('bb-theme') : 'mono';
 
   const TH = {
     // shell
     'Files': 'ไฟล์', 'Hand': 'ลายมือ', 'Chat': 'แชท', 'Lines': 'บรรทัด', 'Export': 'ส่งออก', 'Open': 'เปิดอยู่', 'Recent': 'ล่าสุด',
-    'Open a PDF': 'เปิด PDF', 'Open a PDF (Ctrl+O)': 'เปิด PDF (Ctrl+O)', 'Settings': 'การตั้งค่า', 'Views': 'มุมมอง', 'Panels': 'แผง',
+    'Open a PDF': 'เปิด PDF', 'Open a folder': 'เปิดโฟลเดอร์', 'Drop PDFs or a folder here': 'ลาก PDF หรือโฟลเดอร์มาวางที่นี่', 'Or': 'หรือ', 'or': 'หรือ', 'choose a PDF': 'เลือก PDF', 'Drop PDFs or a folder here, or': 'ลาก PDF หรือโฟลเดอร์มาวางที่นี่ หรือ', 'open a folder': 'เปิดโฟลเดอร์', 'Open a folder of PDFs': 'เปิดโฟลเดอร์ PDF', 'Open a PDF (Ctrl+O)': 'เปิด PDF (Ctrl+O)', 'Settings': 'การตั้งค่า', 'Views': 'มุมมอง', 'Panels': 'แผง',
     'Document': 'เอกสาร', 'Open PDFs': 'PDF ที่เปิดอยู่', 'My handwriting': 'ลายมือของฉัน', 'Drag to resize': 'ลากเพื่อปรับขนาด',
     'Files (Ctrl+E)': 'ไฟล์ (Ctrl+E)', 'Hand: draw your handwriting (Ctrl+3)': 'ลายมือ: วาดลายมือของคุณ (Ctrl+3)',
     'Chat (Ctrl+1)': 'แชท (Ctrl+1)', 'Lines (Ctrl+2)': 'บรรทัด (Ctrl+2)', 'Export the PDF with your handwriting (Ctrl+S)': 'ส่งออก PDF พร้อมลายมือของคุณ (Ctrl+S)',
@@ -60,17 +52,11 @@
     'Bullet & ตัวเลข': 'สัญลักษณ์หัวข้อ & ตัวเลข', 'Greek': 'กรีก', 'Math': 'คณิตศาสตร์',
     // settings
     'Close': 'ปิด', 'Close (Esc)': 'ปิด (Esc)', 'Settings pages': 'หน้าการตั้งค่า', 'Appearance': 'รูปลักษณ์', 'AI engines': 'เอนจิน AI',
-    'Claude Code (MCP)': 'Claude Code (MCP)', 'Theme': 'ธีม', 'Colour theme': 'ธีมสี', 'Pick a look. The PDF always stays white paper.': 'เลือกรูปลักษณ์ ส่วน PDF ยังเป็นกระดาษขาวเสมอ',
-    'Open a PDF first': 'เปิด PDF ก่อน', 'In use': 'ใช้อยู่', 'Light': 'สว่าง', 'Update Info': 'อัปเดตข้อมูล',
-    'Look, language and the AI that writes for you': 'หน้าตา ภาษา และ AI ที่เขียนให้คุณ', 'Uses its own sign-in.': 'ใช้การลงชื่อเข้าใช้ของตัวเอง',
+    'Claude Code (MCP)': 'Claude Code (MCP)', 'Open a PDF first': 'เปิด PDF ก่อน', 'Update Info': 'อัปเดตข้อมูล',
+    'Language and the AI that writes for you': 'ภาษา และ AI ที่เขียนให้คุณ', 'Uses its own sign-in.': 'ใช้การลงชื่อเข้าใช้ของตัวเอง',
     'Encrypted on this PC, only ever sent to that API.': 'เข้ารหัสไว้บนเครื่องนี้ ส่งไปที่ API นั้นเท่านั้น', 'OpenAI, or a local server such as Ollama.': 'OpenAI หรือเซิร์ฟเวอร์ในเครื่อง เช่น Ollama',
     'Encrypted on this PC. Leave blank for a local server.': 'เข้ารหัสไว้บนเครื่องนี้ ว่างไว้สำหรับเซิร์ฟเวอร์ในเครื่อง', 'Names, separated by commas.': 'ชื่อโมเดล คั่นด้วยจุลภาค',
     'Remove the saved key': 'ลบคีย์ที่บันทึกไว้',
-    'Changes right away. The PDF always stays white paper.': 'เปลี่ยนทันที ส่วน PDF ยังเป็นกระดาษขาวเสมอ',
-    'Dark greys with white highlights. Easy on the eyes at night.': 'เทาเข้มกับไฮไลต์สีขาว สบายตาตอนกลางคืน',
-    'Warm near-black with one orange, like the Claude app.': 'ดำอมอุ่นกับสีส้มหนึ่งสี แบบแอป Claude',
-    'White panels on light grey, black text. Best in daylight.': 'แผงสีขาวบนพื้นเทาอ่อน ตัวหนังสือดำ เหมาะกับตอนกลางวัน',
-    'Changes right away and stays on this PC. The PDF always stays white paper.': 'เปลี่ยนทันทีและจำไว้ในเครื่องนี้ ส่วน PDF ยังเป็นกระดาษขาวเสมอ',
     'Menus, buttons and tips. Your chats, lines and PDFs stay as they are.': 'เมนู ปุ่ม และคำแนะนำ ส่วนแชท บรรทัด และ PDF ของคุณไม่เปลี่ยน',
     'Look': 'รูปลักษณ์', 'Interface language': 'ภาษาของแอป', 'Language': 'ภาษา', 'Menus and buttons. Your chats and PDFs stay as they are.': 'เมนูและปุ่ม ส่วนแชทและ PDF ของคุณไม่เปลี่ยน',
     'Claude Code and OpenCode use their own sign-in. API keys are encrypted on this PC and only ever sent to that API.': 'Claude Code และ OpenCode ใช้การลงชื่อเข้าใช้ของตัวเอง คีย์ API ถูกเข้ารหัสไว้บนเครื่องนี้และส่งไปที่ API นั้นเท่านั้น',
@@ -143,5 +129,5 @@
   }
   lang(get('bb-lang') === 'th' ? 'th' : 'en');
 
-  window.bbPrefs = { THEMES, theme, lang, get now() { return { theme: root.dataset.theme, lang: root.lang }; }, tr };
+  window.bbPrefs = { lang, get now() { return { lang: root.lang }; }, tr };
 })();

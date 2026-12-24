@@ -1,11 +1,11 @@
 // Self-check for blackbird-cli: node check-cli.mjs (from this folder)
 import assert from 'assert';
 import { spawn } from 'node:child_process';
-import { writeFileSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { writeFileSync, readFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument, degrees } from 'pdf-lib';
-import { pageMap, toSvg, writePdf, pdfText, pdfImage } from './blackbird-cli.mjs';
+import { pageMap, toSvg, writePdf, pdfText, pdfImage, pdfList } from './blackbird-cli.mjs';
 import { ALL } from '../renderer/hand.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'blackbird-cli-'));
@@ -44,6 +44,19 @@ try {
   // refuses to overwrite the input, and checks pages
   await assert.rejects(writePdf(pdf, pdf, [{ page: 1, x: 1, y: 1, text: 'a' }], hw), /same file/);
   await assert.rejects(writePdf(pdf, join(dir, 'o.pdf'), [{ page: 9, x: 1, y: 1, text: 'a' }], hw), /page/);
+  // drawings: a circle mark writes ink, its box is reported, bad shapes and a missing box are refused
+  const dw = await writePdf(pdf, join(dir, 'd.pdf'), [{ page: 1, x: 40, y: 80, w: 30, h: 20, shapes: [{ mark: 'circle' }] }], hw);
+  assert.deepStrictEqual([dw.notes[0].width, dw.notes[0].height], [30, 20]);
+  assert.ok(readFileSync(join(dir, 'd.pdf')).length > readFileSync(pdf).length, 'drawing wrote nothing');
+  await assert.rejects(writePdf(pdf, join(dir, 'd.pdf'), [{ page: 1, x: 1, y: 1, w: 30, h: 20, shapes: [{ mark: 'star' }] }], hw), /circle, tick/);
+  await assert.rejects(writePdf(pdf, join(dir, 'd.pdf'), [{ page: 1, x: 1, y: 1, shapes: [{ mark: 'tick' }] }], hw), /w and h/);
+  // pdf_list: the PDFs directly in a folder, by name, with page counts and whether they have text
+  const fold = join(dir, 'hw'); mkdirSync(join(fold, 'sub'), { recursive: true });
+  const one = await PDFDocument.create(); one.addPage(); writeFileSync(join(fold, 'b10.pdf'), await one.save()); writeFileSync(join(fold, 'sub', 'x.pdf'), await one.save());
+  writeFileSync(join(fold, 'a2.pdf'), readFileSync(pdf)); writeFileSync(join(fold, 'notes.txt'), 'hi'); writeFileSync(join(fold, 'b9.PDF'), await one.save());
+  const ls = await pdfList(fold);
+  assert.deepStrictEqual(ls.pdfs.map(p => [p.name, p.pages, p.hasText]), [['a2.pdf', 4, true], ['b9.PDF', 1, false], ['b10.pdf', 1, false]]);
+  await assert.rejects(pdfList(join(dir, 'nope')), /Folder not found/);
 
   // MCP: initialize, list tools, write onto the PDF, file grows
   const srv = spawn(process.execPath, ['blackbird-cli.mjs', 'mcp', '--glyphs', gfile], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -54,7 +67,7 @@ try {
   assert.strictEqual(init.result.serverInfo.name, 'blackbird');
   srv.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
   const names = (await rpc('tools/list')).result.tools.map(t => t.name);
-  assert.deepStrictEqual(names.sort(), ['handwriting_status', 'handwriting_svg', 'pdf_image', 'pdf_info', 'pdf_text', 'pdf_write']);
+  assert.deepStrictEqual(names.sort(), ['handwriting_status', 'handwriting_svg', 'pdf_image', 'pdf_info', 'pdf_list', 'pdf_text', 'pdf_write']);
   const out = join(dir, 'out.pdf');
   const w = await rpc('tools/call', { name: 'pdf_write', arguments: { pdf, out, notes: [{ page: 1, x: 50, y: 110, text: 'คำตอบ 4' }, { page: 2, x: 20, y: 20, text: 'rotated' }] } });
   assert.ok(!w.result.isError, w.result.content[0].text);

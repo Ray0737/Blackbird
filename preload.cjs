@@ -1,9 +1,12 @@
 // The only bridge between the page and the main process: window.bb
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (ch, ...a) => ipcRenderer.invoke('bb:' + ch, ...a);
 
 contextBridge.exposeInMainWorld('bb', {
   openPdf: () => call('openPdf'),
+  openFolder: () => call('openFolder'),
+  pathOf: f => webUtils.getPathForFile(f), // a dropped file's path on disk
+  openPaths: paths => call('openPaths', paths),
   initialFiles: () => call('initialFiles'),
   recent: () => call('recent'),
   openRecent: path => call('openRecent', path),

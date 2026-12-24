@@ -21,7 +21,7 @@ const call = async (name, args) => { calls.push([name, args]); if (name === 'pag
   await runApi({ kind: 'anthropic', key: 'sk-test', model: 'claude-sonnet-5-5', system: 'SYS', messages, text: 'go', call, onItem: i => items.push(i), fetchFn: fn });
   assert.strictEqual(sent[0].url, 'https://api.anthropic.com/v1/messages');
   assert.strictEqual(sent[0].headers['x-api-key'], 'sk-test'); assert.strictEqual(sent[0].body.system, 'SYS');
-  assert.deepStrictEqual(sent[0].body.tools.map(t => t.name), ['doc_info', 'page_text', 'page_image', 'write_line', 'edit_line', 'delete_line']);
+  assert.deepStrictEqual(sent[0].body.tools.map(t => t.name), ['doc_info', 'page_text', 'page_image', 'write_line', 'edit_line', 'delete_line', 'draw']);
   assert.ok(sent[0].body.tools[0].input_schema, 'Anthropic wants input_schema');
   assert.deepStrictEqual(items.map(i => i.kind), ['text', 'tool', 'toolResult', 'tool', 'toolResult', 'tool', 'toolResult', 'text', 'done']);
   assert.deepStrictEqual(items.filter(i => i.kind === 'toolResult').map(i => i.ok), [true, true, false]);

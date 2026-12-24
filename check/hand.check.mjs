@@ -93,3 +93,38 @@ assert.notDeepStrictEqual(n('2x + 1', TG), n('2× + 1', TG), 'the letter x in 2x
 assert.deepStrictEqual(n('2 x 5', G), n('2 x 5', G), 'no × drawn: keep the letter');
 assert.deepStrictEqual(layout('2 x 5', G, { size: 10 }).missing, [], 'asked for × the user never drew');
 console.log('versions + times ok');
+
+// natural writing: one drawn version still comes out a little different each time (a bend, not only size and lean),
+// and nothing changes at messy 0 or from one call to the next
+{
+  const STR = { l: [{ s: [[0.1, 0.35, 0.1, 0.5, 0.1, 0.7]] }] }; // a dead straight stroke: size and lean keep it straight, a bend does not
+  const run = m => layout('l'.repeat(12), STR, { size: 10, join: 'none', style: { messy: m } }).strokes;
+  const off = s => Math.abs((s[2] - s[0]) * (s[5] - s[1]) - (s[3] - s[1]) * (s[4] - s[0])); // twice the triangle area of the 3 points
+  assert.ok(run(1).some(s => off(s) > 0.05), 'copies of one version are not bent');
+  assert.ok(run(0).every(s => off(s) < 1e-9), 'messy 0 must stay exact');
+  assert.deepStrictEqual(run(1), run(1), 'the same text must draw the same strokes every time');
+}
+console.log('natural ok');
+
+// drawings: marks and figures fill their box, labels use the user's letters, bad shapes are refused in plain words
+{
+  const { sketch, checkShapes } = await import('../renderer/hand.js');
+  const inBox = (r, w, h) => r.strokes.flat().every((v, i) => i % 2 ? v > -0.1 * h && v < 1.1 * h : v > -0.1 * w && v < 1.1 * w);
+  for (const mark of ['circle', 'tick', 'cross', 'underline']) {
+    const r = sketch([{ mark }], 40, 20, G, { seed: 'L1' });
+    assert.ok(r.strokes.length && inBox(r, 40, 20), mark + ' not inside its box');
+  }
+  const ring = sketch([{ mark: 'circle' }], 40, 20, G, { seed: 'L1' }).strokes[0];
+  assert.ok(Math.hypot(ring[0] - ring.at(-2), ring[1] - ring.at(-1)) > 0.5, 'a hand circle should not close exactly');
+  const graph = [{ line: [0.1, 0.9, 0.1, 0.05], arrow: true }, { line: [0.1, 0.9, 0.95, 0.9], arrow: true }, { poly: [0.1, 0.9, 0.5, 0.5, 0.9, 0.2] }, { dot: [0.5, 0.5] }, { text: 'x', x: 0.9, y: 0.92, size: 8 }, { oval: [0.5, 0.5, 0.2, 0.2] }];
+  const g = sketch(graph, 200, 120, G, { seed: 'L2' });
+  assert.ok(inBox(g, 200, 120), 'graph strokes outside the box');
+  assert.strictEqual(g.strokes.length, 2 * 3 + 1 + 1 + 1 + 1, 'two arrows (line + 2 head strokes), a poly, a dot, a label, an oval');
+  assert.deepStrictEqual(g, sketch(graph, 200, 120, G, { seed: 'L2' }), 'same drawing must redraw the same');
+  assert.notDeepStrictEqual(g.strokes[0], sketch(graph, 200, 120, G, { seed: 'L3' }).strokes[0], 'another drawing should wobble its own way');
+  assert.deepStrictEqual(sketch([{ text: 'q', x: 0, y: 0 }], 50, 50, G).missing, ['q']);
+  for (const [bad, msg] of [[[], /1 to 200 shapes/], [[{ mark: 'star' }], /circle, tick, cross or underline/], [[{ line: [0, 0, 1] }], /line needs 4 numbers/],
+    [[{ dot: [0, 9] }], /from -0.5 to 1.5/], [[{ blob: 1 }], /one of mark, line, poly, oval, dot, text/], [[{ text: '', x: 0, y: 0 }], /text must be 1 to 200/], [[{ line: [0, 0, 1, 1], mark: 'tick' }], /one of/]])
+    assert.throws(() => checkShapes(bad), msg);
+}
+console.log('drawings ok');

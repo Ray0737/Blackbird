@@ -61,8 +61,7 @@ export function createHandEditor(side, main, tools, { G, pen, setPen, changed, j
     cellPx = $('hGrid').querySelector('canvas')?.clientWidth || cellPx;
     for (const card of $('hGrid').querySelectorAll('.gcard')) paintCard(card);
   }
-  const css = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim(); // canvas colours follow the theme
-  addEventListener('bb-theme', () => main.querySelectorAll('.gcard').forEach(c => paintCard(c)));
+  const css = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim(); // canvas colours come from the CSS
   const guides = (x, W, H) => {
     for (const [k, y] of Object.entries(GUIDES)) {
       x.strokeStyle = css(k === 'base' ? '--line2' : '--line'); x.lineWidth = 1; x.setLineDash(k === 'base' ? [] : [3, 3]);

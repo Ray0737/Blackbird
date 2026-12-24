@@ -9,7 +9,9 @@
 //   node blackbird-cli.mjs text  homework.pdf [--page 1]
 //   node blackbird-cli.mjs image homework.pdf -o page1.png [--page 1]
 //   node blackbird-cli.mjs pdf   homework.pdf -o done.pdf --page 1 --x 72 --y 200 "คำตอบ"
-//   node blackbird-cli.mjs pdf   homework.pdf -o done.pdf --notes notes.json      (notes = [{ page, x, y, text, size?, width?, spacing?, color?, join? }])
+//   node blackbird-cli.mjs pdf   homework.pdf -o done.pdf --notes notes.json      (notes = [{ page, x, y, text, size?, width?, spacing?, color?, join? }]
+//                                                                                  or drawings [{ page, x, y, w, h, shapes, size?, color? }])
+//   node blackbird-cli.mjs list  folder          (the PDFs in a folder: pages, and whether page 1 has text)
 //   node blackbird-cli.mjs mcp   (MCP server on stdio, for Claude Code, Claude Desktop and other AI tools)
 //
 // Handwriting file: --glyphs path, else $HW_GLYPHS, else Blackbird's own (%APPDATA%/blackbird/handwriting.json),
@@ -24,7 +26,8 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createInterface } from 'node:readline';
-import { layout, pathD, CELL, ALL, CORE, fixThai, readExport } from '../renderer/hand.js';
+import { layout, sketch, checkShapes, pathD, CELL, ALL, CORE, fixThai, readExport } from '../renderer/hand.js';
+import { DRAW } from '../src/mcp.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PEN = 3.2 / 96;                     // pen width as a share of the cell, the web app's default
@@ -108,13 +111,20 @@ export async function writePdf(file, out, notes, hw, { overwrite = false } = {})
   const doc = await PDFDocument.load(readFileSync(src), { ignoreEncryption: true }), pages = doc.getPages();
   const placed = [], missing = new Set();
   for (const [i, n] of notes.entries()) {
-    if (typeof n?.text !== 'string' || !n.text.trim()) throw new Error(`note ${i + 1}: text is empty`);
+    const drawing = n?.shapes !== undefined;
+    if (!drawing && (typeof n?.text !== 'string' || !n.text.trim())) throw new Error(`note ${i + 1}: text is empty`);
     const pg = num(n.page, `note ${i + 1} page`, 1, pages.length, NaN);
     if (!Number.isInteger(pg)) throw new Error(`note ${i + 1}: page is required (1 to ${pages.length})`);
     const page = pages[pg - 1], { map, W, H } = pageMap(page), st = style(n);
     const x = num(n.x, `note ${i + 1} x`, 0, W, NaN), y = num(n.y, `note ${i + 1} y`, 0, H, NaN);
     if (Number.isNaN(x) || Number.isNaN(y)) throw new Error(`note ${i + 1}: x and y are required (page is ${W.toFixed(0)} x ${H.toFixed(0)} pt)`);
-    const r = layout(fixThai(n.text), hw.glyphs, { size: st.size, width: st.width, spacing: st.spacing, join: st.join, style: hw.style });
+    let r;
+    if (drawing) {
+      const w = num(n.w, `note ${i + 1} w`, 10, 5000, NaN), h = num(n.h, `note ${i + 1} h`, 4, 5000, NaN);
+      if (Number.isNaN(w) || Number.isNaN(h)) throw new Error(`note ${i + 1}: a drawing needs w and h (its box, in points)`);
+      let shapes; try { shapes = checkShapes(n.shapes); } catch (e) { throw new Error(`note ${i + 1}: ${e.message}`); }
+      r = sketch(shapes, w, h, hw.glyphs, { seed: `${pg}:${x}:${y}`, size: st.size, join: st.join, style: hw.style });
+    } else r = layout(fixThai(n.text), hw.glyphs, { size: st.size, width: st.width, spacing: st.spacing, join: st.join, style: hw.style });
     r.missing.forEach(c => missing.add(c));
     if (r.strokes.length) {
       // drawSvgPath flips y, so hand it -y to land on the real point (same as blackbird.html)
@@ -175,6 +185,24 @@ export async function pdfText(file, only) {
   return { pdf: resolve(file), pages };
 }
 
+// the PDFs directly in a folder (not subfolders), by name, so an AI can work through a whole folder of homework.
+// ponytail: the first 200, and text is checked on page 1 only; upgrade = a cursor for more, a per-page text flag
+export async function pdfList(folder) {
+  const dir = resolve(String(folder ?? ''));
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`Folder not found: ${dir}`);
+  const names = readdirSync(dir).filter(n => /\.pdf$/i.test(n) && statSync(join(dir, n)).isFile()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs'), pdfs = [];
+  for (const name of names.slice(0, 200)) {
+    const path = join(dir, name);
+    try {
+      const doc = await pdfjs.getDocument({ data: new Uint8Array(readFileSync(path)), verbosity: 0, isEvalSupported: false }).promise;
+      try { pdfs.push({ name, path, pages: doc.numPages, hasText: (await (await doc.getPage(1)).getTextContent()).items.some(t => t.str?.trim()) }); }
+      finally { await doc.destroy(); }
+    } catch (e) { pdfs.push({ name, path, error: `cannot open it: ${e.message}` }); }
+  }
+  return { folder: dir, pdfs, ...(names.length > 200 ? { notListed: names.length - 200 } : {}) };
+}
+
 export function status(hw) {
   const has = c => hw.glyphs[c]?.length;
   return { glyphs: hw.path, drawn: [...CORE].filter(has).length, total: CORE.length, notDrawn: [...CORE].filter(c => !has(c)).join(''),
@@ -198,11 +226,14 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { pdf: { type: 'string' }, page: { type: 'number', description: 'Only this page (1-based).' } }, required: ['pdf'] } },
   { name: 'pdf_image', description: "A picture (PNG) of one PDF page. Use it to see a scanned page whose pdf_text is empty, and after pdf_write to check the handwriting in the output PDF: placement, overlaps, size. Pixels = points x 1.5.",
     inputSchema: { type: 'object', properties: { pdf: { type: 'string', description: 'Path to the PDF (the input or an output of pdf_write).' }, page: { type: 'number', description: 'Page (1-based). Default 1.' } }, required: ['pdf'] } },
-  { name: 'pdf_write', description: "Write text onto PDF pages in the user's own handwriting and save a new PDF. x, y = top-left of the writing box in points from the page's top-left corner.",
+  { name: 'pdf_list', description: 'The PDFs directly in a folder, by name: path, page count, and whether page 1 has text (false = a scan: use pdf_image). Use it to work through a whole folder: one pdf_write per PDF.',
+    inputSchema: { type: 'object', properties: { folder: { type: 'string', description: 'Path to the folder.' } }, required: ['folder'] } },
+  { name: 'pdf_write', description: "Write text onto PDF pages in the user's own handwriting, or draw by hand, and save a new PDF. A text note: x, y = top-left of the writing box in points from the page's top-left corner. A drawing note has w, h and shapes instead of text: " + DRAW.replace(/delete_line removes it\.|Returns the id; /g, ''),
     inputSchema: { type: 'object', properties: {
       pdf: { type: 'string', description: 'Input PDF path.' },
       out: { type: 'string', description: 'Output PDF path (must differ from the input).' },
-      notes: { type: 'array', items: { type: 'object', properties: { page: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, text: { type: 'string', description: 'Text to write; \\n starts a new line. Times is ×, never the letter x; powers as x^2, fractions as {top}/{bottom}.' }, ...STYLE }, required: ['page', 'x', 'y', 'text'] } },
+      notes: { type: 'array', items: { type: 'object', properties: { page: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, text: { type: 'string', description: 'Text to write; \\n starts a new line. Times is ×, never the letter x; powers as x^2, fractions as {top}/{bottom}.' },
+        w: { type: 'number', description: 'Drawing only: box width, points.' }, h: { type: 'number', description: 'Drawing only: box height, points.' }, shapes: { type: 'array', items: { type: 'object' }, description: 'Drawing only: the shapes, in shares of the box.' }, ...STYLE }, required: ['page', 'x', 'y'] } },
     }, required: ['pdf', 'out', 'notes'] } },
   { name: 'handwriting_svg', description: "Write text in the user's handwriting to an SVG file.",
     inputSchema: { type: 'object', properties: { text: { type: 'string' }, out: { type: 'string', description: 'SVG file path.' }, ...STYLE }, required: ['text', 'out'] } },
@@ -210,6 +241,7 @@ const TOOLS = [
 async function callTool(name, a = {}, glyphArg) {
   if (name === 'pdf_info') return pdfInfo(a.pdf);
   if (name === 'pdf_text') return pdfText(a.pdf, a.page);
+  if (name === 'pdf_list') return pdfList(a.folder);
   const hw = loadGlyphs(glyphArg); // re-read each time: the user may export again while the server runs
   if (name === 'handwriting_status') return status(hw);
   if (name === 'pdf_write') return writePdf(a.pdf, a.out, a.notes, hw);
@@ -259,6 +291,7 @@ async function main() {
   if (cmd === 'mcp') return mcp(o.glyphs);
   if (cmd === 'info') return print(await pdfInfo(rest[0] ?? ''));
   if (cmd === 'text') return print(await pdfText(rest[0] ?? '', o.page));
+  if (cmd === 'list') return print(await pdfList(rest[0] ?? '.'));
   if (cmd === 'image') { if (!o.out) throw new Error('image needs -o file.png'); writeFileSync(resolve(o.out), await pdfImage(rest[0] ?? '', o.page)); return print({ out: resolve(o.out) }); }
   const hw = loadGlyphs(o.glyphs);
   if (cmd === 'status') return print(status(hw));

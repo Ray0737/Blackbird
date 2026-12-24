@@ -19,6 +19,7 @@ const TALL = 'ปฝฟฬ';                  // consonants with a tall right st
 const TALL_SHIFT = 0.05;
 const JOIN_MAX = 0.35;                // longest gap a connector bridges, in cells
 const WOBBLE = { y: 0.003, scale: 0.012, slant: 0.03 }; // per-letter variation steps, so repeats don't look stamped
+const BEND = 0.016;                   // how far each copy's strokes bend, in cells (x-height is 0.2), times messy
 // the hand's own style: slant in degrees (+ leans right), messy = how much each letter wobbles (0 = stamped, 1 = default),
 // word = word gap as a share of the default. Saved in the export file so every place writes the same way.
 export const STYLE = { slant: 0, messy: 1, word: 1 };
@@ -161,15 +162,18 @@ function draw(m, x, ly, out, natural, st = STYLE) { // ly = the line's top, in c
   const ty = ly - TRIM + step(8, 4) * WOBBLE.y + m.sy;            // tiny baseline wobble (+ raised/lowered)
   // a little size and lean per letter, on top of the hand's own slant
   const k = (1 + step(13, 2) * WOBBLE.scale) * m.sk, sl = step(18, 2) * WOBBLE.slant / 2 + Math.tan(st.slant * Math.PI / 180);
-  // marks share the base letter's transform, so stacks stay lined up
-  const put = (s, dx, dy) => out.push(place(s, dx, dy, x, ty + GUIDES.base, k, sl));
+  // each copy also bends its own way: two smooth waves across the cell, seeded by k, so one drawn version never repeats exactly.
+  // Marks share the base letter's bend and transform, so stacks stay lined up
+  const a = natural ? BEND * st.messy : 0, f = 8 + (h >>> 22) % 6, p = (h % 628) / 100, q = ((h >>> 11) % 628) / 100;
+  const bend = s => a ? s.map((v, i) => i % 2 ? v + a * Math.sin(f * s[i - 1] + q) : v + a * Math.sin(f * s[i + 1] + p)) : s;
+  const put = (s, dx, dy) => out.push(place(bend(s), dx, dy, x, ty + GUIDES.base, k, sl));
   let right = x, ends = null;
   if (m.base) {
     const { v, b } = m.base, ss = v.s.filter(s => s.length);
     for (const s of ss) put(s, x - b.x0, ty);
     right = x + b.x1 - b.x0;
-    const a = anchors(v);
-    if (a) { const p = place(a, x - b.x0, ty, x, ty + GUIDES.base, k, sl); ends = { entry: p.slice(0, 2), exit: p.slice(2) }; }
+    const an = anchors(v);
+    if (an) { const e = place(bend(an), x - b.x0, ty, x, ty + GUIDES.base, k, sl); ends = { entry: e.slice(0, 2), exit: e.slice(2) }; }
   }
   if (TALL.includes(m.c.ch)) right -= TALL_SHIFT;
   right = x + (right - x) * m.sk;
@@ -321,4 +325,67 @@ export function thin(s, eps = 0.004) {
     if (last || Math.hypot(s[i] - out.at(-2), s[i + 1] - out.at(-1)) >= eps) out.push(s[i], s[i + 1]);
   }
   return out.map(v => +v.toFixed(4));
+}
+
+// ---- drawings: marks (circle the answer, tick, cross, underline) and simple figures (graphs, arrows, labels) in the user's pen.
+// A drawing fills a box w x h points. Shape coordinates are shares of the box, 0..1 from its top-left, y down
+// (-0.5..1.5 is allowed, for a label just outside an axis). Lines wobble a little, seeded by the drawing's id.
+const KINDS = ['mark', 'line', 'poly', 'oval', 'dot', 'text'], MARKS = ['circle', 'tick', 'cross', 'underline'];
+export function checkShapes(shapes) {
+  if (!Array.isArray(shapes) || !shapes.length || shapes.length > 200) throw new Error('shapes must be a list of 1 to 200 shapes');
+  const nums = (v, n, what) => {
+    if (!Array.isArray(v) || (n ? v.length !== n : v.length < 4 || v.length > 400 || v.length % 2)) throw new Error(`${what} needs ${n ? n : '4 to 400 (pairs of)'} numbers`);
+    if (!v.every(x => Number.isFinite(x) && x >= -0.5 && x <= 1.5)) throw new Error(`${what}: every number must be from -0.5 to 1.5 (shares of the box)`);
+    return v.slice();
+  };
+  return shapes.map((s, i) => {
+    const has = KINDS.filter(k => s && Object.hasOwn(s, k));
+    if (has.length !== 1) throw new Error(`shape ${i + 1} must have exactly one of mark, line, poly, oval, dot, text`);
+    const k = has[0], v = s[k];
+    if (k === 'mark') { if (!MARKS.includes(v)) throw new Error('mark must be circle, tick, cross or underline'); return { mark: v }; }
+    if (k === 'line') return { line: nums(v, 4, 'line'), ...(s.arrow ? { arrow: true } : {}) };
+    if (k === 'poly') return { poly: nums(v, 0, 'poly') };
+    if (k === 'oval') return { oval: nums(v, 4, 'oval') };
+    if (k === 'dot') return { dot: nums(v, 2, 'dot') };
+    if (typeof v !== 'string' || !v.trim() || v.length > 200) throw new Error('text must be 1 to 200 characters');
+    const [x, y] = nums([s.x, s.y], 2, 'text x, y');
+    if (s.size !== undefined && !(Number.isFinite(s.size) && s.size >= 4 && s.size <= 200)) throw new Error('text size must be from 4 to 200');
+    return { text: v, x, y, ...(s.size !== undefined ? { size: s.size } : {}) };
+  });
+}
+// seeded random numbers, so a drawing looks the same on every redraw and in the saved PDF
+const rng = seed => { let t = [...String(seed)].reduce((a, c) => Math.imul(a ^ c.charCodeAt(0), 16777619), 2166136261); return () => { t = (t + 0x6D2B79F5) | 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; };
+// shapes -> { strokes (points, relative to the box's top-left), width, height, missing }; size = the pen's writing size (labels default to it)
+export function sketch(shapes, w, h, glyphs, { seed = '', size = 16, join = 'en', style } = {}) {
+  const st = { ...STYLE, ...style }, r = rng(seed), m = st.messy, out = [], missing = new Set();
+  const P = (x, y) => [x * w, y * h], rnd = n => (r() * 2 - 1) * n;
+  // a hand line: slightly bowed and uneven, ends a touch off; joined segments of a poly make one stroke
+  const seg = ([x1, y1], [x2, y2], s = []) => {
+    const len = Math.hypot(x2 - x1, y2 - y1), n = Math.max(2, Math.ceil(len / 6)), nx = -(y2 - y1) / (len || 1), ny = (x2 - x1) / (len || 1);
+    const bow = rnd(Math.min(len * 0.012, size * 0.15) * m), wav = Math.min(len * 0.004, size * 0.04) * m, ph = r() * 6.3;
+    for (let i = s.length ? 1 : 0; i <= n; i++) { const t = i / n, o = bow * Math.sin(Math.PI * t) + wav * Math.sin(ph + t * 9); s.push(x1 + (x2 - x1) * t + nx * o, y1 + (y2 - y1) * t + ny * o); }
+    return s;
+  };
+  // a hand oval: starts anywhere, radius drifts, and does not close exactly (over = extra turn in radians)
+  const oval = (cx, cy, rx, ry, over = 0.25) => {
+    const a0 = r() * 6.3, end = Math.PI * 2 + over * (0.6 + r() * 0.8), n = Math.max(16, Math.ceil((rx + ry) / 2)), ph = r() * 6.3, s = [];
+    for (let i = 0; i <= n; i++) { const t = a0 + end * i / n, k = 1 + 0.04 * m * Math.sin(2 * t + ph) - 0.03 * m * i / n; s.push(cx + rx * k * Math.cos(t), cy + ry * k * Math.sin(t)); }
+    return s;
+  };
+  const head = ([x1, y1], [x2, y2]) => { // an arrow head: two short strokes back from the tip
+    const L = Math.min(Math.hypot(x2 - x1, y2 - y1) * 0.25, size * 0.6), a = Math.atan2(y2 - y1, x2 - x1);
+    for (const d of [0.45, -0.45]) out.push(seg([x2, y2], [x2 - L * Math.cos(a + d + rnd(0.08)), y2 - L * Math.sin(a + d + rnd(0.08))]));
+  };
+  for (const s of shapes) {
+    if (s.line) { const a = P(s.line[0], s.line[1]), b = P(s.line[2], s.line[3]); out.push(seg(a, b)); if (s.arrow) head(a, b); }
+    else if (s.poly) { let q = []; for (let i = 2; i < s.poly.length; i += 2) q = seg(P(s.poly[i - 2], s.poly[i - 1]), P(s.poly[i], s.poly[i + 1]), q); out.push(q); }
+    else if (s.oval) { const [cx, cy] = P(s.oval[0], s.oval[1]); out.push(oval(cx, cy, s.oval[2] * w, s.oval[3] * h, 0.08)); }
+    else if (s.dot) { const [cx, cy] = P(...s.dot), d = size * 0.12; out.push(oval(cx, cy, d, d, 0.4)); }
+    else if (s.text) { const t = layout(s.text, glyphs, { size: s.size ?? size, join, style }), [x, y] = P(s.x, s.y); t.missing.forEach(c => missing.add(c)); out.push(...t.strokes.map(q => q.map((v, i) => v + (i % 2 ? y : x)))); }
+    else if (s.mark === 'circle') out.push(oval(w / 2, h / 2, w * 0.48, h * 0.46));
+    else if (s.mark === 'tick') out.push(seg(P(0.38, 0.92), P(0.92, 0.1), seg(P(0.08, 0.55), P(0.38, 0.92)))); // down, then up: one stroke
+    else if (s.mark === 'cross') { out.push(seg(P(0.1, 0.1), P(0.9, 0.9))); out.push(seg(P(0.9, 0.1), P(0.1, 0.9))); }
+    else if (s.mark === 'underline') out.push(seg(P(0, 0.85), P(1, 0.85 + rnd(0.04))));
+  }
+  return { strokes: out, width: w, height: h, missing: [...missing] };
 }

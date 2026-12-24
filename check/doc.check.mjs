@@ -90,3 +90,18 @@ assert.ok(d3.write({ page: 1, x: 1, y: 1, text: 'x = 3 - 1' }, 'ai').id);
   const again = d5.write({ page: 1, x: 1, y: 1, text: 'new' }).id; assert.ok(!d5.lines.slice(0, -1).some(l => l.id === again), 'ids never repeat after undo');
 }
 console.log('doc ok');
+
+// drawings: a line kind of its own, checked, movable, undoable; text tools refuse it
+{
+  const d6 = mk();
+  const r = d6.draw({ page: 1, x: 40, y: 50, w: 30, h: 20, shapes: [{ mark: 'circle' }] }, 'ai');
+  assert.deepStrictEqual(d6.lines[0], { id: r.id, kind: 'draw', page: 1, x: 40, y: 50, w: 30, h: 20, shapes: [{ mark: 'circle' }], size: 16, color: '#111111', by: 'ai' });
+  assert.deepStrictEqual([r.w, r.h], [30, 20]);
+  d6.edit(r.id, { x: 60, h: 40 }); assert.deepStrictEqual([d6.lines[0].x, d6.lines[0].h], [60, 40]);
+  assert.throws(() => d6.edit(r.id, { text: 'hi' }), /drawing has no text/);
+  assert.throws(() => d6.draw({ page: 1, x: 0, y: 0, w: 30, h: 20, shapes: [{ mark: 'star' }] }), /circle, tick, cross or underline/);
+  assert.throws(() => d6.draw({ page: 1, x: 0, y: 0, shapes: [{ mark: 'tick' }] }), /w and h are needed/);
+  assert.throws(() => d6.edit(d6.write({ page: 1, x: 0, y: 0, text: 'a' }).id, { shapes: [{ mark: 'tick' }] }), /only for drawings/);
+  d6.undo(); d6.undo(); d6.undo(); assert.strictEqual(d6.lines.length, 0);
+}
+console.log('doc drawings ok');

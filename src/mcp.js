@@ -10,6 +10,12 @@ const style = {
   spacing: num('Extra gap between letters in font sizes, -0.5 to 2. Default 0'),
   color: { type: 'string', description: 'Ink colour as #rrggbb. Default #111111' },
 };
+// the draw tool's description, shared with the CLI's pdf_write notes
+export const DRAW = `Draw by hand in a box on the page (x, y = its top-left, w, h = its size, in ${pos}). shapes is a list; every coordinate is a share of the box, 0 to 1 from its top-left, y down (-0.5 to 1.5 allowed for a label just outside):
+{ mark: 'circle' | 'tick' | 'cross' | 'underline' } fills the whole box: to circle a multiple-choice answer, make the box the letter or choice with a few points spare around it;
+{ line: [x1, y1, x2, y2], arrow?: true } (arrow head at the second end); { poly: [x, y, x, y, ...] } a joined line through the points, for a graph curve;
+{ oval: [cx, cy, rx, ry] }; { dot: [x, y] } a plotted point; { text: 'v (m/s)', x, y, size? } a label in the user's handwriting, x, y = its top-left.
+For a graph: two lines with arrows as axes, a text label with the unit at the end of each, dots for points, a poly for the curve. Returns the id; delete_line removes it.`;
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 
 export const TOOLS = [
@@ -20,7 +26,9 @@ export const TOOLS = [
     inputSchema: obj({ page, x: num('Left edge, points'), y: num('Top edge, points'), text: { type: 'string', description: 'What to write. \\n starts a new line' }, ...style }, ['page', 'x', 'y', 'text']) },
   { name: 'edit_line', description: 'Change a line you or the user wrote: its text, place, size, width or colour.',
     inputSchema: obj({ id: { type: 'string' }, page, x: num('Left edge, points'), y: num('Top edge, points'), text: { type: 'string' }, ...style }, ['id']) },
-  { name: 'delete_line', description: 'Remove a handwritten line.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
+  { name: 'delete_line', description: 'Remove a handwritten line or drawing.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
+  { name: 'draw', description: DRAW, inputSchema: obj({ page, x: num('Left edge of the box, points'), y: num('Top edge of the box, points'), w: num('Box width, points'), h: num('Box height, points'),
+    shapes: { type: 'array', items: { type: 'object' }, description: 'The shapes, in shares of the box (see the tool description)' }, size: num('Pen size like a writing size, 4 to 200. Default 16; labels are written at it'), color: style.color }, ['page', 'x', 'y', 'w', 'h', 'shapes']) },
 ];
 const NAMES = new Set(TOOLS.map(t => t.name));
 

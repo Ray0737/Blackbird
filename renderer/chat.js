@@ -9,7 +9,7 @@ let AI = [['claude:sonnet', 'Claude Code · Sonnet']];
 const all = new Set();
 export const setEngines = list => { AI = list; all.forEach(c => c.fill()); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const NICE = { doc_info: 'Looked at the document', page_text: 'Read page', page_image: 'Looked at page', write_line: 'Wrote on page', edit_line: 'Changed a line', delete_line: 'Removed a line' };
+const NICE = { doc_info: 'Looked at the document', page_text: 'Read page', page_image: 'Looked at page', write_line: 'Wrote on page', edit_line: 'Changed a line', delete_line: 'Removed a line', draw: 'Drew on page' };
 const stepText = (name, a = {}) => {
   const n = name.replace(/^(mcp__doc__|bb_)/, ''), base = NICE[n] || n;
   return a.page ? `${base} ${a.page}${a.text ? ': ' + String(a.text).slice(0, 40) : ''}` : base;

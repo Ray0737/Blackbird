@@ -1,6 +1,6 @@
 // Blackbird page: PDF tabs, the handwritten lines on them, the AI's document tools, and Save.
 // Lines change only through each tab's doc (src/doc.js), so the AI's writes and the user's drags never clash.
-import { layout, pathD, readExport, fixThai, CELL, STYLE } from './hand.js';
+import { layout, sketch, pathD, readExport, fixThai, CELL, STYLE } from './hand.js';
 import { createDoc } from '../src/doc.js';
 import { createChat, setEngines } from './chat.js';
 import { createHandEditor } from './hand-editor.js';
@@ -77,7 +77,7 @@ async function openFiles(files) {
     // chats: every conversation on this PDF, { cid, sid (the CLI session to resume), title, at, log: chat items }
     const chats = st.chats?.length ? st.chats : st.session ? [{ cid: 'c0', sid: st.session, title: 'Earlier chat', at: Date.now(), log: [] }] : [];
     const t = { ...f, pdf, chats, cid: chats.some(c => c.cid === st.cid) ? st.cid : chats.at(-1)?.cid ?? null, fresh: new Set() };
-    t.doc = createDoc({ pages, lines: st.lines, glyphs: G, layoutFn: (text, g, o) => layout(text, G, { ...o, join: joinV(), style: styleV }) });
+    t.doc = createDoc({ pages, lines: st.lines, glyphs: G, layoutFn: (text, g, o) => layout(text, G, { ...o, join: joinV(), style: styleV }), sketchFn: strokesOf });
     t.doc.onChange(() => { save(t); if (t === cur()) { paintAll(); renderLines(); } });
     t.chat = createChat($('chat'), {
       send: (text, opts) => {
@@ -120,6 +120,18 @@ function renderTabs() {
 }
 $('tabs').onclick = $('openList').onclick = e => { const tab = e.target.closest('.tab'); if (!tab) return; if (e.target.closest('button')) return close(+tab.dataset.i); setView('files'); show(+tab.dataset.i); };
 $('open').onclick = $('open2').onclick = async () => openFiles(await bb.openPdf());
+$('openDir').onclick = $('openDir2').onclick = async () => openFiles(await bb.openFolder()); // every PDF in it, one tab each
+// drop PDFs or folders anywhere on the window to open them; the start page's box lights up while files are over the window
+const isFiles = e => e.dataTransfer?.types.includes('Files');
+const lit = on => document.querySelectorAll('.drop').forEach(d => d.classList.toggle('over', on));
+addEventListener('dragover', e => { if (isFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; lit(true); } });
+addEventListener('dragleave', e => { if (!e.relatedTarget) lit(false); });
+addEventListener('drop', async e => {
+  if (!isFiles(e)) return;
+  e.preventDefault(); lit(false);
+  const paths = [...e.dataTransfer.files].map(f => bb.pathOf(f)).filter(Boolean);
+  if (paths.length) openFiles(await bb.openPaths(paths));
+});
 // start page: the PDFs opened before, newest first; a moved or deleted one says so and can be removed
 async function renderRecent() {
   const list = await bb.recent(), ago = at => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -139,8 +151,15 @@ let sel = null, drag = null, band = null;
 const picked = new Set(); // every selected line; sel = the one clicked last
 const calc = v => `calc(var(--scale-factor)*${v}px)`;
 const sfOf = div => parseFloat(getComputedStyle(div).getPropertyValue('--scale-factor')) || 1;
+// a line's strokes in points from its box's top-left: written text, or a drawing (marks, graphs) seeded by its id
+const strokesOf = n => n.kind === 'draw' ? sketch(n.shapes, n.w, n.h, G, { seed: n.id, size: n.size, join: joinV(), style: styleV })
+  : layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0, join: joinV(), style: styleV });
+const copyOf = (t, n, p = n.page) => { // duplicate: 14 points down and right, kept on the page
+  const pg = t.doc.info().pages[p - 1], at = { page: p, x: Math.min(n.x + 14, pg.w - 10), y: Math.min(n.y + 14, pg.h - 10), size: n.size, color: n.color };
+  return n.kind === 'draw' ? t.doc.draw({ ...at, w: n.w, h: n.h, shapes: n.shapes }) : t.doc.write({ ...at, text: n.text, width: n.w, spacing: n.ls || 0 });
+};
 function render(n) {
-  const r = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0, join: joinV(), style: styleV });
+  const r = strokesOf(n);
   return { r, d: r.strokes.map(s => pathD(s)).join('') };
 }
 function paintNote(el, n) {
@@ -233,7 +252,7 @@ addEventListener('pointermove', e => {
   for (const { s, n, el } of items) {
     if (mode === 'move') { n.x = s.x + dx; n.y = s.y + dy; }
     else if (mode === 'width') n.w = Math.max(n.size * CELL * 0.4, s.w + dx);
-    else { const a = anchor[s.page]; n.size = Math.min(200, Math.max(4, s.size * k)); n.w = Math.max(10, s.w * k); n.x = a.x + (s.x - a.x) * k; n.y = a.y + (s.y - a.y) * k; }
+    else { const a = anchor[s.page]; n.size = Math.min(200, Math.max(4, s.size * k)); n.w = Math.max(10, s.w * k); if (n.kind) n.h = Math.max(4, s.h * k); n.x = a.x + (s.x - a.x) * k; n.y = a.y + (s.y - a.y) * k; }
     paintNote(el, n);
   }
   groupBox();
@@ -258,7 +277,7 @@ addEventListener('pointerup', e => {
   }
   cur().doc.batch(() => { for (const { n } of items) {
     const pg = cur().doc.info().pages[n.page - 1];
-    try { cur().doc.edit(n.id, { page: n.page, x: Math.min(Math.max(0, n.x), pg.w - 10), y: Math.min(Math.max(0, n.y), pg.h - 10), w: n.w, size: n.size }); } catch { paintAll(); }
+    try { cur().doc.edit(n.id, { page: n.page, x: Math.min(Math.max(0, n.x), pg.w - 10), y: Math.min(Math.max(0, n.y), pg.h - 10), w: n.w, size: n.size, ...(n.kind ? { h: n.h } : {}) }); } catch { paintAll(); }
   } });
 });
 vc.addEventListener('dblclick', e => { const el = e.target.closest('.note'); if (el) editLine(el.dataset.id); });
@@ -286,7 +305,7 @@ addEventListener('keydown', e => {
   if (k === 'home' || k === 'end') return stop(), jump(k === 'home' ? 1 : t.pdf.numPages);
   if (!picked.size) return;
   if (k === 'delete' || k === 'backspace') return stop(), delPicked();
-  if (mod && k === 'd') { stop(); const ids = t.doc.batch(() => [...picked].map(id => { const n = lineOf(id), pg = t.doc.info().pages[n.page - 1]; return t.doc.write({ page: n.page, x: Math.min(n.x + 14, pg.w - 10), y: Math.min(n.y + 14, pg.h - 10), text: n.text, size: n.size, width: n.w, spacing: n.ls || 0, color: n.color }).id; })); picked.clear(); ids.forEach(id => picked.add(id)); sel = ids.at(-1); return mark(); }
+  if (mod && k === 'd') { stop(); const ids = t.doc.batch(() => [...picked].map(id => copyOf(t, lineOf(id)).id)); picked.clear(); ids.forEach(id => picked.add(id)); sel = ids.at(-1); return mark(); }
   const arrow = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
   if (arrow) { // nudge: 1 point, Shift = 10
     stop(); const s = e.shiftKey ? 10 : 1;
@@ -295,7 +314,7 @@ addEventListener('keydown', e => {
 });
 function delPicked() { const ids = [...picked]; select(null); cur().doc.batch(() => ids.forEach(id => cur().doc.remove(id))); }
 function editLine(id) {
-  const n = lineOf(id); if (!n) return;
+  const n = lineOf(id); if (!n || n.kind) return; // a drawing has no text to type
   const d = $('ed'); $('edText').value = n.text; d.returnValue = ''; d.showModal(); $('edText').select();
   d.addEventListener('close', () => {
     if (d.returnValue === 'del') cur().doc.remove(id);
@@ -310,20 +329,22 @@ const INKS = ['#111111', '#0063b1', '#d13438', '#107c10', '#6b6b6b'], PASTELS = 
 const inkHTML = (c, n) => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" title="${c}" aria-label="Ink ${c}"></button>`;
 const missHTML = miss => `${icon('alert')}<span>Not drawn yet: ${esc(miss.join(' '))}</span>`;
 let linesSig = '';
+const shapeName = n => [...new Set(n.shapes.map(s => s.mark ?? Object.keys(s)[0]))].join(', ');
 function rowHTML(n, i, np) {
-  const miss = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0 }).missing;
+  const miss = strokesOf(n).missing;
   return `<div class="lrow${picked.has(n.id) ? ' on' : ''}" data-id="${n.id}">
     <div class="lhead"><span class="num">${String(i + 1).padStart(2, '0')}</span><span class="tag">${n.by === 'ai' ? 'AI' : 'You'}</span><span class="grow"></span>${np > 1 ? `<label class="pg" title="Type a page to move this line there">p.<input data-k="page" inputmode="numeric" value="${n.page}" aria-label="Page (1 to ${np})"></label>` : ''}
       <button class="btn ghost sm sq" data-a="dup" title="Duplicate" aria-label="Duplicate">${icon('copy')}</button><button class="btn ghost sm sq danger" data-a="del" title="Delete" aria-label="Delete">${icon('trash')}</button></div>
-    <textarea rows="1" spellcheck="false" aria-label="Line ${i + 1}">${esc(n.text)}</textarea>
+    ${n.kind ? `<p class="dname">Drawing: ${esc(shapeName(n))}</p>` : `<textarea rows="1" spellcheck="false" aria-label="Line ${i + 1}">${esc(n.text)}</textarea>`}
     <p class="miss"${miss.length ? '' : ' hidden'}>${missHTML(miss)}</p>
     <div class="lctl"><span class="lbl">Size</span><input type="range" data-k="size" min="6" max="120" step="1" value="${n.size}" aria-label="Size"><input class="val" type="number" data-k="size" min="6" max="120" step="1" value="${fmtK('size', n.size)}" aria-label="Size value">
-      <span class="lbl">Spacing</span><input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}" aria-label="Spacing"><input class="val" type="number" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${fmtK('spacing', n.ls || 0)}" aria-label="Spacing value">
+      ${n.kind ? '' : `<span class="lbl">Spacing</span><input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}" aria-label="Spacing"><input class="val" type="number" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${fmtK('spacing', n.ls || 0)}" aria-label="Spacing value">`}
       <span class="lbl">Ink</span><span class="inks">${INKS.map(c => inkHTML(c, n)).join('')}<i class="isep"></i>${PASTELS.map(c => inkHTML(c, n)).join('')}</span></div></div>`;
 }
 // an empty side panel says what to do first: open a PDF, and draw handwriting if there is none yet
-const noDocHTML = () => `<div class="nodoc"><button class="link" data-go="open">Open a PDF first</button>${Object.keys(G).length ? '' : '<button class="link warn" data-go="hand">No handwriting yet: draw it in Hand</button>'}</div>`; // plain words, the words are the link
-document.addEventListener('click', e => { const g = e.target.closest('[data-go]')?.dataset.go; if (g === 'open') $('open').click(); else if (g === 'hand') setPanel('hand'); });
+// the start page's drop box, smaller
+const noDocHTML = () => `<div class="nodoc"><div class="drop sm"><svg class="i"><use href="#i-page"/></svg><b>Drop PDFs or a folder here</b><p>Or <button class="link" data-go="open">choose a PDF</button> or <button class="link" data-go="dir">open a folder</button></p></div>${Object.keys(G).length ? '' : '<button class="link warn" data-go="hand">No handwriting yet: draw it in Hand</button>'}</div>`;
+document.addEventListener('click', e => { const g = e.target.closest('[data-go]')?.dataset.go; if (g === 'open') $('open').click(); else if (g === 'dir') $('openDir').click(); else if (g === 'hand') setPanel('hand'); });
 let lq = '', lpg = 0; // Lines search text and page filter (0 = all pages)
 function renderLines() {
   const t = cur(), box = $('lineList');
@@ -336,7 +357,7 @@ function renderLines() {
   // a row being typed in keeps its focus: only rebuild when lines were added, removed or moved to another page
   if (sig === linesSig && box.contains(document.activeElement)) {
     for (const n of t.doc.lines) {
-      const r = box.querySelector(`.lrow[data-id="${n.id}"]`); if (!r) continue;
+      const r = box.querySelector(`.lrow[data-id="${n.id}"]`); if (!r || n.kind) continue;
       const ta = r.querySelector('textarea'); if (ta !== document.activeElement) ta.value = n.text;
       const miss = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0 }).missing, m = r.querySelector('.miss');
       m.hidden = !miss.length; m.innerHTML = missHTML(miss);
@@ -346,7 +367,7 @@ function renderLines() {
   linesSig = sig;
   const all = [...t.doc.lines].sort((a, b) => a.page - b.page), q = lq.trim().toLowerCase(); // numbers stay the same while filtering
   const byPage = new Map();
-  all.forEach((n, i) => { if ((!lpg || n.page === lpg) && (!q || n.text.toLowerCase().includes(q))) byPage.set(n.page, [...(byPage.get(n.page) || []), [n, i]]); });
+  all.forEach((n, i) => { if ((!lpg || n.page === lpg) && (!q || (n.kind ? 'drawing ' + shapeName(n) : n.text).toLowerCase().includes(q))) byPage.set(n.page, [...(byPage.get(n.page) || []), [n, i]]); });
   box.innerHTML = `<button class="btn" id="addLine" title="Adds it to the page in view; drag it to any page">${icon('plus')}New line</button>`
     + (all.length && !byPage.size ? `<div class="emptybox sm">${icon('search')}<p>No line matches${q ? ` "${esc(lq.trim())}"` : ''}${lpg ? ` on page ${lpg}` : ''}.</p></div>` : '')
     + [...byPage.keys()].sort((a, b) => a - b).map(p => `<div class="sec"><span class="lbl">Page ${p}</span><span class="n">${byPage.get(p).length}</span></div>` + byPage.get(p).map(([n, i]) => rowHTML(n, i, np)).join('')).join('');
@@ -396,7 +417,7 @@ $('lines').addEventListener('click', e => {
   const id = rowId(e); if (!id) return;
   const a = e.target.closest('[data-a]')?.dataset.a, c = e.target.closest('.ink')?.dataset.c;
   if (a === 'del') { picked.delete(id); if (sel === id) sel = null; return t.doc.remove(id); }
-  if (a === 'dup') { const n = lineOf(id); const r = t.doc.write({ page: n.page, x: Math.min(n.x + 14, t.doc.info().pages[n.page - 1].w), y: Math.min(n.y + 14, t.doc.info().pages[n.page - 1].h), text: n.text, size: n.size, width: n.w, spacing: n.ls || 0, color: n.color }); return select(r.id); }
+  if (a === 'dup') return select(copyOf(t, lineOf(id)).id);
   if (c) return t.doc.edit(id, { color: c }), renderLines();
   if (e.shiftKey && anchor) { // Shift: every row from the last one clicked to this one, as listed
     const ids = [...document.querySelectorAll('.lrow')].map(r => r.dataset.id), a = ids.indexOf(anchor), b = ids.indexOf(id);
@@ -415,7 +436,7 @@ function setView(v) {
   if (v === view && !$('side').hidden) return;
   view = v; $('side').hidden = false;
   document.querySelectorAll('#act [data-v]').forEach(b => { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-selected', b.dataset.v === v); });
-  $('files').hidden = $('open').hidden = v !== 'files'; $('handTools').hidden = v !== 'hand'; $('handSide').hidden = $('handMain').hidden = v !== 'hand';
+  $('files').hidden = $('open').hidden = $('openDir').hidden = v !== 'files'; $('handTools').hidden = v !== 'hand'; $('handSide').hidden = $('handMain').hidden = v !== 'hand';
   $('sideT').textContent = v === 'hand' ? 'My handwriting' : 'Files';
   if (v === 'hand') editor.render();
   home();
@@ -466,11 +487,13 @@ async function pageImage(t, page) {
   }
   return { image: cv.toDataURL('image/png').split(',')[1] };
 }
+const shown = (t, page, r) => { t.fresh.add(r.id); if (t === cur()) { viewer.currentPageNumber = page; paintLayer(page); } return r; }; // what the AI just put down, flashed on screen
 const TOOLS = {
   doc_info: t => t.doc.info(),
   page_text: (t, a) => pageText(t, a.page),
   page_image: (t, a) => pageImage(t, a.page),
-  write_line: (t, a) => { const r = t.doc.write(a, 'ai'); t.fresh.add(r.id); if (t === cur()) { viewer.currentPageNumber = a.page; paintLayer(a.page); } return r; },
+  write_line: (t, a) => shown(t, a.page, t.doc.write(a, 'ai')),
+  draw: (t, a) => shown(t, a.page, t.doc.draw(a, 'ai')),
   edit_line: (t, a) => { const { id, ...c } = a; return t.doc.edit(id, c, 'ai'); },
   delete_line: (t, a) => t.doc.remove(a.id),
 };
@@ -493,7 +516,7 @@ async function outBytes(t) {
   const { PDFDocument, rgb, LineCapStyle } = await import('../node_modules/pdf-lib/dist/pdf-lib.esm.min.js');
   const out = await PDFDocument.load(t.bytes, { ignoreEncryption: true }), pages = out.getPages();
   for (const n of t.doc.lines) {
-    const { strokes } = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0, join: joinV(), style: styleV });
+    const { strokes } = strokesOf(n);
     if (!strokes.length) continue;
     const vp = (await t.pdf.getPage(n.page)).getViewport({ scale: 1 });
     const d = strokes.map(s => pathD(s, (x, y) => { const [px, py] = vp.convertToPdfPoint(n.x + x, n.y + y); return [px, -py]; })).join('');
@@ -524,14 +547,10 @@ async function refreshAI() {
 }
 $('aiBtn').onclick = () => openAiSettings();
 // Settings: one page top to bottom, like the Coder site's (big title, section headings, outlined lists of rows)
-// theme tiles: a small drawing of this app in each theme's colours
-const tileSVG = ([, f, p, d, t, a, m]) => `<svg viewBox="0 0 150 90" aria-hidden="true"><rect width="150" height="90" rx="8" fill="${f}"/>${[14, 24].map((y, i) => `<rect x="6" y="${y}" width="8" height="6" rx="2" fill="${i ? m : a}"/>`).join('')}<rect x="20" y="6" width="30" height="78" rx="4" fill="${p}"/><rect x="25" y="14" width="18" height="3" rx="1.5" fill="${t}"/><rect x="25" y="22" width="14" height="3" rx="1.5" fill="${m}"/><rect x="54" y="6" width="56" height="78" rx="4" fill="${d}"/><rect x="68" y="16" width="28" height="62" rx="1" fill="#fff"/><rect x="72" y="24" width="16" height="2" fill="#1a1a1a"/><rect x="72" y="30" width="12" height="2" fill="#1a1a1a"/><rect x="114" y="6" width="30" height="78" rx="4" fill="${p}"/><rect x="124" y="14" width="16" height="7" rx="3" fill="${m}"/><rect x="118" y="72" width="22" height="7" rx="3" fill="${a}"/></svg>`;
 function paintPrefs() {
-  const { theme, lang } = bbPrefs.now;
-  $('tiles').innerHTML = Object.entries(bbPrefs.THEMES).map(([id, c]) => `<button type="button" class="tile${id === theme ? ' on' : ''}" data-t="${id}" aria-pressed="${id === theme}">${tileSVG(c)}<span class="nm"><span>${c[0]}</span>${id === theme ? '<small>In use</small>' : ''}</span></button>`).join('');
+  const { lang } = bbPrefs.now;
   $('langSel').value = lang; dropdown($('langSel'), 'globe').paint();
 }
-$('tiles').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { bbPrefs.theme(b.dataset.t); paintPrefs(); } };
 $('langSel').onchange = () => { bbPrefs.lang($('langSel').value); paintPrefs(); };
 async function openAiSettings() {
   paintPrefs();

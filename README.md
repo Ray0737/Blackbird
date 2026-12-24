@@ -16,11 +16,14 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 - **Chat that writes on the page.** Each PDF has its own chat and its own history. Past chats can be reopened from the history list.
 - **Math written properly.** `x^2`, `x_i` and `{top}/{bottom}` come out as raised and lowered letters and stacked fractions with a straight bar. Math, physics and chemistry answers follow a fixed layout: the given values, then one equation per line, then a one-line answer with its unit.
 - **Thai done right.** Vowels and tone marks are measured so they sit clear of the letter below them.
+- **Natural writing.** Each copy of a letter bends a little its own way, so even a letter drawn once never repeats exactly. The Hand panel's messy slider sets how much; at 0 every copy is identical. A letter drawn in several versions never uses the same version twice in a row, and an `x` between two numbers ("12 x 3") is written as your `×`.
+- **Marks and graphs.** The AI can circle a multiple-choice answer, tick or cross a box, underline, and draw simple graphs and diagrams (axes with arrows, labels in your handwriting, plotted points, curves). They show in Lines as drawings and can be moved, resized, recoloured, duplicated or deleted like lines.
 - **Edit by hand.**
   - The Lines panel lists every line, with search and a page filter.
   - Drag a line anywhere on any page, or change its page from the list.
   - Select several lines (Ctrl or Shift + click, a dragged box, or Ctrl+A), then move, resize or delete them together.
   - Size, spacing and pen width can be typed or dragged.
+- **Open a whole folder.** The folder button next to + in Files (or "Open a folder" on the start page) opens every PDF in a folder, one tab each, by name (the first 50).
 - **Recent files.** With no PDF open, the start page lists the last 12 PDFs you opened, with their folder and line count. Click one to open it again.
 - **Viewer.** Zoom (buttons, a typed percent or Ctrl+scroll), fit to width, and jump to a page.
 - **Save.** Gives the original PDF with your handwriting added as vector strokes.
@@ -97,7 +100,7 @@ node blackbird-cli.mjs status                     # which handwriting, how many 
 claude mcp add blackbird -s user -- node "C:/path/to/Blackbird/cli/blackbird-cli.mjs" mcp
 ```
 
-Tools: `handwriting_status`, `pdf_info`, `pdf_text` (lines with positions, to find where answers go), `pdf_image` (a PNG of a page, so the AI can see a scanned page and check its writing; rendered with `@napi-rs/canvas`), `pdf_write` (always a new file, never the input) and `handwriting_svg`. Run `node blackbird-cli.mjs --help` for the commands. To use it from your phone, start `claude --remote-control` on the PC in the folder with your PDFs and open that session in the Claude app; the work and the files stay on the PC.
+Tools: `handwriting_status`, `pdf_info`, `pdf_text` (lines with positions, to find where answers go), `pdf_image` (a PNG of a page, so the AI can see a scanned page and check its writing; rendered with `@napi-rs/canvas`), `pdf_list` (the PDFs in a folder, with page counts and whether they have text, so the AI can work through a whole folder), `pdf_write` (always a new file, never the input; a note can also be a drawing: a circle mark, a tick, a graph) and `handwriting_svg`. Run `node blackbird-cli.mjs --help` for the commands. To use it from your phone, start `claude --remote-control` on the PC in the folder with your PDFs and open that session in the Claude app; the work and the files stay on the PC.
 
 ## Where your data lives
 

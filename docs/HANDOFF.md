@@ -1,0 +1,136 @@
+# Blackbird handoff (2026-12-24, updated after v1.0.6)
+
+Written for the next session on Blackbird. Read this first, then `README.md`. Ray may be editing UI components at the same time: check `git status` and `git diff` before touching `renderer/`, and never overwrite his changes.
+
+## Where things are
+
+- **Repo:** https://github.com/Ray0737/Blackbird. Local branch `master`; push with `git push origin HEAD:main`.
+- **Pushed:** `5413264` = **v1.0.6** (Settings page, themes, Thai, the engine fix), tagged and released on GitHub with all three files.
+- **Version:** **1.0.6**. Do not bump it or move a tag without asking Ray. Ray makes releases by hand: there is no `gh` CLI.
+- **After v1.0.6 (pushed, no new version or tag):** features A, B+D, E and F below, a GitHub-style drop box, and Ray's UI edits: the theme picker is gone, so Settings is Language plus AI engines.
+- **Website:** a separate repo, `Website - Coder/`, deployed by Vercel to learnc0de.vercel.app. Its Blackbird page is `solution/blackbird.html` + `blackbird.css`, last commit `f78b950`. Its `hand.js` is an older copy that has drifted from the app's: it does not get engine fixes by itself.
+
+## What the app is
+
+Electron app: a chat (Claude Code, OpenCode, or an API key) fills an open PDF in the user's own handwriting.
+
+- `main.js`: the window, files, AI turns (`PROMPT` = the system prompt), the localhost MCP endpoint, auto-update.
+- `src/doc.js`: the only place lines change, for both the AI and the mouse. It checks every value, and records undo (100 steps; a batch is one step).
+- `src/mcp.js`: the AI's document tools (`doc_info`, `page_text`, `page_image`, `write_line`, `edit_line`, `delete_line`, `draw`). The renderer runs them on the open tab (`TOOLS` in `renderer/app.js`).
+- `renderer/hand.js`: the handwriting engine. `layout(text, glyphs, opts)` gives `{ strokes, width, height, missing }`. The app, its export and the CLI all use it.
+- `cli/blackbird-cli.mjs`: the same engine without the window, plus a stdio MCP server. Tools: `handwriting_status`, `pdf_info`, `pdf_text`, `pdf_image`, `pdf_list`, `pdf_write`, `handwriting_svg`. It ships inside the installer.
+
+The layout is VS Code style:
+- Activity bar on the left: Files, Hand, and the gear.
+- Sidebar, then document tabs with the PDF.
+- Right pane switching between Chat and Lines, with Export at the top right.
+
+## Done (pushed)
+
+- **Bundled CLI/MCP.** AI settings has a Copy button that gives one `claude mcp add` line (IPC `bb:mcpCommand`). It runs the CLI with `ELECTRON_RUN_AS_NODE=1`.
+- **Auto-update.** electron-updater, publishing to GitHub. The popup is `#upd`. Test hook: `BB_UPDATE_URL`.
+  - Every release must attach **`Blackbird-Setup.exe`, `latest.yml` and `Blackbird-Setup.exe.blockmap`**, tagged `v<version>`.
+- **CLI `pdf_image`.** Uses `@napi-rs/canvas` **0.1.100**: pdfjs 4.10 crashes with canvas 1.x. Verified with real `claude -p` on an image-only PDF and from the packaged app.
+
+## Engine fix (done, in v1.0.6)
+
+Files: `renderer/hand.js`, `check/hand.check.mjs`, `main.js` (`PROMPT`), `cli/blackbird-cli.mjs`.
+
+1. **No back-to-back repeats.** Each letter used to pick its version by a hash of its position alone, so with 3 or more versions the same version often came twice in a row.
+   - Now `pickV` remembers the last version per letter inside one `layout()` call and steps to the next one.
+   - Test: "versions + times" in `check/hand.check.mjs`. It fails on the old engine.
+2. **× for the letter x.** An `x`/`X` between two digits ("12 x 3", "2x10^3") is drawn as the user's `×`, only if they drew one. `2x + 1` keeps the letter.
+   - The app's `PROMPT` and the CLI's `pdf_write` description now also say never to type the letter x for times.
+3. **Ray's real handwriting** (`%APPDATA%/blackbird/handwriting.json`) has **1 version for 332 letters**, and its style has **`messy: 0`**. At messy 0 every copy is identical by design, so feature E shows nothing until the messy slider in Hand is raised (1 is the default).
+
+## Done after v1.0.6 (pushed, version still 1.0.6)
+
+Ray picked E, B, D, A and F, and not C. All of it goes through the existing paths: tools in `src/mcp.js` + `TOOLS` in `renderer/app.js` + the CLI, stored changes through `src/doc.js`.
+
+### E. More natural writing
+- `hand.js` `draw()`: each copy bends with two smooth sine waves across the cell, seeded by `hash(k)`, amplitude `BEND` (0.016 cells) × `st.messy`. Marks share the base letter's bend. Join anchors bend too, so connectors still meet.
+- Check "natural ok": a straight 3-point stroke gets bent at messy 1, stays exact at messy 0, and two identical calls match. It fails on the old engine.
+- Not done: baseline drift along a line. The website's `Website - Coder/hand.js` copy has not been updated.
+
+### B + D. Marks and drawings: one `draw` tool
+- Ruling: **one tool, not two** (`draw_mark` + `draw`). A mark is just a shape: `{ mark: 'circle'|'tick'|'cross'|'underline' }` fills the box. The arrow mark became `{ line: [...], arrow: true }`. There is no `axes` shape: axes are two arrow lines plus `text` labels, which the tool description and PROMPT explain.
+- Storage: a line `{ id, kind: 'draw', page, x, y, w, h, shapes, size (pen, default 16), color, by }`. `doc.draw()` checks it; `edit` accepts `h` and `shapes`; text on a drawing is refused.
+- `hand.js`: `checkShapes(shapes)` (the one validator, used by doc.js and the CLI) and `sketch(shapes, w, h, glyphs, { seed, size, join, style })`, which returns the same shape as `layout()`. Shapes are in 0..1 of the box (-0.5..1.5 allowed): `mark`, `line` (+`arrow`), `poly`, `oval`, `dot`, `text` (+`x`, `y`, `size`).
+  - Lines bow and wave slightly; ovals start anywhere, drift and do not close exactly.
+  - Everything is seeded by the line id, so it redraws the same, also in the export.
+- App: `strokesOf(n)` in `app.js` serves on-screen, `page_image` and export for both kinds. `copyOf()` duplicates either kind (Ctrl+D, Lines). Lines shows "Drawing: circle" rows with size and ink only. Double-click edit skips drawings. Drag-scaling scales `h` too.
+- CLI: a `pdf_write` note with `w`, `h`, `shapes` instead of `text` is a drawing; it is seeded by page:x:y. The tool text comes from `DRAW` in `src/mcp.js`.
+- PROMPT: multiple choice and tick boxes use draw marks; graphs use arrow-line axes with unit labels, dots and a poly; check with page_image afterwards.
+
+### A. Open a whole folder
+- IPC `bb:openFolder` in `main.js`: `pdfsIn(dir)` returns the PDFs directly in the folder, in name order, numbers sorted naturally, capped at 50. They go through `readPdf`, so each joins the recent list.
+- UI: a folder button `#openDir` next to + in the Files header, and an "Open a folder" link `#openDir2` under "Open a PDF" on the start page. Both have Thai words in `prefs.js`. Ray may want to move them.
+- Test hook: `BB_OPEN=<folder>` opens every PDF in it.
+- Not done: no notice when a folder has more than 50.
+
+### Drop box (start page, Chat and Lines)
+- Start page: one bordered box with a page icon, "Drop PDFs or a folder here", then "Or choose a PDF or open a folder" and Ctrl+O.
+- Chat and Lines with no PDF show the same words, small and plain, with no border until files are dragged over.
+- Drop works anywhere on the window. `preload.cjs` gives `bb.pathOf(file)` through `webUtils.getPathForFile`, and IPC `bb:openPaths` opens PDFs and folders (via `pdfsIn`), skips everything else, and caps at 50.
+- Not tested: a real drag from Explorer, which Playwright cannot do. `openPaths` was tested directly.
+
+### F. Batch
+- CLI tool and command `pdf_list({ folder })` / `list <folder>`. It returns `{ name, path, pages, hasText }` per PDF (text checked on page 1), the first 200.
+- Not done: in-app "do all open PDFs". The AI turn sees one tab. Ask Ray if he wants it.
+
+### C. Handwriting from a photo (not picked; plan kept)
+- Print a grid sheet with corner markers, then photograph it.
+- Straighten the photo, cut each box out, keep the dark ink, trace it to a skeleton, then review before saving.
+- Do it in the renderer with canvas. Ask Ray about the sheet layout first.
+
+### Checked
+- `npm run check`: 8 ok, including "natural ok", "drawings ok" and "doc drawings ok".
+- `cli`: "blackbird-cli ok", with drawings, refusals and `pdf_list` order (a2, b9, b10; a subfolder is ignored).
+- `npm run ui`: ui ok.
+- A throwaway Electron run opened a folder of 3 PDFs as 3 tabs in order, then:
+  - called `draw` for a circle mark, a graph, a tick and a cross;
+  - checked that a bad mark is refused and that the export got bigger;
+  - checked that the Lines rows list the drawings and that a duplicate works.
+  - The `page_image` picture looked right.
+
+## Checks (run before saying anything works)
+
+- `npm run check`: 8 unit checks, each prints `ok` (`hand.check.mjs` prints several lines).
+- `npm run ui -- <shots dir>`: Playwright Electron run with a throwaway `BB_DATA` folder. It is sometimes flaky ("box select missed"); rerun it once.
+- `cd cli && npm run check` prints `blackbird-cli ok`.
+- Real AI test: `claude -p "<task>" --strict-mcp-config --mcp-config <cfg.json> --tools "" --allowedTools mcp__blackbird --model sonnet`, with a config that runs `node cli/blackbird-cli.mjs mcp`. Make test PDFs with pdf-lib in a temp folder. An image-only "scan" is a `pdfImage` PNG embedded in a new PDF.
+- Build: `npx electron-builder --win nsis --publish never -c.directories.output=<folder outside Documents>`. The default `dist/` fails with EBUSY on `dist/win-unpacked.tmp`.
+
+## Ray's UI rules
+
+**Fonts and text**
+- LINE Seed font. Minimal, small fonts. Body text regular weight; bold for titles and names only.
+- Title and subtitle sit tight together; put space between groups instead.
+- No eyebrow labels: no small label above a heading.
+
+**Shapes and lines**
+- Plain looks: thin 1px lines and spacing rather than filled grey boxes.
+- No pills, and no bubble borders or focus rings on inputs (use an underline).
+- Curves are allowed.
+
+**Behaviour**
+- Hover changes colour or background, nothing else. Warnings are red.
+- Use the app's own popups (`dialog.pop`), never the browser's native dialogs.
+
+Ray works by screenshot: change something, take a Playwright screenshot, show it, adjust. Ask before deciding where a new button goes.
+
+## Do not
+
+- Commit `REA/` (it is gitignored). It holds a third party's copyrighted page, the repo is public, and none of its code may be copied.
+- Commit secrets. API keys live only in Electron `safeStorage` (`userData/ai.json`) and never go to the renderer. Scan the diff before every push.
+- Use real user data in tests or recordings: use `BB_DATA=<temp dir>`. Reading Ray's handwriting file to check output is fine; changing it is not.
+- Edit files with Git Bash `sed -i` (it breaks CRLF files) or Python's default encoding (cp874 on this PC): open with `encoding='utf-8', newline=''` and keep each file's line endings.
+- Build anything that forges signatures or official documents (see the Fair use terms on the website).
+- Commit or push without Ray asking.
+
+## Open items
+
+- Ray's handwriting has messy 0: suggest raising it so E shows.
+- The "Drawing: …" row text in Lines is not translated to Thai: the word list matches whole text nodes only.
+- OpenCode's live tool flow has never been tested with a real model.
+- The Claude Desktop steps on the website were written from memory, not checked in the app.

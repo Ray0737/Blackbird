@@ -1,8 +1,10 @@
 // The open document's handwritten lines. The AI's tools and the user's mouse both change lines only through here,
 // so one never overwrites the other. Positions are PDF points from the top-left of the page as shown.
 // Everything the AI sends is checked: a bad value throws a plain message the AI can read and fix.
+// A line is text, or (kind 'draw') a drawing: shapes inside a w x h box (see sketch in renderer/hand.js).
+import { checkShapes } from '../renderer/hand.js';
 
-export function createDoc({ pages, lines = [], glyphs, layoutFn, now = Date.now }) {
+export function createDoc({ pages, lines = [], glyphs, layoutFn, sketchFn = l => ({ missing: [], width: l.w, height: l.h }), now = Date.now }) {
   const list = lines.map(l => ({ ...l }));
   const subs = [];
   let n = Math.max(0, ...list.map(l => parseInt(l.id?.slice(1), 36) || 0));
@@ -40,6 +42,9 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn, now = Date.now 
     const pg = pageOf(l.page);
     if (c.x !== undefined) l.x = range(c.x, 'x', 0, pg.w);
     if (c.y !== undefined) l.y = range(c.y, 'y', 0, pg.h);
+    if (c.text !== undefined && l.kind === 'draw') throw new Error('A drawing has no text: delete it and draw it again');
+    if (c.shapes !== undefined) { if (l.kind !== 'draw') throw new Error('shapes are only for drawings'); l.shapes = checkShapes(c.shapes); }
+    if (c.h !== undefined) l.h = range(c.h, 'height', 4, 5000);
     if (c.text !== undefined) {
       if (typeof c.text !== 'string' || !c.text.trim() || c.text.length > 2000) throw new Error('text must be 1 to 2000 characters');
       l.text = c.text;
@@ -68,7 +73,7 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn, now = Date.now 
     return i;
   };
   // what the AI gets back: undrawn characters, and the box the ink fills (points), so it can check the answer fits
-  const box = l => { const r = layoutFn(l.text, glyphs, { size: l.size, width: l.w, spacing: l.ls || 0 }); return { missing: r.missing, w: Math.round(r.width || 0), h: Math.round(r.height || 0) }; };
+  const box = l => { const r = l.kind === 'draw' ? sketchFn(l) : layoutFn(l.text, glyphs, { size: l.size, width: l.w, spacing: l.ls || 0 }); return { missing: r.missing, w: Math.round(r.width || 0), h: Math.round(r.height || 0) }; };
 
   return {
     get lines() { return list; },
@@ -83,6 +88,14 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn, now = Date.now 
       if (a.x === undefined || a.y === undefined) throw new Error('x and y are needed');
       noBar(a, by);
       const l = check({ id: '', page: a.page, x: 0, y: 0, text: '', size: 16, w: 240, ls: 0, color: '#111111', by: by === 'ai' ? 'ai' : 'you' }, a);
+      l.id = 'L' + (++n).toString(36);
+      rec(null); list.push(l); changed();
+      return { id: l.id, ...box(l) };
+    },
+    draw(a, by = 'you') {
+      if (a.x === undefined || a.y === undefined || a.w === undefined || a.h === undefined) throw new Error('x, y, w and h are needed');
+      if (a.shapes === undefined) throw new Error('shapes must be a list of 1 to 200 shapes');
+      const l = check({ id: '', kind: 'draw', page: a.page, x: 0, y: 0, w: 100, h: 100, shapes: [], size: 16, color: '#111111', by: by === 'ai' ? 'ai' : 'you' }, a);
       l.id = 'L' + (++n).toString(36);
       rec(null); list.push(l); changed();
       return { id: l.id, ...box(l) };
