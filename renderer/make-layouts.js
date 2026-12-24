@@ -11,7 +11,9 @@ export const FORMATS = {
   post: { name: 'Post', w: 1080, h: 1080, words: 40, note: 'square, IG and LINE' },
   story: { name: 'Story', w: 1080, h: 1920, words: 40, note: '9:16, stories' },
 };
-// Ray's colour sets: one ink for all text and lines, one accent for marked words, section dots in order of use
+// a new design: black on white, nothing picked for you
+export const PLAIN = { paper: '#ffffff', ink: '#111111', accent: '#6b6b6b', dots: ['#111111'], size: 1 };
+// old colour sets: never offered any more, only used to open designs saved with one of these names
 export const PALETTES = {
   sub4: { name: 'Sub 4', paper: '#ffffff', ink: '#292d7a', accent: '#f5423d', dots: ['#8acd6e', '#f5423d', '#FFB162', '#C41616'] },
   main: { name: 'Main', paper: '#ffffff', ink: '#043299', accent: '#f5423d', dots: ['#a5f2cc', '#fff48c', '#f5cfff', '#f5423d'] },
@@ -25,6 +27,13 @@ export function checkTheme(t) {
   for (const k of ['paper', 'ink', 'accent']) { if (!HEX.test(t?.[k] ?? '')) throw new Error(`theme ${k} must be a colour like #292d7a`); out[k] = t[k]; }
   if (!Array.isArray(t.dots) || t.dots.length < 1 || t.dots.length > 6 || !t.dots.every(c => HEX.test(c))) throw new Error('theme dots must be 1 to 6 colours like #8acd6e');
   out.dots = [...t.dots];
+  // more backgrounds beside paper, for pages and boxes (back1 to back5)
+  // more colours beside paper, ink and accent: backs (back1 to back5), inks (ink2 to ink5), accents (accent2 to accent5)
+  for (const [k, n, eg] of [['backs', 5, '#f4f4f4'], ['inks', 4, '#3a3a3a'], ['accents', 4, '#eb6132']]) {
+    if (t[k] === undefined || t[k] === null) continue;
+    if (!Array.isArray(t[k]) || t[k].length > n || !t[k].every(c => HEX.test(c))) throw new Error(`theme ${k} must be up to ${n} colours like ${eg}`);
+    if (t[k].length) out[k] = [...t[k]];
+  }
   const s = t.size ?? 1; if (typeof s !== 'number' || !(s >= 0.7 && s <= 1.5)) throw new Error('theme size must be 0.7 to 1.5 (1 = normal text)');
   out.size = s;
   // optional: a font for the whole design, and the size of each text style (px on a 1080-px short side)
@@ -37,9 +46,9 @@ export function checkTheme(t) {
   return out;
 }
 // an old design has only a palette name
-export const themeOf = d => d.theme ?? { ...(PALETTES[d.palette] ?? PALETTES.sub4), size: 1 };
+export const themeOf = d => d.theme ?? { ...(PALETTES[d.palette] ?? PLAIN), size: 1 };
 // a page's look; anything left out is the layout's normal look. divider pages are ink by default
-export const LOOK = { align: ['center', 'left'], place: ['middle', 'top', 'bottom'], bg: ['paper', 'ink', 'accent'] };
+export const LOOK = { align: ['center', 'left'], place: ['middle', 'top', 'bottom'], bg: ['paper', 'back1', 'back2', 'back3', 'back4', 'back5', 'ink', 'accent'] };
 export function checkLook(l) {
   if (l === undefined || l === null) return undefined;
   if (typeof l !== 'object' || Array.isArray(l)) throw new Error('look must be an object like { align: "left" }');
@@ -137,7 +146,7 @@ export function pageHTML(page, design, { edit = false, show = false, sample = fa
   }[page.layout] ?? (() => '');
   // colours come from checkTheme (hex only), so they are safe inside the style attribute
   const t = (pal.size ?? 1) * (lk.size ?? 1), bg = lk.bg ?? (page.layout === 'divider' ? 'ink' : 'paper');
-  const style = `width:${fm.w}px;height:${fm.h}px;--u:${u}px;--t:${u * t}px;--ink:${pal.ink};--acc:${pal.accent};--paper:${pal.paper}${font}`;
+  const style = `width:${fm.w}px;height:${fm.h}px;--u:${u}px;--t:${u * t}px;${themeVars(pal)}${font}`;
   const cls = [page.layout, tall ? 'tall' : sq ? 'sq' : '', lk.align === 'left' ? 'al-left' : '', lk.place && lk.place !== 'middle' ? 'at-' + lk.place : '', bg !== 'paper' ? 'bg-' + bg : '', lk.flip ? 'flip' : ''].filter(Boolean).join(' ');
   return `<div class="mk ${esc(cls)}" style="${style}">${body()}</div>`;
 }

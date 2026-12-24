@@ -1,13 +1,13 @@
 // One Make design (slides, a poster, posts): its pages change only through here, for the AI and the mouse alike.
 // Every change is checked (checkPage) and undoable; a batch is one undo step. Pages are numbered from 1 for the AI.
 import { STARTS, KINDS, STYLES, FONTS, COLOURS, LOOKS, ADJ, isRef, typeOf, checkEl, checkFree, freeId, startEls, startIds } from '../renderer/make-free.js';
-import { FORMATS, PALETTES, LAYOUTS, LOOK, checkPage, checkTheme, themeOf, checkLook } from '../renderer/make-layouts.js';
+import { FORMATS, LAYOUTS, LOOK, checkPage, checkTheme, themeOf, checkLook } from '../renderer/make-layouts.js';
 
-// palette = the preset the colours came from ('custom' once changed); theme = the colours and text size in use
+// theme = the colours and text sizes in use. palette is always 'custom' now; an old file's preset name only gives its colours when it has no theme
 const plain = ({ name, ...t }) => checkTheme(t);
-export function createDesign({ name = 'Untitled', format = 'slides', palette = 'sub4', theme, pages = [], assets = {} } = {}) {
+export function createDesign({ name = 'Untitled', format = 'slides', palette = 'custom', theme, pages = [], assets = {} } = {}) {
   if (!FORMATS[format]) throw new Error(`format must be one of ${Object.keys(FORMATS).join(', ')}`);
-  const d = { name, format, palette: theme ? palette : PALETTES[palette] ? palette : 'sub4', theme: plain(theme ?? themeOf({ palette })),
+  const d = { name, format, palette: 'custom', theme: plain(theme ?? themeOf({ palette })),
     pages: pages.map(p => p?.layout === 'free' ? checkFree(p) : checkPage({ layout: p.layout, fields: { ...p.f, items: p.items }, look: p.look }, format)) };
   // pictures by file name (images/cat.png -> data URL). They stay outside undo, so a step never copies a photo
   const isData = v => typeof v === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 60e6;
@@ -44,7 +44,7 @@ export function createDesign({ name = 'Untitled', format = 'slides', palette = '
     onChange: f => subs.push(f),
     batch(f) { quiet++; try { return f(); } finally { if (!--quiet) { inStep = false; if (dirty) { dirty = false; changed(); } } } },
     undo: () => swap(undos, redos), redo: () => swap(redos, undos),
-    info: () => ({ name: d.name, format: d.format, size: [FORMATS[d.format].w, FORMATS[d.format].h], palette: d.palette, palettes: Object.keys(PALETTES), theme: d.theme,
+    info: () => ({ name: d.name, format: d.format, size: [FORMATS[d.format].w, FORMATS[d.format].h], theme: d.theme,
       ...(d.pages.some(p => !free(p)) ? { looks: { ...LOOK, flip: 'true = image or circle on the other side', size: '0.7 to 1.5 text size for this page' },
       layouts: Object.fromEntries(Object.entries(LAYOUTS).map(([k, L]) => [k, { about: L.about, fields: Object.keys(L.f), ...(L.items ? { items: `${L.items.min} to ${L.items.max} of { ${Object.keys(L.items.f).join(', ')} }` } : {}) }])) } : {}),
       colours: COLOURS, fonts: Object.keys(FONTS), textSizes: Object.fromEntries(Object.entries(typeOf(d)).map(([k, v]) => [k, Math.round(v * (d.theme.size ?? 1) * Math.min(F.w, F.h) / 1080)])),
@@ -83,16 +83,13 @@ export function createDesign({ name = 'Untitled', format = 'slides', palette = '
     asset(ref, url) { if (!isRef(ref) || !isData(url)) throw new Error('That is not an image Blackbird can use (PNG, JPG, WebP or GIF)'); d.assets[ref] = url; return ref; },
     // the file changed outside the app: take it over as one undoable step
     load(raw) { const n = createDesign({ ...raw, format: d.format }); Object.assign(d.assets, n.data.assets); rec(); d.name = n.data.name; d.palette = n.data.palette; d.theme = n.data.theme; d.pages = n.data.pages; changed(); },
-    // palette copies a preset's colours (keeping the text size); theme changes any of paper, ink, accent, dots, size
-    set({ name, palette, theme } = {}) {
+    // theme changes any of paper, backs, ink, accent, dots, size, font, type
+    set({ name, theme } = {}) {
       if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 80)) throw new Error('name must be 1 to 80 characters');
-      if (palette !== undefined && !PALETTES[palette]) throw new Error(`palette must be one of ${Object.keys(PALETTES).join(', ')}, or set theme colours`);
       let t = d.theme;
-      if (palette !== undefined) t = plain({ ...PALETTES[palette], size: t.size, font: t.font, type: t.type });
       if (theme !== undefined) { if (!theme || typeof theme !== 'object') throw new Error('theme must be an object'); t = checkTheme({ ...t, ...theme, ...(theme.type ? { type: { ...t.type, ...theme.type } } : {}) }); }
       rec(); if (name !== undefined) d.name = name.trim();
-      if (palette !== undefined || theme !== undefined) { d.theme = t; d.palette = theme !== undefined && Object.keys(theme).some(k => !['size', 'font', 'type'].includes(k)) ? 'custom' : palette ?? d.palette; }
-      changed(); return { name: d.name, palette: d.palette, theme: d.theme };
+      d.theme = t; changed(); return { name: d.name, theme: d.theme };
     },
   };
 }

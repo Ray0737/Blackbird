@@ -22,11 +22,13 @@ export const FONTS = {
 };
 
 // ---- colours: a theme name or a hex. tint and soft are thin mixes for card fills; line is a quiet outline
-export const COLOURS = ['paper', 'ink', 'accent', 'dot1', 'dot2', 'dot3', 'dot4', 'dot5', 'dot6', 'tint', 'soft', 'line'];
+export const COLOURS = ['paper', 'back1', 'back2', 'back3', 'back4', 'back5', 'ink', 'ink2', 'ink3', 'ink4', 'ink5', 'accent', 'accent2', 'accent3', 'accent4', 'accent5', 'dot1', 'dot2', 'dot3', 'dot4', 'dot5', 'dot6', 'tint', 'soft', 'line'];
 const VAR = { paper: 'var(--paper)', ink: 'var(--ink)', accent: 'var(--acc)', tint: 'color-mix(in srgb,var(--ink) 6%,var(--paper))', soft: 'color-mix(in srgb,var(--acc) 16%,var(--paper))', line: 'color-mix(in srgb,var(--ink) 22%,var(--paper))' };
-export const cssColour = c => VAR[c] ?? (/^dot\d$/.test(c) ? `var(--${c})` : HEX.test(c) ? c : 'transparent');
+export const cssColour = c => VAR[c] ?? (/^(dot|back|ink|accent)\d$/.test(c) ? `var(--${c})` : HEX.test(c) ? c : 'transparent');
 // the CSS variables a page (or a colour button) needs; theme colours are hex only, so they are safe in a style attribute
-export const themeVars = t => `--paper:${t.paper};--ink:${t.ink};--acc:${t.accent};${[0, 1, 2, 3, 4, 5].map(i => `--dot${i + 1}:${t.dots[i % t.dots.length]}`).join(';')}`;
+// a colour that is not set falls back to the first of its kind (paper, ink, accent)
+const more = (t, k, name, base, n) => Array.from({ length: n }, (_, i) => `--${name}${i + (name === 'back' ? 1 : 2)}:${t[k]?.[i] ?? base}`).join(';');
+export const themeVars = t => `--paper:${t.paper};--ink:${t.ink};--acc:${t.accent};${[0, 1, 2, 3, 4, 5].map(i => `--dot${i + 1}:${t.dots[i % t.dots.length]}`).join(';')};${more(t, 'backs', 'back', t.paper, 5)};${more(t, 'inks', 'ink', t.ink, 4)};${more(t, 'accents', 'accent', t.accent, 4)}`;
 
 // ---- photo touch-ups: ready looks, or each value by hand (100 = as it is)
 export const LOOKS = {
@@ -135,7 +137,7 @@ export function freeHTML(page, design, { edit = false, show = false, sample = fa
 // posts and stories (side by side becomes top to bottom on tall pages). Sample words carry ph until someone writes real ones.
 export const STARTS = {
   blank: { name: 'Blank', about: 'an empty page' },
-  cards: { name: 'Three cards', about: 'a heading over three cards: card1-title, card1-text and so on' },
+  cards: { name: 'Three cards', about: 'a heading over three points side by side, no boxes: each a two-colour icon (card1-icon, a draw: redraw it to fit the point), card1-title and card1-text, centred; card1 is the invisible box that holds them' },
   cover: { name: 'Cover', about: 'a big title, a line under it, a footer and a round image' },
   photo: { name: 'Full photo', about: 'one photo over the whole page, with a title panel at the bottom' },
   split: { name: 'Photo and text', about: 'a photo on one half, a title and text on the other' },
@@ -147,6 +149,20 @@ export const STARTS = {
   event: { name: 'Event', about: 'a title, date, place and details, for a poster' },
   end: { name: 'Ending', about: 'thanks, contact details and a spot for a QR code' },
 };
+// starter icons for the three points, in two theme colours (100 by 100 box): a light bulb, a puzzle, a cup
+const star = (cx, cy, r) => 'M' + Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * 0.42 : r; return `${(cx + k * Math.cos(a)).toFixed(1)} ${(cy + k * Math.sin(a)).toFixed(1)}`; }).join(' L') + ' Z';
+const ICONS = [
+  [{ d: 'M50 4 C29 4 15 20 15 39 C15 52 22 61 30 68 L32 76 L68 76 L70 68 C78 61 85 52 85 39 C85 20 71 4 50 4 Z', fill: 'ink' },
+    { d: 'M55 16 L35 45 L48 45 L43 66 L65 35 L52 35 Z', fill: 'paper' },
+    { d: 'M33 81 L67 81 A4 4 0 0 1 67 89 L33 89 A4 4 0 0 1 33 81 Z', fill: 'accent' }, { d: 'M40 92 L60 92 A4 4 0 0 1 60 100 L40 100 A4 4 0 0 1 40 92 Z', fill: 'accent' }],
+  [{ d: 'M10 6 L48 6 L48 48 L6 48 L6 10 A4 4 0 0 1 10 6 Z', fill: 'ink' }, { d: 'M52 6 L90 6 A4 4 0 0 1 94 10 L94 48 L52 48 Z', fill: 'accent' },
+    { d: 'M6 52 L48 52 L48 94 L10 94 A4 4 0 0 1 6 90 Z', fill: 'accent' }, { d: 'M52 52 L94 52 L94 90 A4 4 0 0 1 90 94 L52 94 Z', fill: 'ink' },
+    { d: 'M42 27 A8 8 0 1 0 58 27 A8 8 0 1 0 42 27 Z', fill: 'ink' }, { d: 'M65 50 A8 8 0 1 0 81 50 A8 8 0 1 0 65 50 Z', fill: 'accent' },
+    { d: 'M42 73 A8 8 0 1 0 58 73 A8 8 0 1 0 42 73 Z', fill: 'ink' }, { d: 'M19 50 A8 8 0 1 0 35 50 A8 8 0 1 0 19 50 Z', fill: 'accent' }],
+  [{ d: 'M28 18 L14 18 C14 34 20 42 31 44', stroke: 'ink', sw: 6, fill: 'none' }, { d: 'M72 18 L86 18 C86 34 80 42 69 44', stroke: 'ink', sw: 6, fill: 'none' },
+    { d: 'M26 8 L74 8 L74 38 C74 53 63 62 50 62 C37 62 26 53 26 38 Z', fill: 'ink' }, { d: 'M45 61 L55 61 L55 80 L45 80 Z', fill: 'ink' },
+    { d: 'M30 80 L70 80 A3 3 0 0 1 73 83 L73 96 L27 96 L27 83 A3 3 0 0 1 30 80 Z', fill: 'accent' }, { d: star(50, 33, 14), fill: 'paper' }],
+];
 export function startEls(name, { w: W, h: H }, design) {
   if (!STARTS[name]) throw new Error(`start must be one of ${Object.keys(STARTS).join(', ')}`);
   const u = Math.min(W, H) / 1080, M = Math.round(80 * u), tall = H > W * 1.2, sq = !tall && W < H * 1.2, inner = W - 2 * M;
@@ -163,11 +179,22 @@ export function startEls(name, { w: W, h: H }, design) {
   const headEnd = M + lh('heading') + R(56 * u), heading = words => T('title', M, M, inner, 'heading', words);
 
   if (name === 'cards') {
-    heading('Three things to know');
-    row(3, headEnd, tall || sq ? H - M : Math.min(H - M, headEnd + 560 * u)).forEach(([x, y, w, h], i) => {
-      const n = i + 1, g = 'card' + n, d = R((sq ? 56 : 72) * u), wide = tall || sq, tx = wide ? x + pad + d + R(32 * u) : x + pad, ty = wide ? y + (h - lh('sub') - lh('body') * 2 - 12 * u) / 2 : y + pad + d + R(36 * u), tw = x + w - pad - tx;
-      B(g, x, y, w, h, { ...card, g }); O(g + '-dot', x + pad, wide ? y + (h - d) / 2 : y + pad, d, { fill: 'dot' + n, g });
-      T(g + '-title', tx, ty, tw, 'sub', `Point ${n}`, { g }); T(g + '-text', tx, ty + lh('sub') + R(12 * u), tw, 'body', 'Say it in a short sentence or two.', { g });
+    // three points, no boxes: a big two-colour icon over a centred title and text (on tall pages: icon left, words right)
+    heading('Three things to *know*');
+    const down = tall || sq, top = headEnd + (down ? 0 : 40 * u);
+    row(3, top, down ? H - M : H - M - 40 * u, down ? R(28 * u) : R(64 * u)).forEach(([x, y, w, h], i) => {
+      const n = i + 1, g = 'card' + n, words = lh('sub') + 14 * u + lh('body') * 2;
+      B(g, x, y, w, h, { g }); // invisible: it holds the point together when dragged
+      if (down) {
+        const d = R(Math.min(h - 16 * u, 200 * u)), tx = x + d + R(48 * u), ty = y + (h - words) / 2;
+        els.push({ id: g + '-icon', t: 'draw', x: R(x), y: R(y + (h - d) / 2), w: d, h: d, shapes: ICONS[i], g });
+        T(g + '-title', tx, ty, x + w - tx, 'sub', `Point ${n}`, { g }); T(g + '-text', tx, ty + lh('sub') + 14 * u, x + w - tx, 'body', 'Say it in a short sentence or two.', { g });
+      } else {
+        const d = R(Math.min(w * 0.42, 190 * u)), gy = y + (h - d - 56 * u - words) / 2;
+        els.push({ id: g + '-icon', t: 'draw', x: R(x + (w - d) / 2), y: R(gy), w: d, h: d, shapes: ICONS[i], g });
+        const ty = gy + d + 56 * u;
+        T(g + '-title', x, ty, w, 'sub', `Point ${n}`, { g, align: 'center' }); T(g + '-text', x, ty + lh('sub') + 14 * u, w, 'body', 'Say it in a short sentence or two.', { g, align: 'center' });
+      }
     });
   } else if (name === 'cover') {
     const d = R((tall ? 620 : sq ? 380 : 560) * u), side = !tall && !sq, tw = side ? inner - d - 80 * u : inner, block = lh('title') * 2 + lh('sub') * 2;

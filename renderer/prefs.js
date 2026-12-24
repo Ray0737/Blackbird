@@ -24,6 +24,9 @@
     'No handwriting yet: draw it in Hand': 'ยังไม่มีลายมือ: วาดในหน้าลายมือ', 'That file is not a handwriting export': 'ไฟล์นี้ไม่ใช่ไฟล์ลายมือที่ส่งออก',
     'That document is no longer open': 'เอกสารนั้นปิดไปแล้ว', 'Later': 'ภายหลัง', 'Restart': 'รีสตาร์ต',
     // make
+    'Yours': 'ของคุณ', 'Save': 'บันทึก', 'None yet': 'ยังไม่มี', 'Hex': 'รหัสสี', 'Click a circle to pick from colours, or type a hex': 'คลิกวงกลมเพื่อเลือกสี หรือพิมพ์รหัสสี',
+    'The AI designs it from this, the look and the opening layout below.': 'AI จะออกแบบจากข้อความนี้ หน้าตา และเลย์เอาต์เริ่มต้นด้านล่าง',
+    'Colours': 'สี', 'Dots': 'จุด', 'Sizes': 'ขนาด', 'Presets': 'ชุดที่ตั้งไว้', 'Add a colour': 'เพิ่มสี', 'Remove the last colour': 'ลบสีสุดท้าย',
     'Make': 'สร้าง', 'Make: slides, posters and posts': 'สร้าง: สไลด์ โปสเตอร์ และโพสต์', 'Designs': 'งานออกแบบ', 'Nothing made yet': 'ยังไม่ได้สร้างอะไร', 'New design': 'งานใหม่',
     'Make something': 'สร้างงาน', 'Slides, a poster or a post, in one plain style. Say what it is about and the AI builds it.': 'สไลด์ โปสเตอร์ หรือโพสต์ ในสไตล์เรียบแบบเดียว บอกว่าเกี่ยวกับอะไร แล้ว AI จะสร้างให้',
     'Slides': 'สไลด์', 'Poster': 'โปสเตอร์', 'Post': 'โพสต์', 'Story': 'สตอรี่', 'Make it': 'สร้างเลย', 'or start empty': 'หรือเริ่มจากหน้าว่าง',
@@ -103,6 +106,7 @@
   const RX = [
     [/^(\d+) lines? · (.+)$/, (n, t) => `${n} บรรทัด · ${t}`],
     [/^(\d+) steps?$/, n => `${n} ขั้นตอน`],
+    [/^Background (\d)$/, n => `พื้นหลัง ${n}`], [/^Text (\d)$/, n => `ตัวอักษร ${n}`], [/^Accent (\d)$/, n => `สีเน้น ${n}`], [/^Dot (\d)$/, n => `จุด ${n}`],
     [/^Page (\d+) of (\d+)$/, (a, b) => `หน้า ${a} จาก ${b}`],
     [/^Found on this PC · (\d+) models$/, n => `พบในเครื่องนี้ · ${n} โมเดล`],
     [/^Blackbird (.+) is ready$/, v => `Blackbird ${v} พร้อมแล้ว`],

@@ -173,7 +173,7 @@ export function createHandEditor(side, main, tools, { G, pen, setPen, changed, j
   side.addEventListener('input', e => { const k = e.target.dataset.st; if (!k) return; setStyle({ ...style(), [k]: +e.target.value }); showStyle(); });
   $('hJoin').value = join(); dropdown($('hJoin'), 'link');
   $('hJoin').onchange = e => { setJoin(e.target.value); render(); };
-  new ResizeObserver(() => { const w = $('hGrid').querySelector('canvas')?.clientWidth; if (!main.hidden && w && w !== cellPx) render(); }).observe(main);
+  new ResizeObserver(() => requestAnimationFrame(() => { const w = $('hGrid').querySelector('canvas')?.clientWidth; if (!main.hidden && w && w !== cellPx) render(); })).observe(main);
 
   return { render };
 }

@@ -40,7 +40,7 @@ const PROMPT = "You fill the PDF that is open in Blackbird, in the user's handwr
 // Make (slides, posters, posts, stories): the AI designs on free pages, by the user's rules, with only the design tools
 const MAKE_PROMPT = 'You are the designer in Blackbird\'s Make view: you make slides, posters, social posts and stories with only the design tools, and the user touches them up by hand. ' +
   'Call design_info first, every time you are asked for something: it gives the user\'s rules, the page size, colours, text sizes, opening layouts and every element on every page. The user\'s rules come before anything below. ' +
-  'A page is a set of elements placed in px from its top-left corner: text, rect, oval, line, image and draw. Use colour names (paper, ink, accent, dot1, tint, soft, line) and text styles (big, title, heading, sub, body, caption), not hex colours or sizes, so the user can restyle everything at once. ' +
+  'A page is a set of elements placed in px from its top-left corner: text, rect, oval, line, image and draw. Use colour names (paper, ink, accent, dot1, tint, soft, line; and back1-5, ink2-5, accent2-5 when the design has them) and text styles (big, title, heading, sub, body, caption), not hex colours or sizes, so the user can restyle everything at once. ' +
   'To make a page, call add_page with the opening layout that fits (start) and fill it in the same call: change gives the real words by id, add and remove adapt it. Start from blank when no layout fits. Sample words left with ph: true never show in the export, so replace or remove all of them. ' +
   'Compose like a designer: one idea per page, one clear focal point, big differences in size, edges that line up, even gaps, a margin of about 7% of the short side, short words. Vary the pages of a deck and keep it one family. Text under images or on a dark fill must be readable: paper on ink or accent. ' +
   'Give the elements of one card or block the same g, so they move together. ' +
@@ -185,14 +185,15 @@ async function drawPages(pages, w, h) {
   const r = new BrowserWindow({ show: false, width: w, height: h, useContentSize: true, enableLargerThanScreen: true, webPreferences: { offscreen: true, sandbox: true, contextIsolation: true } });
   r.webContents.on('will-navigate', e => e.preventDefault()); r.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await r.loadFile(join(HERE, 'renderer', 'make-print.html'));
-  // display scaling (125% and so on) makes the view fewer CSS px than the page: zoom so the page is laid out at its real size
-  const iw = await r.webContents.executeJavaScript('innerWidth'); if (iw !== w) r.webContents.setZoomFactor(iw / w);
+  // display scaling (125% and so on) and a screen shorter than a tall page both make the view smaller than the page:
+  // zoom so the whole page fits, then shot() captures just the page's rectangle
+  const [iw, ih] = await r.webContents.executeJavaScript('[innerWidth, innerHeight]'); const z = Math.min(iw / w, ih / h); if (z !== 1) r.webContents.setZoomFactor(z);
   const show = async list => r.webContents.executeJavaScript(`document.getElementById('size').textContent = '@page{size:${w}px ${h}px;margin:0}';
     document.body.innerHTML = ${JSON.stringify(list.join(''))};
     Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => {}))]).then(() => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f))))`);
-  return { r, show };
+  return { r, show, z };
 }
-const shot = async (d, page, w, h) => { await d.show([page]); return (await d.r.webContents.capturePage()).resize({ width: w, height: h, quality: 'best' }); };
+const shot = async (d, page, w, h) => { await d.show([page]); return (await d.r.webContents.capturePage({ x: 0, y: 0, width: Math.floor(w * d.z), height: Math.floor(h * d.z) })).resize({ width: w, height: h, quality: 'best' }); };
 ipcMain.handle('bb:designImage', async (e, page, w, h) => {
   const d = await drawPages([page], w, h);
   try { const img = await shot(d, page, w, h); return img.resize({ width: Math.round(w / 2) }).toPNG().toString('base64'); } finally { d.r.destroy(); }

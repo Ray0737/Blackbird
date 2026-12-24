@@ -40,6 +40,7 @@ html:has(body.print),body.print{margin:0;overflow:hidden}
 .mk .disc img{width:100%;height:100%;object-fit:cover}
 /* page looks: background, align, place, flip */
 .mk.bg-ink{background:var(--ink);color:var(--paper)}
+.mk.bg-back1{background:var(--back1)}.mk.bg-back2{background:var(--back2)}.mk.bg-back3{background:var(--back3)}.mk.bg-back4{background:var(--back4)}.mk.bg-back5{background:var(--back5)}
 .mk.bg-accent{background:var(--acc);color:var(--paper)}.mk.bg-accent .acc{color:var(--ink)}.mk.bg-accent .disc{background:var(--paper)}
 .mk.al-left{text-align:left}.mk.al-left .mid{align-items:flex-start}.mk.al-left .cols,.mk.al-left .row{justify-content:flex-start}
 .mk.at-top .mid{justify-content:flex-start}.mk.at-bottom .mid{justify-content:flex-end}

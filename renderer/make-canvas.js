@@ -5,7 +5,9 @@ import { STYLES, FONTS, LOOKS, ADJ, SLOT, typeOf, cssColour, filterOf, themeVars
 import { icon, dropdown } from './ui.js';
 
 const nice = s => s[0].toUpperCase() + s.slice(1);
-const SWATCH = ['paper', 'ink', 'accent', 'dot1', 'dot2', 'dot3', 'dot4', 'tint', 'soft', 'line'];
+const SWATCH = ['paper', 'back1', 'back2', 'back3', 'back4', 'back5', 'ink', 'ink2', 'ink3', 'ink4', 'ink5', 'accent', 'accent2', 'accent3', 'accent4', 'accent5', 'dot1', 'dot2', 'dot3', 'dot4', 'tint', 'soft', 'line'];
+// names for the colour buttons: Dot 2, Background 3, Text 2, Accent 2
+const colourName = c => COLOUR_NAME[c] ?? (([, k, n]) => ({ dot: 'Dot ' + n, back: 'Background ' + (+n + 1), ink: 'Text ' + n, accent: 'Accent ' + n })[k])(/^(\D+)(\d)$/.exec(c));
 const COLOUR_NAME = { paper: 'Background', ink: 'Text', accent: 'Accent', tint: 'Light fill', soft: 'Light accent', line: 'Quiet line' };
 const HANDLES = { text: ['e', 'w', 'se'], line: ['p1', 'p2'], box: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] };
 export const describe = e => e.t === 'text' ? `"${e.text.replace(/\s+/g, ' ').slice(0, 28)}"` : e.name || ({ rect: 'box', oval: 'circle', line: 'line', image: 'image', draw: 'drawing' })[e.t];
@@ -24,7 +26,7 @@ export function createCanvas(main, { now, change, pickImage, ask, onSelect }) {
 
   // ---- the picked elements' outlines and handles, over the page and never part of it
   function draw() {
-    const fr = frame(); if (!fr) return onSelect([]);
+    const fr = frame(); if (!fr || !now()) return onSelect([]); // the page can stay in the DOM while Make is hidden; now() is null then
     for (const id of sel) if (!els().some(e => e.id === id)) sel.delete(id);
     const k = scale(), list = picked(), one = list.length === 1 && !editing ? list[0] : null;
     let ov = fr.querySelector('.ov'); if (!ov) { ov = document.createElement('div'); ov.className = 'ov'; fr.append(ov); }
@@ -72,7 +74,7 @@ export function createCanvas(main, { now, change, pickImage, ask, onSelect }) {
         <div class="row"><button class="btn ghost sm" data-cx="fit">${(e.fit ?? 'cover') === 'cover' ? 'Show the whole image' : 'Fill the box'}</button><span class="grow"></span><button class="btn ghost sm" data-cx="look" data-v="reset">Reset</button></div></div>`;
     }
     const was = pop === 'bg' ? now().page.bg : e[pop], t = now().data.theme;
-    return `<div class="cxpop" role="dialog" aria-label="Colours"><div class="cxs">${pop === 'fill' || pop === 'stroke' && e.t !== 'line' ? `<button data-cx="colour" data-v="none" title="None" aria-label="None" class="no${was === 'none' || !was ? ' on' : ''}"></button>` : ''}${SWATCH.filter(c => !/^dot/.test(c) || +c[3] <= t.dots.length).map(c => `<button data-cx="colour" data-v="${c}" title="${COLOUR_NAME[c] ?? 'Dot ' + c[3]}" aria-label="${COLOUR_NAME[c] ?? 'Dot ' + c[3]}" style="background:${cssColour(c)}"${was === c ? ' class="on"' : ''}></button>`).join('')}</div><label class="cxh">Any colour<input class="hex" data-hex value="${was?.startsWith?.('#') ? esc(was) : ''}" placeholder="#292d7a" spellcheck="false" aria-label="Colour as hex"></label></div>`;
+    return `<div class="cxpop" role="dialog" aria-label="Colours"><div class="cxs">${pop === 'fill' || pop === 'stroke' && e.t !== 'line' ? `<button data-cx="colour" data-v="none" title="None" aria-label="None" class="no${was === 'none' || !was ? ' on' : ''}"></button>` : ''}${SWATCH.filter(c => { const m = /^(dot|back|ink|accent)(\d)$/.exec(c); return !m ? true : m[1] === 'dot' ? +m[2] <= t.dots.length : m[1] === 'back' ? +m[2] <= (t.backs?.length ?? 0) : +m[2] - 1 <= (t[m[1] + 's']?.length ?? 0); }).map(c => `<button data-cx="colour" data-v="${c}" title="${colourName(c)}" aria-label="${colourName(c)}" style="background:${cssColour(c)}"${was === c ? ' class="on"' : ''}></button>`).join('')}</div><label class="cxh">Any colour<input class="hex" data-hex value="${was?.startsWith?.('#') ? esc(was) : ''}" placeholder="#292d7a" spellcheck="false" aria-label="Colour as hex"></label></div>`;
   }
   const sorted = o => Object.fromEntries(Object.entries(o).sort());
   const setColour = c => pop === 'bg' ? change({ bg: c }) : patch(e => ({ [pop]: c, ...(pop === 'stroke' && c !== 'none' && !e.sw ? { sw: 2 } : {}) }));

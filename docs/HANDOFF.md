@@ -155,6 +155,20 @@ Ray works by screenshot: change something, take a Playwright screenshot, show it
 - Build anything that forges signatures or official documents (see the Fair use terms on the website).
 - Commit or push without Ray asking.
 
+## Look panel + icons (12-24, after 3a67256)
+- New designs start plain (#ffffff / #111111, accent #6b6b6b, one dot), palette 'custom', no preset highlighted. Colour controls always open (no Customise toggle).
+- Look grid: Colours (Background, Text, Accent, Dots as balls), Text (font, all text, sizes), Presets (built-in + yours, Save as preset).
+- `theme.backs`: up to 5 more backgrounds, named back1..back5 (unset = paper). Usable as page look bg, free-page bg and element colours; AI tools and prompt know them.
+- Icons are Phosphor regular (MIT), same as the Coder site: `<symbol>`s in index.html with viewBox 256, `.i` is filled. Paths were taken from BakIm's installed @phosphor-icons/react; ids unchanged.
+
+- No built-in presets any more (Ray 12-24): Sub 4 / Main / Sub 1-3 are gone from the app and from the AI (`set_design` has no palette). `PALETTES` stays only so old files saved with a palette name open with their colours. Presets = only the user's own (localStorage `bb-make-presets`).
+- Colour popup `renderer/colour-pick.js` (own, no native dialog): hex box (applies as you type, Enter closes), colour square + hue bar (drag previews on the circle, letting go commits), this design's colours, 24 defaults; Escape or a click outside closes. Opens from every circle in Colours; the Hex row edits the picked circle too.
+- Setup page is up to 1180 px wide with more space between rows. The Make ResizeObserver works on the next frame (it looped and showed "ResizeObserver loop completed..." as a red toast).
+- Setup page: header = title + size line, post/story choice on the right, a 3-row box to type in, note + buttons in one row. Look = three parts split by lines (Colours, Text, Presets); short pairs side by side (Text | Accent, Font | All text, Yours | Save), stacked under 640 px (container query).
+- Several text and accent colours: `theme.inks` (ink2-ink5) and `theme.accents` (accent2-accent5), up to 4 each, like backs; unset ones fall back to ink / accent. In the element colour picker and known to the AI.
+- Three cards opening: heading top left, three columns with a two-colour icon (bulb, puzzle, trophy; ink + accent) over a centred title and text, no boxes; on tall and square pages the icon sits left of the words. Each card keeps an invisible holder rect (`card{n}`) so it drags as one.
+- Tall pages (story, poster) are taller than the screen: drawPages zooms by min(width, height) fit and shot() captures just the page rect, so page_image and PNG export are no longer stretched.
+
 ## Open items
 
 - Ray's handwriting has messy 0: suggest raising it so E shows.

@@ -2,12 +2,13 @@
 // layout, and the AI designs it by your rules; then touch up any piece by hand (make-canvas.js) or keep asking in the chat.
 // Pages change only through src/design.js, so the AI's steps and yours never clash and every step can be undone.
 // With a work folder open, designs, rules, images and exports are files in it (src/work.js), like a folder in VS Code.
-import { FORMATS, PALETTES, LAYOUTS, pageHTML } from './make-layouts.js';
+import { FORMATS, PLAIN, LAYOUTS, pageHTML } from './make-layouts.js';
 import { STARTS, STYLES, FONTS, SLOT, IMG_FILE, startEls, typeOf } from './make-free.js';
 import { createDesign } from '../src/design.js';
 import { createChat } from './chat.js';
 import { createCanvas, describe } from './make-canvas.js';
 import { dropdown, icon, toast } from './ui.js';
+import { pickColour } from './colour-pick.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const nice = s => s[0].toUpperCase() + s.slice(1);
@@ -18,10 +19,8 @@ const shape = (f, s = 26) => { const F = FORMATS[f] ?? FORMATS.slides, k = s / M
 const MINE = 'bb-make-presets';
 const mine = () => { try { const a = JSON.parse(localStorage.getItem(MINE)); return Array.isArray(a) ? a : []; } catch { return []; } };
 const saveMine = a => localStorage.setItem(MINE, JSON.stringify(a.slice(0, 20)));
-const presets = () => [...Object.entries(PALETTES).map(([k, p]) => ({ k, ...p })), ...mine().map((p, i) => ({ k: 'c' + i, mine: true, ...p }))];
+const presets = () => mine().map((p, i) => ({ k: 'c' + i, ...p })); // only yours: nothing built in
 const colours = p => JSON.stringify([p.paper, p.ink, p.accent, p.dots].map(c => String(c).toLowerCase()));
-// quick colours for the picker: every preset colour plus plain greys
-const QUICK = [...new Set(['#ffffff', '#f4f4f4', '#d9d9d9', '#8a8a8a', '#3a3a3a', '#111111', ...Object.values(PALETTES).flatMap(p => [p.paper, p.ink, p.accent, ...p.dots]).map(c => c.toLowerCase())])];
 const swatch = p => `<i class="sw" style="background:${p.paper}"><i style="background:${p.ink}"></i><i style="background:${p.accent}"></i>${p.dots.slice(0, 2).map(c => `<i style="background:${c}"></i>`).join('')}</i>`;
 // the rules a new user starts from; they can change every line
 export const DEFAULT_RULES = `# Design rules
@@ -37,7 +36,7 @@ export const DEFAULT_RULES = `# Design rules
 const WAYS = [{ f: 'slides', name: 'Slides', note: 'For a talk or a class', start: 'cards' }, { f: 'poster', name: 'Poster', note: 'A4, to print or pin up', start: 'event' }, { f: 'post', name: 'Post or story', note: 'For Instagram, LINE and stories', start: 'statement' }];
 
 export function createMaker({ side, main, tools, chatBox, settings, onEmpty = () => {}, onOpen = () => {} }) {
-  let list = [], work = null, cur = null, on = false, styling = false, tuning = false, tgt = 'ink'; // styling: the Style panel; tuning: its own colours and sizes are open
+  let list = [], work = null, cur = null, on = false, styling = false, tgt = 'ink'; // styling: the Style panel; tgt: the colour being picked
   let step = 'home', draft = null; // the new-design screens: home (what is it), setup (about, look, layout)
   let picking = null;              // the add-page screen in an open design: { start, brief }
   const shut = new Set();          // folded folders in the list
@@ -47,7 +46,8 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   const save = o => { clearTimeout(saveT.get(o.id)); saveT.set(o.id, setTimeout(() => write(o), 300)); };
   const flush = () => Promise.all([...saveT.keys()].map(id => open.get(id)).filter(Boolean).map(write));
   const refresh = async () => { [list, work] = await Promise.all([bb.designs(), bb.work()]); paintSide(); if (on && !cur) paintWork(); };
-  const freshDraft = f => ({ format: f, start: 'auto', brief: '', palette: 'sub4', theme: { ...PALETTES.sub4, size: 1, name: undefined } });
+  // a new design starts plain (black on white): you build the colours, or pick one of your presets at the bottom
+  const freshDraft = f => ({ format: f, start: 'auto', brief: '', theme: { ...PLAIN, dots: [...PLAIN.dots] } });
 
   // ---- sidebar: the work folder as files, then the designs kept inside the app
   tools.innerHTML = `<button class="btn ghost sm sq" data-a="new" title="New design" aria-label="New design">${icon('plus')}</button><button class="btn ghost sm sq" data-a="folder" title="Open a work folder" aria-label="Open a work folder">${icon('open')}</button>`;
@@ -203,27 +203,48 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   }
   // pages are drawn at full size and scaled down to their box
   const fit = () => main.querySelectorAll('.tin,.fin').forEach(el => { el.style.transform = `scale(${el.parentElement.clientWidth / +el.dataset.w})`; });
-  const watch = new ResizeObserver(() => { if (on) { fit(); const wide = framed?.clientWidth; if (cur && !canvas.busy && wide !== drawn) { drawn = wide; canvas.draw(); } } }); watch.observe(main); let framed = null, drawn = 0;
+  // resizing inside the observer's own callback loops it ("ResizeObserver loop completed..."): do it on the next frame
+  let fitting = 0;
+  const watch = new ResizeObserver(() => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(() => { if (on) { fit(); const wide = framed?.clientWidth; if (cur && !canvas.busy && wide !== drawn) { drawn = wide; canvas.draw(); } } }); }); watch.observe(main); let framed = null, drawn = 0;
 
-  // the look: presets, then each colour (pick a box, then a quick colour or type a hex), font, a size for each text style
+  // the look, in three parts split by a line: Colours (circles: click one for its colour popup, or type its hex),
+  // Text (font, sizes), Presets (only the ones you saved). Short pairs sit side by side.
+  // lists of colours beside the first one: key in tgt -> [theme field, how many more, the first one, label]
+  const LIST = { back: ['backs', 5, 'paper', 'Background'], inkx: ['inks', 4, 'ink', 'Text'], accx: ['accents', 4, 'accent', 'Accent'], dot: ['dots', 6, null, 'Dot'] };
+  const listOf = k => /^(back|inkx|accx|dot)(\d)$/.exec(k);
   function styleHTML(t, d) {
     const now = colours(t), T = typeOf(d);
-    const box = (k, c, label) => `<button class="cbox${tgt === k ? ' on' : ''}" data-c="${k}" title="${label}" aria-label="${label}"><i style="background:${c}"></i><span>${label}</span></button>`;
-    return `<div class="pals">${presets().map(p => `<span class="pal${colours(p) === now ? ' on' : ''}" data-pk="${p.k}" role="button" tabindex="0" title="${esc(p.name)}">${swatch(p)}<span>${esc(p.name)}</span>${p.mine ? `<button data-a="unpreset" aria-label="Delete preset ${esc(p.name)}" title="Delete preset">×</button>` : ''}</span>`).join('')}<button class="link" data-a="tune" aria-expanded="${tuning}">${tuning ? 'Less' : 'Customise'}</button></div>${tuning ? `
-      <div class="crow">${box('paper', t.paper, 'Background')}${box('ink', t.ink, 'Text')}${box('accent', t.accent, 'Accent')}${t.dots.map((c, i) => box('dot' + i, c, 'Dot ' + (i + 1))).join('')}
-        <button class="btn ghost sm sq" data-a="dot+" title="Add a dot colour" aria-label="Add a dot colour" ${t.dots.length >= 6 ? 'disabled' : ''}>${icon('plus')}</button><button class="btn ghost sm sq" data-a="dot-" title="Remove the last dot colour" aria-label="Remove the last dot colour" ${t.dots.length <= 1 ? 'disabled' : ''}>${icon('minus')}</button></div>
-      <div class="qc">${QUICK.map(c => `<button data-q="${c}" style="background:${c}" title="${c}" aria-label="${c}"></button>`).join('')}<input class="hex" value="${esc(tgtColour(t))}" aria-label="Colour as hex" spellcheck="false"></div>
-      <div class="srow"><span>Font</span><select id="mkFont" aria-label="Font">${Object.entries(FONTS).map(([k, f]) => `<option value="${k}"${(t.font ?? 'seed') === k ? ' selected' : ''}>${f.name}</option>`).join('')}</select>
-        <span>All text</span><input type="range" id="mkSize" min="70" max="150" step="5" value="${Math.round((t.size ?? 1) * 100)}" aria-label="Text size"><b>${Math.round((t.size ?? 1) * 100)}%</b></div>
-      <div class="srow"><span class="tys">${STYLES.map(k => `<label>${nice(k)}<input class="val" data-ty="${k}" value="${T[k]}" inputmode="numeric" aria-label="${nice(k)} size"></label>`).join('')}</span></div>
-      <div class="srow"><input class="pname" placeholder="Name this look" aria-label="Preset name" spellcheck="false"><button class="link" data-a="preset">Save as preset</button></div>` : ''}`;
+    const ball = (k, c, label) => `<button class="ball${tgt === k ? ' on' : ''}" data-c="${k}" data-colour-anchor data-label="${label}" title="${label} ${c}" aria-label="${label}: change colour" aria-haspopup="dialog" style="--c:${c}"></button>`;
+    // the first colour, its extra ones, and + / - (dots have no separate first one)
+    const balls = k => {
+      const [f, max, first, label] = LIST[k], xs = t[f] ?? [], dot = k === 'dot', n = dot ? xs.length : xs.length + 1;
+      return (first ? ball(first, t[first], xs.length ? label + ' 1' : label) : '') + xs.map((c, i) => ball(k + i, c, `${label} ${dot ? i + 1 : i + 2}`)).join('')
+        + `<button class="btn ghost sm sq" data-a="${k}+" title="Add a colour" aria-label="Add a ${label.toLowerCase()} colour" ${xs.length >= max ? 'disabled' : ''}>${icon('plus')}</button>`
+        + `<button class="btn ghost sm sq" data-a="${k}-" title="Remove the last colour" aria-label="Remove the last ${label.toLowerCase()} colour" ${n <= 1 ? 'disabled' : ''}>${icon('minus')}</button>`;
+    };
+    const row = (label, body, cls = '') => `<div class="lr${cls}"><span class="lk">${label}</span><div class="lv">${body}</div></div>`;
+    const m = listOf(tgt), label = m ? `${LIST[m[1]][3]} ${+m[2] + (m[1] === 'dot' ? 1 : 2)}` : { paper: 'Background', ink: 'Text', accent: 'Accent' }[tgt] + ((t[{ paper: 'backs', ink: 'inks', accent: 'accents' }[tgt]] ?? []).length ? ' 1' : '');
+    return `<div class="lpanel">
+      <section class="lsec"><h3>Colours</h3>
+        ${row('Background', balls('back'))}
+        <div class="lpair">${row('Text', balls('inkx'))}${row('Accent', balls('accx'), ' r')}</div>
+        ${row('Dots', balls('dot'))}
+        ${row('Hex', `<i class="hexsw" style="background:${tgtColour(t)}"></i><span class="hexof">${esc(label)}</span><input class="hex" value="${esc(tgtColour(t))}" aria-label="Hex colour of the picked circle" spellcheck="false" maxlength="7"><small class="hint">Click a circle to pick from colours, or type a hex</small>`)}
+      </section>
+      <section class="lsec"><h3>Text</h3>
+        <div class="lpair">${row('Font', `<select id="mkFont" aria-label="Font">${Object.entries(FONTS).map(([k, f]) => `<option value="${k}"${(t.font ?? 'seed') === k ? ' selected' : ''}>${f.name}</option>`).join('')}</select>`)}${row('All text', `<input type="range" id="mkSize" min="70" max="150" step="5" value="${Math.round((t.size ?? 1) * 100)}" aria-label="Text size"><b>${Math.round((t.size ?? 1) * 100)}%</b>`, ' r')}</div>
+        ${row('Sizes', `<span class="tys">${STYLES.map(k => `<label>${nice(k)}<input class="val" data-ty="${k}" value="${T[k]}" inputmode="numeric" aria-label="${nice(k)} size"></label>`).join('')}</span>`)}
+      </section>
+      <section class="lsec"><h3>Presets</h3>
+        <div class="lpair">${row('Yours', `<span class="pals">${presets().length ? '' : '<span class="none">None yet</span>'}${presets().map(p => `<span class="pal${colours(p) === now ? ' on' : ''}" data-pk="${p.k}" role="button" tabindex="0" title="${esc(p.name)}">${swatch(p)}<span>${esc(p.name)}</span><button data-a="unpreset" aria-label="Delete preset ${esc(p.name)}" title="Delete preset">${icon('x')}</button></span>`).join('')}</span>`)}${row('Save', `<input class="pname" placeholder="Name this look" aria-label="Preset name" spellcheck="false"><button class="link" data-a="preset">Save as preset</button>`, ' r')}</div>
+      </section></div>`;
   }
-  const tgtColour = t => tgt.startsWith('dot') ? t.dots[+tgt.slice(3)] ?? t.dots[0] : t[tgt];
+  const tgtColour = t => { const m = listOf(tgt); if (!m) return t[tgt]; const [f, , first] = LIST[m[1]]; return t[f]?.[+m[2]] ?? t[first ?? 'ink'] ?? t.dots[0]; };
   // the style controls work on the open design, or on the design being set up
   const themeNow = () => cur ? cur.design.data.theme : draft?.theme;
-  function setTheme(theme, palette) {
-    if (cur) { try { cur.design.set(palette ? { palette, theme: { font: null, type: null } } : { theme }); } catch (err) { paint(); flash(err.message); } return; }
-    try { const probe = createDesign({ format: draft.format, palette: draft.palette, theme: draft.theme }); probe.set(palette ? { palette } : { theme }); draft.theme = probe.data.theme; draft.palette = probe.data.palette; paintSetup(); } catch (err) { paintSetup(); flash(err.message); }
+  function setTheme(theme) {
+    if (cur) { try { cur.design.set({ theme }); } catch (err) { paint(); flash(err.message); } return; }
+    try { const probe = createDesign({ format: draft.format, theme: draft.theme }); probe.set({ theme }); draft.theme = probe.data.theme; paintSetup(); } catch (err) { paintSetup(); flash(err.message); }
   }
   // a page's look, under the page: align, place, background, flip, size
   function lookHTML(pg) {
@@ -232,7 +253,7 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
     const sides = ['cover', 'list', 'image'].includes(pg.layout);
     return `<span class="look"><small>Align</small>${seg('align', 'center', lk.align ?? 'center', 'Center')}${seg('align', 'left', lk.align ?? 'center', 'Left')}</span>
       <span class="look"><small>Place</small>${seg('place', 'top', lk.place ?? 'middle', 'Top')}${seg('place', 'middle', lk.place ?? 'middle', 'Middle')}${seg('place', 'bottom', lk.place ?? 'middle', 'Bottom')}</span>
-      <span class="look"><small>Background</small>${['paper', 'ink', 'accent'].map(v => `<button class="bgsw${bg === v ? ' on' : ''}" data-look="bg" data-v="${v}" title="${v === 'paper' ? 'Background colour' : v === 'ink' ? 'Text colour' : 'Accent colour'} behind the page" aria-pressed="${bg === v}"><i style="background:${T[v]}"></i></button>`).join('')}</span>
+      <span class="look"><small>Background</small>${[['paper', T.paper, 'Background 1'], ...(T.backs ?? []).map((c, i) => ['back' + (i + 1), c, 'Background ' + (i + 2)]), ['ink', T.ink, 'Text colour'], ['accent', T.accent, 'Accent colour']].map(([v, c, l]) => `<button class="ball sm${bg === v ? ' on' : ''}" data-look="bg" data-v="${v}" title="${l} behind the page" aria-label="${l} behind the page" aria-pressed="${bg === v}" style="--c:${c}"></button>`).join('')}</span>
       ${sides ? `<button class="btn ghost sm${lk.flip ? ' on' : ''}" data-look="flip" aria-pressed="${!!lk.flip}" title="Image on the other side">Flip</button>` : ''}
       <span class="look"><small>Text</small><button class="btn ghost sm sq" data-look="size" data-v="-1" aria-label="Smaller text" title="Smaller text">${icon('minus')}</button><span class="lsz">${Math.round((lk.size ?? 1) * 100)}%</span><button class="btn ghost sm sq" data-look="size" data-v="1" aria-label="Bigger text" title="Bigger text">${icon('plus')}</button></span>`;
   }
@@ -240,7 +261,7 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   // ---- a new design, first screen: what is it? Three cards in a row
   const sample = (start, format, theme) => { const d = { format, theme, pages: [] }; return `<div class="tin" data-w="${FORMATS[format].w}">${pageHTML(startEls(start, FORMATS[format], d), d, { sample: true })}</div>`; };
   function paintHome() {
-    const T = { ...PALETTES.sub4, size: 1 };
+    const T = PLAIN;
     main.innerHTML = `<div class="mhome"><h1>What are we making?</h1><p class="lead">Pick one. The AI designs it by your rules, then you touch it up.</p>
       <div class="ways">${WAYS.map(w => `<button class="way" data-way="${w.f}"><span class="wpic"><span class="tbox" style="aspect-ratio:${FORMATS[w.f].w}/${FORMATS[w.f].h}">${sample(w.start, w.f, T)}</span></span><b>${icon('plus')}${w.name}</b><small>${w.note}</small></button>`).join('')}</div>
       <div class="mwork"></div></div>`;
@@ -253,17 +274,18 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
   }
   // the opening layouts, three in a row
   const startsHTML = (format, theme, picked, auto) => `<div class="starts" role="radiogroup" aria-label="Opening layout">${auto ? `<button class="st${picked === 'auto' ? ' on' : ''}" data-start="auto" role="radio" aria-checked="${picked === 'auto'}"><span class="spic ai">${icon('spark')}</span><b>AI picks</b></button>` : ''}${Object.entries(STARTS).filter(([k]) => !auto || k !== 'blank').map(([k, s]) => `<button class="st${picked === k ? ' on' : ''}" data-start="${k}" role="radio" aria-checked="${picked === k}" title="${esc(s.about)}"><span class="spic${FORMATS[format].w > FORMATS[format].h ? ' wide' : ''}"><span class="tbox" style="aspect-ratio:${FORMATS[format].w}/${FORMATS[format].h};--ar:${FORMATS[format].w / FORMATS[format].h}">${sample(k, format, theme)}</span></span><b>${s.name}</b></button>`).join('')}</div>`;
-  const composer = (brief, hint, buttons) => `<div class="cbx"><textarea id="mkBrief" rows="2" spellcheck="false" placeholder="${esc(hint)}" aria-label="What is it about?">${esc(brief)}</textarea><div class="row">${buttons}</div></div>`;
+  const composer = (brief, hint, buttons, rows = 2) => `<div class="cbx"><textarea id="mkBrief" rows="${rows}" spellcheck="false" placeholder="${esc(hint)}" aria-label="What is it about?">${esc(brief)}</textarea><div class="row">${buttons}</div></div>`;
   // second screen: say what it is for, set the look for this work, pick the opening layout
   function paintSetup() {
     const top = main.scrollTop, F = FORMATS[draft.format], social = draft.format === 'post' || draft.format === 'story', d = { format: draft.format, theme: draft.theme };
     const HINT = { slides: 'What is it for? e.g. A 6-slide talk on plastic in the sea for my M.5 science class, ending with what students can do', poster: 'What is it for? e.g. A poster for our school science fair on 20 January in the main hall', post: 'What is it for? e.g. A post that invites people to join the robotics club', story: 'What is it for? e.g. A story that counts down to the open house on Friday' };
     main.innerHTML = `<div class="msetup"><div class="mtop"><button class="btn ghost sm" data-a="home">${icon('prev')}Back</button></div>
-      <h1>New ${F.name.toLowerCase()}</h1>${social ? `<div class="seg2" role="radiogroup" aria-label="Size">${['post', 'story'].map(f => `<button class="btn ghost sm${draft.format === f ? ' on' : ''}" data-fm="${f}" role="radio" aria-checked="${draft.format === f}">${FORMATS[f].name} ${FORMATS[f].w}×${FORMATS[f].h}</button>`).join('')}</div>` : ''}
-      ${composer(draft.brief, HINT[draft.format], `<span class="grow"></span><button class="link" data-a="empty">Start by hand</button><button class="btn primary sm" data-a="make">${icon('spark')}Make it</button>`)}
+      <div class="mhead"><div><h1>New ${F.name.toLowerCase()}</h1><p class="lead">${F.w}×${F.h} px · ${esc(F.note)}</p></div>
+        ${social ? `<div class="sizes" role="radiogroup" aria-label="Size">${['post', 'story'].map(f => `<button class="size${draft.format === f ? ' on' : ''}" data-fm="${f}" role="radio" aria-checked="${draft.format === f}">${shape(f, 22)}<span><b>${FORMATS[f].name}</b><small>${FORMATS[f].w}×${FORMATS[f].h}</small></span></button>`).join('')}</div>` : ''}</div>
+      ${composer(draft.brief, HINT[draft.format], `<small class="cnote">The AI designs it from this, the look and the opening layout below.</small><span class="grow"></span><button class="link" data-a="empty">Start by hand</button><button class="btn primary sm" data-a="make">${icon('spark')}Make it</button>`, 3)}
       <p class="merr" hidden></p>
-      <h2>Look</h2><div class="mstyle in">${styleHTML(draft.theme, d)}</div>
-      <h2>Opening layout</h2>${startsHTML(draft.format, draft.theme, draft.start, true)}</div>`;
+      <h2 class="sep">Look</h2><div class="mstyle in">${styleHTML(draft.theme, d)}</div>
+      <h2 class="sep">Opening layout</h2>${startsHTML(draft.format, draft.theme, draft.start, true)}</div>`;
     for (const s of main.querySelectorAll('select')) dropdown(s);
     main.scrollTop = top; fit();
   }
@@ -275,8 +297,8 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
       ${startsHTML(d.format, d.theme, picking.start, false)}</div>`;
   }
   async function create(ai) {
-    const { format, theme, palette, start } = draft, brief = draft.brief.trim(), name = brief ? brief.replace(/\s+/g, ' ').split(' ').slice(0, 6).join(' ').slice(0, 60) : `New ${FORMATS[format].name.toLowerCase()}`;
-    const design = createDesign({ name, format, palette, theme }); if (start !== 'auto') design.add({ start }); else if (!ai) design.add({ start: 'blank' });
+    const { format, theme, start } = draft, brief = draft.brief.trim(), name = brief ? brief.replace(/\s+/g, ' ').split(' ').slice(0, 6).join(' ').slice(0, 60) : `New ${FORMATS[format].name.toLowerCase()}`;
+    const design = createDesign({ name, format, theme }); if (start !== 'auto') design.add({ start }); else if (!ai) design.add({ start: 'blank' });
     const { assets, ...raw } = design.data; let id;
     if (work) id = await bb.createDesign(name, raw); else { id = newId(); await bb.saveDesign(id, { ...raw, at: Date.now() }); }
     await refresh(); draft = null; step = 'home';
@@ -312,17 +334,21 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
     // style: the open design's, or the one being set up
     const T = themeNow();
     if (T) {
-      if (a === 'tune') { tuning = !tuning; return paint(); }
       if (a === 'unpreset') { const i = +e.target.closest('[data-pk]').dataset.pk.slice(1), m = mine(); m.splice(i, 1); saveMine(m); return paint(); }
       const pk = e.target.closest('[data-pk]')?.dataset.pk;
-      if (pk) { const P = presets().find(p => p.k === pk); return P.mine ? setTheme({ paper: P.paper, ink: P.ink, accent: P.accent, dots: P.dots, font: P.font ?? null, type: { ...Object.fromEntries(STYLES.map(k => [k, null])), ...P.type } }) : setTheme(null, pk); }
-      const c = e.target.closest('[data-c]')?.dataset.c; if (c) { tgt = c; return paint(); }
-      const q = e.target.closest('[data-q]')?.dataset.q; if (q) return setColour(q);
-      if (a === 'dot+') return setTheme({ dots: [...T.dots, T.accent] });
-      if (a === 'dot-') { if (tgt === 'dot' + (T.dots.length - 1)) tgt = 'ink'; return setTheme({ dots: T.dots.slice(0, -1) }); }
+      if (pk) { const P = presets().find(p => p.k === pk); return setTheme({ paper: P.paper, backs: P.backs ?? [], ink: P.ink, inks: P.inks ?? [], accent: P.accent, accents: P.accents ?? [], dots: P.dots, font: P.font ?? null, type: { ...Object.fromEntries(STYLES.map(k => [k, null])), ...P.type } }); }
+      const c = e.target.closest('[data-c]')?.dataset.c;
+      if (c) { tgt = c; paint(); return openPicker(); }
+      const pm = /^(back|inkx|accx|dot)([+-])$/.exec(a ?? '');
+      if (pm) {
+        const [f, , first] = LIST[pm[1]], xs = T[f] ?? [];
+        if (pm[2] === '+') { tgt = pm[1] + xs.length; return setTheme({ [f]: [...xs, pm[1] === 'back' ? '#f4f4f4' : pm[1] === 'dot' ? T.accent : T[first]] }); }
+        if (tgt === pm[1] + (xs.length - 1)) tgt = first ?? 'ink';
+        return setTheme({ [f]: xs.slice(0, -1) });
+      }
       if (a === 'preset') {
         const nm = main.querySelector('.pname').value.trim().slice(0, 30) || `My look ${mine().length + 1}`;
-        saveMine([...mine(), { name: nm, paper: T.paper, ink: T.ink, accent: T.accent, dots: T.dots, ...(T.font ? { font: T.font } : {}), ...(T.type ? { type: T.type } : {}) }]); return paint();
+        saveMine([...mine(), { name: nm, paper: T.paper, ...(T.backs ? { backs: T.backs } : {}), ...(T.inks ? { inks: T.inks } : {}), ...(T.accents ? { accents: T.accents } : {}), ink: T.ink, accent: T.accent, dots: T.dots, ...(T.font ? { font: T.font } : {}), ...(T.type ? { type: T.type } : {}) }]); return paint();
       }
     }
     if (!cur) return;
@@ -350,9 +376,17 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
     }
     const im = e.target.closest('.frame [data-img]'); if (im) pickFile(useFixed);
   });
+  // the picked circle's colour popup: dragging previews on the circle, a pick or a typed hex changes the design
+  const openPicker = () => {
+    const at = main.querySelector(`.ball[data-c="${tgt}"]`), T = themeNow(); if (!at || !T) return;
+    pickColour(at, { value: tgtColour(T), title: at.dataset.label, mine: [T.paper, ...(T.backs ?? []), T.ink, ...(T.inks ?? []), T.accent, ...(T.accents ?? []), ...T.dots],
+      onInput: c => { const b = main.querySelector(`.ball[data-c="${tgt}"]`); if (b) b.style.setProperty('--c', c); },
+      onPick: c => setColour(c) });
+  };
   const setColour = c => {
     if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) return flash('A colour looks like #292d7a');
-    const T = themeNow(); setTheme(tgt.startsWith('dot') ? { dots: T.dots.map((x, i) => i === +tgt.slice(3) ? c : x) } : { [tgt]: c });
+    const T = themeNow(), m = listOf(tgt), f = m && LIST[m[1]][0];
+    setTheme(m ? { [f]: (T[f] ?? []).map((x, i) => i === +m[2] ? c : x) } : { [tgt]: c });
   };
   // a fixed-layout page changed to a layout with items needs at least one item to start from
   const blank = l => LAYOUTS[l].items ? { items: Array.from({ length: LAYOUTS[l].items.min }, () => ({})) } : {};
@@ -361,7 +395,7 @@ export function createMaker({ side, main, tools, chatBox, settings, onEmpty = ()
     if (t.id === 'mkSize') return setTheme({ size: +t.value / 100 });
     if (t.id === 'mkFont') return setTheme({ font: t.value });
     if (t.dataset.ty) { const v = Math.round(parseFloat(t.value)); return setTheme({ type: { [t.dataset.ty]: Number.isFinite(v) ? Math.min(400, Math.max(10, v)) : null } }); }
-    if (t.classList.contains('hex')) return setColour(t.value.trim());
+    if (t.classList.contains('hex')) { const v = t.value.trim(); return setColour(v.startsWith('#') ? v : '#' + v); }
     if (!cur) return;
     if (t.id === 'mkLay') try { cur.design.edit(cur.sel + 1, { layout: t.value, fields: LAYOUTS[t.value].items && !cur.design.data.pages[cur.sel].items ? blank(t.value) : {} }); } catch (err) { flash(err.message); paint(); }
     if (t.classList.contains('mname') && t.value.trim()) try { cur.design.set({ name: t.value }); } catch (err) { flash(err.message); }

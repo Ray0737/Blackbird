@@ -19,9 +19,20 @@ try {
 
   // three ways in, then the look and the opening layout
   await w.waitForFunction(() => window.__bb); await w.click('#act [data-v="make"]'); await w.waitForSelector('.way'); assert.strictEqual(await w.locator('.way').count(), 3); await shot('home');
-  await w.click('[data-way="slides"]'); await w.click('[data-a="tune"]'); await w.fill('[data-ty="title"]', '96'); await w.press('[data-ty="title"]', 'Enter'); await w.fill('#mkBrief', 'Plastic in the sea'); await w.click('[data-start="cards"]');
+  await w.click('[data-way="slides"]');
+  // the look starts plain with no preset picked; add a second background and colour it
+  assert.strictEqual(await w.locator('.mstyle .pal.on').count(), 0, 'a preset was picked before the user picked one');
+  // colours: a circle opens our own popup; a typed hex, a swatch and a drag on the square all change it
+  await w.click('[data-a="back+"]'); await w.click('.ball[data-c="back0"]'); await w.waitForSelector('.cpick'); await w.fill('.cphex', 'ffb162');
+  await w.click('.ball[data-c="ink"]'); await w.click('.cpick [data-pc="#5271ff"]');
+  const sq = await w.locator('.cpsv').boundingBox(); await w.mouse.move(sq.x + sq.width * 0.9, sq.y + sq.height * 0.6); await w.mouse.down(); await w.mouse.move(sq.x + sq.width * 0.5, sq.y + sq.height * 0.2, { steps: 4 }); await w.mouse.up();
+  await shot('colour'); await w.fill('.cphex', '#292d7a'); await w.press('.cphex', 'Enter'); assert.strictEqual(await w.locator('.cpick').count(), 0, 'Enter closes the popup');
+  await w.click('[data-a="inkx+"]'); await w.click('[data-a="accx+"]'); await w.click('[data-a="accx+"]'); await w.click('[data-a="accx-"]');
+  await w.click('.ball[data-c="accx0"]'); await w.keyboard.press('Escape'); await w.fill('.lv .hex', '#eb6132'); await w.press('.lv .hex', 'Enter'); await w.click('.ball[data-c="ink"]'); await w.keyboard.press('Escape');
+  await w.fill('.lv .hex', '#111111'); await w.press('.lv .hex', 'Enter'); await w.click('.ball[data-c="ink"]'); await w.keyboard.press('Escape'); assert.strictEqual(await w.locator('.cpick').count(), 0, 'Escape closes it');
+  await w.fill('[data-ty="title"]', '96'); await w.press('[data-ty="title"]', 'Enter'); await w.fill('#mkBrief', 'Plastic in the sea'); await w.click('[data-start="cards"]');
   assert.strictEqual(await w.inputValue('#mkBrief'), 'Plastic in the sea', 'picking a layout lost the words'); await shot('setup');
-  await w.click('[data-a="empty"]'); await w.waitForSelector('.frame.free [data-el="card2"]'); assert.strictEqual((await data()).theme.type.title, 96); assert.ok(readdirSync(wk).includes('Plastic in the sea.blackbird.json'));
+  await w.click('[data-a="empty"]'); await w.waitForSelector('.frame.free [data-el="card2"]'); assert.strictEqual((await data()).theme.type.title, 96); assert.deepStrictEqual([(await data()).theme.backs, (await data()).theme.ink, (await data()).theme.accents], [['#ffb162'], '#111111', ['#eb6132']]); assert.strictEqual((await data()).theme.inks.length, 1); assert.ok(readdirSync(wk).includes('Plastic in the sea.blackbird.json'));
 
   // drag: a card moves as one; undo puts it back
   const x0 = (await el('card2')).x, t0 = (await el('card2-title')).x, [cx, , b] = await mid('[data-el="card2"]'), cy = b.y + b.height * 0.8;
@@ -50,6 +61,8 @@ try {
   // Thai menus never change the words on the page
   await tool('edit_page', { page: 3, change: [{ id: 'title', text: 'Page' }] }); await w.evaluate(() => bbPrefs.lang('th')); assert.strictEqual(await w.textContent('.frame [data-el="title"]'), 'Page'); await w.evaluate(() => bbPrefs.lang('en'));
 
+  // the AI changes the design while you are in Files: no crash from the hidden page (was "reading 'F'" of null)
+  await w.click('#act [data-v="files"]'); await tool('edit_page', { page: 3, change: [{ id: 'title', text: 'Away' }] }); await w.click('#act [data-v="make"]'); await w.waitForSelector('.frame');
   // rules, exports, a change made outside
   await w.click('.mfoot .link'); await w.fill('#mkRulesT', '# Mine\nAlways blue'); await w.click('#mkRules .primary'); await w.waitForSelector('.toast'); assert.match(readFileSync(join(wk, 'rules.md'), 'utf8'), /Always blue/); assert.match((await tool('design_info')).rules, /Always blue/);
   assert.strictEqual((await tool('export_design', { type: 'png' })).files.length, 3); await w.click('[data-a="pdf"]'); await w.waitForSelector('.toast >> text=output/');
