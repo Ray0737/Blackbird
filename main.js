@@ -3,7 +3,7 @@
 import { app, BrowserWindow, ipcMain, dialog, safeStorage, Menu } from 'electron';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync, unlinkSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './src/store.js';
@@ -11,6 +11,7 @@ import { runTurn, findClaude, findCli } from './src/agent.js';
 import { runApi, seed } from './src/api.js';
 import { parseOc, ocError } from './src/parse.js';
 import { startServer } from './src/server.js';
+import { TOOLS, DESIGN_TOOLS } from './src/mcp.js';
 import updater from 'electron-updater';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -34,6 +35,20 @@ const PROMPT = "You fill the PDF that is open in Blackbird, in the user's handwr
   'Multiple choice (ก ข ค ง, A B C D) and tick boxes are answered with draw, not words: a circle mark around the chosen letter or choice, a tick in the box. ' +
   'Graphs, number lines and simple diagrams are drawn with draw in free space: arrow lines as axes, each labelled with its unit, dots for points, a poly for a curve. ' +
   'After drawing, look with page_image and fix anything that covers printed text.';
+
+// Make (slides, posters, posts): the AI fills layouts; the app owns every colour, size and position
+const MAKE_PROMPT = 'You make slides, posters and social posts in Blackbird\'s Make view, with only the design tools. The app draws the pages: you choose layouts, write the words and set each page\'s look. ' +
+  'Call design_info first. Plan the pages, then add them in order with add_page, then check each with page_image and fix anything crowded or cut off. ' +
+  'One idea per page. Short words: titles under 8 words, points under 20; split a page rather than squeeze it. ' +
+  'Slides: a cover first, then sections (use the same section name on every page of a part; it sets the coloured dot), an end page last. ' +
+  'A poster or a post is usually one page; a carousel post is a few. ' +
+  'Vary the pages so a deck does not look stamped: mix layouts, use look align left for text-heavy pages, place top for long lists, bg ink or accent for one or two strong pages (a divider, a key statement), flip to swap the image side; keep each page clear. Keep the colours unless the user asks; then use set_design theme. ' +
+  'Mark the one or two key words of a sentence *like this* for the accent colour; never a whole line. Big numbers go in numbers with a source line. ' +
+  'Times is ×, never the letter x. Write in the language the user writes in. You cannot add pictures: set image to "slot" where a picture belongs and tell the user to drop one in. ' +
+  'When done, tell the user in two lines what you made.';
+const kinds = new Map(); // chat key -> 'design' for a Make chat; anything else is a PDF tab
+const promptOf = key => kinds.get(key) === 'design' ? MAKE_PROMPT : PROMPT;
+const toolsOf = key => kinds.get(key) === 'design' ? DESIGN_TOOLS : TOOLS;
 
 let win = null, server = null, store = null;
 const token = randomBytes(24).toString('hex');
@@ -117,6 +132,49 @@ ipcMain.handle('bb:pickHandwriting', async () => {
   return { path, text: readFileSync(path, 'utf8') }; // the picked file itself: findHandwriting() would prefer Blackbird's own copy
 });
 
+// ---- Make: designs are JSON files in the data folder, one per design (images inside as data URLs)
+// ponytail: the list reads every file in full; fine for dozens of designs, upgrade = a small index file
+const designDir = () => { const d = join(app.getPath('userData'), 'designs'); mkdirSync(d, { recursive: true }); return d; };
+const designFile = id => { if (!/^[0-9a-f]{32}$/.test(String(id))) throw new Error('bad design id'); return join(designDir(), id + '.json'); };
+ipcMain.handle('bb:designs', () => readdirSync(designDir()).filter(n => /^[0-9a-f]{32}\.json$/.test(n)).flatMap(n => {
+  try { const d = JSON.parse(readFileSync(join(designDir(), n), 'utf8')); return [{ id: n.slice(0, 32), name: String(d.name ?? 'Untitled'), format: d.format, pages: d.pages?.length ?? 0, at: d.at ?? 0 }]; } catch { return []; }
+}).sort((a, b) => b.at - a.at));
+ipcMain.handle('bb:loadDesign', (e, id) => JSON.parse(readFileSync(designFile(id), 'utf8')));
+ipcMain.handle('bb:saveDesign', (e, id, d) => { const s = JSON.stringify(d); if (s.length > 200e6) throw new Error('design too big'); writeFileSync(designFile(id), s); });
+ipcMain.handle('bb:deleteDesign', (e, id) => { try { unlinkSync(designFile(id)); } catch {} });
+// pages drawn off screen at their real size by the same CSS: the PDF and PNG export and the AI's page_image all use it.
+// The HTML comes from make-layouts.js (text escaped, images as data URLs); the window has no preload and cannot navigate.
+const SIZES = new Set(['1920x1080', '1240x1754', '1080x1080', '1080x1920']);
+async function drawPages(pages, w, h) {
+  if (!SIZES.has(`${w}x${h}`) || !Array.isArray(pages) || !pages.length || pages.length > 200 || !pages.every(p => typeof p === 'string' && p.length < 20e6)) throw new Error('bad pages');
+  const r = new BrowserWindow({ show: false, width: w, height: h, useContentSize: true, enableLargerThanScreen: true, webPreferences: { offscreen: true, sandbox: true, contextIsolation: true } });
+  r.webContents.on('will-navigate', e => e.preventDefault()); r.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  await r.loadFile(join(HERE, 'renderer', 'make-print.html'));
+  // display scaling (125% and so on) makes the view fewer CSS px than the page: zoom so the page is laid out at its real size
+  const iw = await r.webContents.executeJavaScript('innerWidth'); if (iw !== w) r.webContents.setZoomFactor(iw / w);
+  const show = async list => r.webContents.executeJavaScript(`document.getElementById('size').textContent = '@page{size:${w}px ${h}px;margin:0}';
+    document.body.innerHTML = ${JSON.stringify(list.join(''))};
+    Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => {}))]).then(() => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f))))`);
+  return { r, show };
+}
+const shot = async (d, page, w, h) => { await d.show([page]); return (await d.r.webContents.capturePage()).resize({ width: w, height: h, quality: 'best' }); };
+ipcMain.handle('bb:designImage', async (e, page, w, h) => {
+  const d = await drawPages([page], w, h);
+  try { const img = await shot(d, page, w, h); return img.resize({ width: Math.round(w / 2) }).toPNG().toString('base64'); } finally { d.r.destroy(); }
+});
+ipcMain.handle('bb:exportDesign', async (e, name, pages, w, h, type) => {
+  const png = type === 'png', base = String(name || 'design').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'design';
+  const r = await dialog.showSaveDialog(win, { defaultPath: join(app.getPath('downloads'), base + (png ? '.png' : '.pdf')), filters: png ? [{ name: 'PNG image', extensions: ['png'] }] : [{ name: 'PDF', extensions: ['pdf'] }] });
+  if (r.canceled) return null;
+  const d = await drawPages(pages, w, h);
+  try {
+    if (!png) { await d.show(pages); writeFileSync(r.filePath, await d.r.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true })); return [r.filePath]; }
+    const out = pages.length === 1 ? [r.filePath] : pages.map((_, i) => r.filePath.replace(/(\.png)?$/i, `-${i + 1}.png`)); // several pages: name-1.png, name-2.png...
+    for (const [i, p] of pages.entries()) writeFileSync(out[i], (await shot(d, p, w, h)).toPNG());
+    return out;
+  } finally { d.r.destroy(); }
+});
+
 // which engines can run here, and the settings the page may see (never a key)
 ipcMain.handle('bb:ai', () => ({ ...store.aiSettings(), claude: !!findClaude(), opencode: !!findCli('opencode') }));
 ipcMain.handle('bb:setAi', (e, v = {}) => { const { anthropicKey, openaiKey, openaiBase, openaiModels } = v; store.setAi({ anthropicKey, openaiKey, openaiBase, openaiModels }); });
@@ -129,7 +187,8 @@ ipcMain.handle('bb:ocModels', () => ocModels ??= new Promise(res => {
 }));
 
 const apiChats = new Map(); // ponytail: API-key chats live in memory (with their page images); after a restart only their words come back via seed()
-ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, session, past } = {}) => {
+ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, session, past, kind } = {}) => {
+  if (kind === 'design' && /^[0-9a-f]{32}$/.test(key)) kinds.set(key, 'design');
   const say = item => win?.webContents.send('bb:item', key, item);
   if (turns.has(key)) return say({ kind: 'done', ok: false, error: 'The AI is still working on the last message.' });
   if (engine === 'opencode') return sendOpenCode(key, String(text), model, session, say);
@@ -139,7 +198,7 @@ ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, ses
   const mcp = { mcpServers: { doc: { type: 'http', url: `http://127.0.0.1:${server.port}/mcp/${key}`, headers: { Authorization: 'Bearer ' + token } } } };
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
     '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--mcp-config', JSON.stringify(mcp), '--allowedTools', 'mcp__doc',
-    '--model', MODELS.has(model) ? model : 'sonnet', '--effort', EFFORTS.has(effort) ? effort : 'medium', '--append-system-prompt', PROMPT];
+    '--model', MODELS.has(model) ? model : 'sonnet', '--effort', EFFORTS.has(effort) ? effort : 'medium', '--append-system-prompt', promptOf(key)];
   if (typeof session === 'string' && /^[0-9a-f-]{36}$/.test(session)) args.push('--resume', session);
   // runs on the user's Claude login, never an API key (that would bill per use)
   const env = { ...process.env }; delete env.ANTHROPIC_API_KEY;
@@ -153,7 +212,7 @@ function sendOpenCode(key, text, model, session, say) {
   if (!cmd) return say({ kind: 'done', ok: false, error: 'OpenCode is not installed.' });
   if (typeof model !== 'string' || !/^[\w.-]+\/[\w.:\/@+-]+$/.test(model)) return say({ kind: 'done', ok: false, error: 'Pick an OpenCode model first.' });
   const config = { mcp: { bb: { type: 'remote', url: `http://127.0.0.1:${server.port}/mcp/${key}`, headers: { Authorization: 'Bearer ' + token }, oauth: false } },
-    tools: OC_OFF, agent: { blackbird: { mode: 'primary', prompt: PROMPT, tools: OC_OFF } } };
+    tools: OC_OFF, agent: { blackbird: { mode: 'primary', prompt: promptOf(key), tools: OC_OFF } } };
   // its errors only reach its log, so the log is on (errors only) and read; 2 min of silence also ends the turn
   const args = ['run', '--pure', '--print-logs', '--log-level', 'ERROR', '--format', 'json', '-m', model, '--agent', 'blackbird'];
   if (typeof session === 'string' && /^ses_\w{8,64}$/.test(session)) args.push('--session', session);
@@ -172,7 +231,7 @@ function sendApi(key, text, engine, model, session, past, say) {
   say({ kind: 'init', session: sid });
   const ac = new AbortController();
   turns.set(key, { stop: () => ac.abort() });
-  runApi({ kind: engine, base: set.openaiBase, key: secret, model, system: PROMPT, messages: apiChats.get(sid), text, signal: ac.signal,
+  runApi({ kind: engine, base: set.openaiBase, key: secret, model, system: promptOf(key), tools: toolsOf(key), messages: apiChats.get(sid), text, signal: ac.signal,
     call: (name, args) => toRenderer(key, name, args), onItem: it => { if (it.kind === 'done') turns.delete(key); say(it); } });
 }
 
@@ -181,7 +240,7 @@ app.whenReady().then(async () => {
   // with the BB_DATA test hook, Downloads is ignored too, so a test never picks up the user's real handwriting
   const cipher = { available: () => safeStorage.isEncryptionAvailable(), encrypt: t => safeStorage.encryptString(t), decrypt: b => safeStorage.decryptString(b) };
   store = createStore({ cipher, dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
-  server = await startServer({ token, call: toRenderer });
+  server = await startServer({ token, call: toRenderer, toolsFor: toolsOf });
   // no app menu: its Select All grabbed all PDF text on Ctrl+A (slow), and the page has its own shortcuts.
   // Copy, paste and undo in text boxes are Chromium's own on Windows. ponytail: a Mac build needs an Edit menu back
   Menu.setApplicationMenu(null);

@@ -4,7 +4,8 @@ import { layout, sketch, pathD, readExport, fixThai, CELL, STYLE } from './hand.
 import { createDoc } from '../src/doc.js';
 import { createChat, setEngines } from './chat.js';
 import { createHandEditor } from './hand-editor.js';
-import { dropdown, icon } from './ui.js';
+import { createMaker } from './make.js';
+import { dropdown, icon, toast } from './ui.js';
 
 const PDFJS = '../node_modules/pdfjs-dist/';
 const pdfjsLib = await import(PDFJS + 'build/pdf.mjs');
@@ -78,7 +79,7 @@ async function openFiles(files) {
     const chats = st.chats?.length ? st.chats : st.session ? [{ cid: 'c0', sid: st.session, title: 'Earlier chat', at: Date.now(), log: [] }] : [];
     const t = { ...f, pdf, chats, cid: chats.some(c => c.cid === st.cid) ? st.cid : chats.at(-1)?.cid ?? null, fresh: new Set() };
     t.doc = createDoc({ pages, lines: st.lines, glyphs: G, layoutFn: (text, g, o) => layout(text, G, { ...o, join: joinV(), style: styleV }), sketchFn: strokesOf });
-    t.doc.onChange(() => { save(t); if (t === cur()) { paintAll(); renderLines(); } });
+    t.doc.onChange(() => { save(t); if (t === cur()) { paintAll(); renderLines(); undoUI(); } });
     t.chat = createChat($('chat'), {
       send: (text, opts) => {
         let c = chatOf(t);
@@ -94,7 +95,7 @@ async function openFiles(files) {
       fresh: () => { t.cid = null; t.chat.load([]); t.chat.setHist(t.chats, null); save(t); },
     });
     t.chat.load(chatOf(t)?.log ?? []); t.chat.setHist(t.chats, t.cid);
-    tabs.push(t); show(tabs.length - 1);
+    tabs.push(t); if (view === 'make') setView('files'); show(tabs.length - 1);
   }
 }
 let saveT = new Map();
@@ -105,8 +106,44 @@ function show(i) {
   const t = cur();
   $('empty').hidden = !!t; $('save').disabled = !t; $('zoom').hidden = !t; renderRecent(); home();
   viewer.setDocument(t?.pdf ?? null); link.setDocument(t?.pdf ?? null, null);
-  for (const x of tabs) x.chat.el.hidden = x !== t;
-  renderTabs(); renderLines();
+  renderTabs(); renderLines(); rightPanel(); undoUI(); remember();
+}
+// undo / redo buttons on the page bar: the same steps as Ctrl+Z / Ctrl+Y
+const undoUI = () => { const d = cur()?.doc; $('uUndo').disabled = !d?.canUndo; $('uRedo').disabled = !d?.canRedo; };
+$('uUndo').onclick = () => { select(null); cur()?.doc.undo(); };
+$('uRedo').onclick = () => { select(null); cur()?.doc.redo(); };
+// the last layout (open PDFs, which one is on, view, right panel), reopened at the next start.
+// ponytail: PDFs are found again through the recent list (12 kept), so only the 12 newest come back
+let restored = false;
+const remember = () => { if (restored) localStorage.setItem('bb-last', JSON.stringify({ keys: tabs.map(t => t.key), on: cur()?.key ?? null, view, panel })); };
+async function restore() {
+  let last = null; try { last = JSON.parse(localStorage.getItem('bb-last')); } catch {}
+  if (last && !tabs.length) {
+    const rec = await bb.recent(), lost = [];
+    for (const k of Array.isArray(last.keys) ? last.keys : []) {
+      const r = rec.find(x => x.key === k); if (!r) continue;
+      if (r.gone) { lost.push(r.name); continue; }
+      try { await openFiles(await bb.openRecent(r.path)); } catch { lost.push(r.name); }
+    }
+    const on = tabs.findIndex(t => t.key === last.on); if (on >= 0) show(on);
+    if (['files', 'hand', 'make'].includes(last.view)) setView(last.view);
+    if (['chat', 'lines'].includes(last.panel)) setPanel(last.panel);
+    if (lost.length) toast(`Could not reopen ${lost.join(', ')}: moved or deleted.`, true);
+  }
+  restored = true; remember();
+}
+// anything that fails without its own message (opening, exporting, saving) shows here instead of failing quietly
+const why = e => String(e?.message || e || 'Something went wrong.').replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+addEventListener('unhandledrejection', e => toast(why(e.reason), true));
+addEventListener('error', e => toast(why(e.error || e.message), true));
+// the right panel: the open PDF's chat and Lines, or in Make the open design's chat (Make has no Lines or Export there)
+function rightPanel() {
+  const mk = view === 'make';
+  for (const x of tabs) x.chat.el.hidden = mk || x !== cur();
+  $('chatNone').hidden = mk || !!cur(); if (!mk && !cur()) $('chatNone').innerHTML = noDocHTML();
+  document.querySelector('.key[data-p="lines"]').hidden = $('save').hidden = mk;
+  if (mk && panel === 'lines') setPanel('chat');
+  maker.show(mk);
 }
 function close(i) {
   const t = tabs[i]; bb.stop(t.key); t.chat.el.remove(); t.pdf.destroy();
@@ -297,6 +334,7 @@ addEventListener('keydown', e => {
     if (k === '-') return stop(), zoomBy(1 / 1.2);
     if (k === '0') return stop(), $('zFit').click();
   }
+  if (view === 'make') return maker.key(e); // Make has its own undo; the keys below are for PDF lines
   if (e.target.closest('textarea,input,dialog,select') || !t) return;
   if (k === 'escape') return select(null);
   if (mod && k === 'a') { stop(); picked.clear(); t.doc.lines.forEach(l => picked.add(l.id)); sel = [...picked].at(-1) ?? null; return mark(); }
@@ -349,7 +387,7 @@ let lq = '', lpg = 0; // Lines search text and page filter (0 = all pages)
 function renderLines() {
   const t = cur(), box = $('lineList');
   $('lines').querySelector('.lbar').hidden = !t;
-  $('chatNone').hidden = !!t; $('lines').querySelector('.lbar').hidden = !t;
+  $('chatNone').hidden = !!t || view === 'make'; $('lines').querySelector('.lbar').hidden = !t;
   if (!t) { $('chatNone').innerHTML = box.innerHTML = noDocHTML(); linesSig = ''; return; }
   const np = t.pdf.numPages;
   $('lpgN').textContent = '/ ' + np; if (lpg > np) { lpg = 0; $('lpg').value = ''; } // another PDF may have fewer pages
@@ -437,9 +475,10 @@ function setView(v) {
   view = v; $('side').hidden = false;
   document.querySelectorAll('#act [data-v]').forEach(b => { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-selected', b.dataset.v === v); });
   $('files').hidden = $('open').hidden = $('openDir').hidden = v !== 'files'; $('handTools').hidden = v !== 'hand'; $('handSide').hidden = $('handMain').hidden = v !== 'hand';
-  $('sideT').textContent = v === 'hand' ? 'My handwriting' : 'Files';
+  $('makeTools').hidden = $('makeSide').hidden = $('makeMain').hidden = v !== 'make'; $('tabbar').hidden = v === 'make';
+  $('sideT').textContent = v === 'hand' ? 'My handwriting' : v === 'make' ? 'Make' : 'Files';
   if (v === 'hand') editor.render();
-  home();
+  home(); rightPanel(); remember();
 }
 function setPanel(p) {
   if (p === 'hand') return setView('hand');
@@ -447,12 +486,16 @@ function setPanel(p) {
   document.querySelectorAll('.key').forEach(k => { k.classList.toggle('on', k.dataset.p === p); k.setAttribute('aria-selected', k.dataset.p === p); });
   $('chat').hidden = p !== 'chat'; $('lines').hidden = p !== 'lines';
   if (p === 'lines') renderLines();
+  remember();
 }
 document.querySelector('.keys').onclick = e => { const k = e.target.closest('.key'); if (k) setPanel(k.dataset.p); };
 $('act').onclick = e => { // clicking the view that is on folds the sidebar away, like VS Code
   const b = e.target.closest('[data-v]'); if (!b) return;
   if (b.dataset.v === view && view === 'files') { $('side').hidden = !$('side').hidden; b.classList.toggle('on', !$('side').hidden); } else setView(b.dataset.v);
 };
+// Make: slides, posters and posts, with their own chats in the right panel
+const maker = createMaker({ side: $('makeSide'), main: $('makeMain'), tools: $('makeTools'), chatBox: $('chat'), settings: () => openAiSettings(),
+  onEmpty: none => { $('chatNone').hidden = !none; if (none) $('chatNone').innerHTML = `<div class="nodoc"><p>Start a design or open one on the left, then ask for changes here.</p></div>`; } });
 const editor = createHandEditor($('handSide'), $('handMain'), $('handTools'), {
   G, pen: () => penR, setPen: r => { penR = r; }, changed: hwChanged, join: joinV, setJoin: v => { localStorage.setItem('bb-join', v); paintAll(); renderLines(); },
   style: () => styleV, setStyle: s => { styleV = s; hwChanged(); },
@@ -499,11 +542,12 @@ const TOOLS = {
 };
 bb.onTool(async (id, key, name, args) => {
   const t = tabOf(key);
+  if (!t && maker.owns(key)) { try { bb.toolReply(id, { result: await maker.tool(key, name, args) }); } catch (e) { bb.toolReply(id, { error: e.message || String(e) }); } return; }
   if (!t) return bb.toolReply(id, { error: 'That document is no longer open' });
   try { bb.toolReply(id, { result: await TOOLS[name](t, args ?? {}) }); } catch (e) { bb.toolReply(id, { error: e.message || String(e) }); }
 });
 bb.onItem((key, item) => {
-  const t = tabOf(key); if (!t) return;
+  const t = tabOf(key); if (!t) return maker.item(key, item);
   const c = t.turn; // the chat this turn was sent from (switching chats waits until it is done)
   if (item.kind === 'init') { if (c && item.session) { c.sid = item.session; c.engine = t.turnEngine; } }
   else c?.log.push(item);
@@ -582,5 +626,5 @@ refreshAI(); bb.ocModels().then(l => { ocList = l; refreshAI(); });
 
 useHandwriting(readFile(await bb.findHandwriting()));
 show(-1);
-await openFiles(await bb.initialFiles()); if (!tabs.length) renderRecent();
-window.__bb = { tabs, cur, outBytes: async () => [...await outBytes(cur())], tool: (name, args) => TOOLS[name](cur(), args) }; // for the end-to-end check
+await openFiles(await bb.initialFiles()); await restore(); if (!tabs.length) renderRecent();
+window.__bb = { tabs, cur, outBytes: async () => [...await outBytes(cur())], tool: (name, args) => TOOLS[name](cur(), args), maker }; // for the end-to-end check

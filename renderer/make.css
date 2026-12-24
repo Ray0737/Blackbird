@@ -1,0 +1,84 @@
+/* Make: the house style for slides, posters and posts (Ray's pitch deck rules), used on screen, in thumbnails and in export.
+   Sizes are in --u (1px on a 1080-px short side): margins 80, title 40, body 24, hero number 112, caption 20.
+   One ink for text and lines, one accent for *marked* words, outlines only, no shadows or gradients. */
+@font-face{font-family:"LINE Seed";src:url(fonts/lineseedsansth_rg.woff2) format("woff2");font-weight:400}
+@font-face{font-family:"LINE Seed";src:url(fonts/lineseedsansth_bd.woff2) format("woff2");font-weight:700}
+html:has(body.print),body.print{margin:0;overflow:hidden}
+.print .mk{break-after:page}
+
+.mk{position:relative;overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box;padding:calc(80*var(--u));
+  background:var(--paper);color:var(--ink);font:400 calc(24*var(--t))/1.45 "LINE Seed",system-ui,sans-serif;text-align:center;-webkit-font-smoothing:antialiased}
+.mk *{box-sizing:border-box;margin:0}
+.mk .acc{color:var(--acc)}
+.mk b,.mk h1,.mk h2,.mk h3,.mk h4{font-weight:700}
+.mk p{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* the section marker: same place on every page */
+.mk .sec{position:absolute;left:calc(80*var(--u));top:calc(80*var(--u));display:flex;align-items:center;gap:calc(20*var(--u));text-align:left}
+.mk .sec i{flex:none;width:calc(60*var(--u));height:calc(60*var(--u));border-radius:50%}
+.mk .stitle{font-size:calc(40*var(--t));line-height:1.1}
+.mk .sec~.mid{padding-top:calc(110*var(--u))}
+
+.mk .mid{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:calc(28*var(--u))}
+.mk h1{font-size:calc(72*var(--t));line-height:1.1}
+.mk .subtitle{font-size:calc(34*var(--t));margin-top:calc(4*var(--u))}
+.mk .head{font-size:calc(44*var(--t));line-height:1.2;max-width:calc(1300*var(--u))}
+.mk .lead{max-width:calc(1100*var(--u))}
+.mk .big{font-size:calc(48*var(--t));font-weight:700;line-height:1.35;max-width:calc(1200*var(--u))}
+.mk .foot{position:absolute;left:calc(80*var(--u));right:calc(80*var(--u));bottom:calc(56*var(--u));font-size:calc(20*var(--t))}
+
+/* side by side: columns, numbers */
+.mk .cols{display:flex;justify-content:center;gap:calc(64*var(--u));width:100%;margin-top:calc(24*var(--u))}
+.mk .col{flex:1;max-width:calc(540*var(--u));display:flex;flex-direction:column;gap:calc(10*var(--u))}
+.mk .col h3{font-size:calc(36*var(--t));line-height:1.2;margin-bottom:calc(14*var(--u))}
+.mk .col h4{font-size:calc(26*var(--t))}
+.mk .num{font-size:calc(112*var(--t));font-weight:700;line-height:1}
+
+/* cover: an image in a filled circle beside the title; divider: ink background */
+.mk .row{flex-direction:row;gap:calc(56*var(--u));text-align:left}
+.mk .disc{flex:none;width:calc(230*var(--u));height:calc(230*var(--u));border-radius:50%;overflow:hidden;background:var(--acc)}
+.mk .disc img{width:100%;height:100%;object-fit:cover}
+/* page looks: background, align, place, flip */
+.mk.bg-ink{background:var(--ink);color:var(--paper)}
+.mk.bg-accent{background:var(--acc);color:var(--paper)}.mk.bg-accent .acc{color:var(--ink)}.mk.bg-accent .disc{background:var(--paper)}
+.mk.al-left{text-align:left}.mk.al-left .mid{align-items:flex-start}.mk.al-left .cols,.mk.al-left .row{justify-content:flex-start}
+.mk.at-top .mid{justify-content:flex-start}.mk.at-bottom .mid{justify-content:flex-end}
+.mk.flip .split,.mk.flip .row{flex-direction:row-reverse}
+.mk.tall.flip .split,.mk.tall.flip .row{flex-direction:column-reverse}
+
+/* list (numbered points) and image + text: two halves */
+.mk .split{flex-direction:row;align-items:center;gap:calc(80*var(--u));width:100%;text-align:left}
+.mk .split>*{flex:1;min-width:0}
+.mk .split.one{justify-content:center}.mk .split.one>*{flex:none;max-width:calc(1200*var(--u))}
+.mk .left{text-align:left;max-width:none}
+.mk .split .head{margin-bottom:calc(30*var(--u))}
+.mk ol{list-style:none;padding:0;display:flex;flex-direction:column;gap:calc(26*var(--u))}
+.mk li{display:flex;gap:calc(28*var(--u));align-items:baseline}
+.mk .no{flex:none;font-size:calc(32*var(--t));min-width:calc(52*var(--u))}
+.mk .lt{font-size:calc(26*var(--t))}
+.mk .pic{align-self:stretch;display:flex;align-items:center;justify-content:center;min-height:calc(300*var(--u));border-radius:calc(16*var(--u));overflow:hidden}
+.mk .pic img{max-width:100%;max-height:100%;object-fit:contain}
+.mk .qr{width:calc(300*var(--u));height:calc(300*var(--u));display:flex;align-items:center;justify-content:center}
+.mk .qr img{max-width:100%;max-height:100%}
+
+/* grid: rows of three small blocks */
+.mk .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(52*var(--u)) calc(64*var(--u));width:100%;text-align:left;margin-top:calc(24*var(--u))}
+.mk .gt{font-size:calc(30*var(--t));margin-bottom:calc(8*var(--u))}
+
+/* tall pages (poster, story): side by side becomes top to bottom */
+.mk.tall .cols{flex-direction:column;align-items:center;gap:calc(48*var(--u))}
+.mk.tall .split,.mk.tall .row{flex-direction:column;text-align:center}
+.mk.tall .split>*{flex:none;width:100%}
+.mk.tall .left,.mk.tall ol{text-align:left}
+.mk.tall .grid,.mk.sq .grid{grid-template-columns:repeat(2,1fr)}
+.mk.sq .cols.n4{flex-wrap:wrap}.mk.sq .cols.n4 .col{flex:0 0 40%}
+.mk.tall.al-left .split,.mk.tall.al-left .row,.mk.tall.al-left .cols{text-align:left;align-items:flex-start}
+
+/* editing (never in export): empty fields show their name faintly, a hover tints what can be typed in or dropped on */
+.mk .ph{opacity:.3}
+.edit .mk [data-f]{cursor:text;border-radius:calc(6*var(--u));outline:0}
+.edit .mk [data-f]:hover,.edit .mk [data-f]:focus{background:color-mix(in srgb,currentColor 8%,transparent)}
+.edit .mk [data-img]{cursor:pointer}
+.edit .mk .slot{background:color-mix(in srgb,var(--ink) 6%,transparent);color:color-mix(in srgb,var(--ink) 50%,transparent);font-size:calc(22*var(--t))}
+.edit .mk [data-img]:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.edit .mk [data-img].over{background:color-mix(in srgb,var(--acc) 25%,transparent)}

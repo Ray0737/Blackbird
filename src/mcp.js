@@ -30,20 +30,37 @@ export const TOOLS = [
   { name: 'draw', description: DRAW, inputSchema: obj({ page, x: num('Left edge of the box, points'), y: num('Top edge of the box, points'), w: num('Box width, points'), h: num('Box height, points'),
     shapes: { type: 'array', items: { type: 'object' }, description: 'The shapes, in shares of the box (see the tool description)' }, size: num('Pen size like a writing size, 4 to 200. Default 16; labels are written at it'), color: style.color }, ['page', 'x', 'y', 'w', 'h', 'shapes']) },
 ];
-const NAMES = new Set(TOOLS.map(t => t.name));
+// Make (slides, posters, posts): the AI picks layouts and fills fields; the look is fixed by the app
+const FIELDS = { type: 'object', description: 'The layout\'s fields (see design_info: layouts); items is a list for layouts that take one. Mark accent words *like this*.' };
+const LOOK = { type: 'object', description: 'How the page sits: align center|left, place middle|top|bottom, bg paper|ink|accent (the page background), flip true (image or circle on the other side), size 0.7 to 1.5 (text size for this page). Leave out what stays normal.',
+  properties: { align: { type: 'string', enum: ['center', 'left'] }, place: { type: 'string', enum: ['middle', 'top', 'bottom'] }, bg: { type: 'string', enum: ['paper', 'ink', 'accent'] }, flip: { type: 'boolean' }, size: { type: 'number' } } };
+export const DESIGN_TOOLS = [
+  { name: 'design_info', description: 'The open design: name, format and size, palette, every layout with its fields, and the pages so far. Call it first.', inputSchema: obj({}) },
+  { name: 'add_page', description: 'Add a page with a layout and its fields, and optionally its look. at = the page number it gets (default: the end). Refused with a plain message if a field is unknown, too long, or the page has too many words: then shorten or split.',
+    inputSchema: obj({ layout: { type: 'string' }, fields: FIELDS, look: LOOK, at: { type: 'integer', minimum: 1 } }, ['layout', 'fields']) },
+  { name: 'edit_page', description: 'Change a page: its layout, fields and/or look. Fields and look are merged onto the page; "" or null clears one. A new layout keeps the fields it shares.',
+    inputSchema: obj({ page, layout: { type: 'string' }, fields: FIELDS, look: LOOK }, ['page']) },
+  { name: 'delete_page', description: 'Remove a page.', inputSchema: obj({ page }, ['page']) },
+  { name: 'move_page', description: 'Move a page so it becomes page number to.', inputSchema: obj({ page, to: { type: 'integer', minimum: 1 } }, ['page', 'to']) },
+  { name: 'set_design', description: 'Rename the design, switch to a preset palette (design_info: palettes), or change theme colours and text size. Change colours only when the user asks for them.',
+    inputSchema: obj({ name: { type: 'string' }, palette: { type: 'string' }, theme: { type: 'object', description: 'Any of paper (background), ink (text), accent (marked words), as #rrggbb; dots: 1 to 6 colours for the section dots; size: 0.7 to 1.5 for all text', properties: { paper: { type: 'string' }, ink: { type: 'string' }, accent: { type: 'string' }, dots: { type: 'array', items: { type: 'string' } }, size: { type: 'number' } } } }) },
+  { name: 'page_image', description: 'A picture (PNG) of one page as it will export. Check it after making pages: text that is cut off or crowded means shorten it.', inputSchema: obj({ page }, ['page']) },
+];
+const NAMES = new Set([...TOOLS, ...DESIGN_TOOLS].map(t => t.name));
 
 const ok = (id, result) => ({ jsonrpc: '2.0', id, result });
 const fail = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 
-export async function handleRpc(msg, call) {
+// tools = the list this chat may use (TOOLS for a PDF, DESIGN_TOOLS for a design)
+export async function handleRpc(msg, call, tools = TOOLS) {
   const { id, method, params = {} } = msg ?? {};
   if (id === undefined || id === null) return null; // a notification: nothing to answer
   if (method === 'initialize') return ok(id, { protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'blackbird', version: '0.1.0' } });
   if (method === 'ping') return ok(id, {});
-  if (method === 'tools/list') return ok(id, { tools: TOOLS });
+  if (method === 'tools/list') return ok(id, { tools });
   if (method === 'tools/call') {
     const text = t => ({ type: 'text', text: t });
-    if (!NAMES.has(params.name)) return ok(id, { content: [text(`Unknown tool ${params.name}`)], isError: true });
+    if (!NAMES.has(params.name) || !tools.some(t => t.name === params.name)) return ok(id, { content: [text(`Unknown tool ${params.name}`)], isError: true });
     try {
       const r = await call(params.name, params.arguments ?? {});
       return ok(id, { content: [r?.image ? { type: 'image', data: r.image, mimeType: 'image/png' } : text(typeof r === 'string' ? r : JSON.stringify(r))] });

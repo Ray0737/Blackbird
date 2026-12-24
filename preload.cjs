@@ -7,6 +7,13 @@ contextBridge.exposeInMainWorld('bb', {
   openFolder: () => call('openFolder'),
   pathOf: f => webUtils.getPathForFile(f), // a dropped file's path on disk
   openPaths: paths => call('openPaths', paths),
+  // Make: designs saved in the data folder; pages drawn off screen for export and for the AI's page_image
+  designs: () => call('designs'),
+  loadDesign: id => call('loadDesign', id),
+  saveDesign: (id, d) => call('saveDesign', id, d),
+  deleteDesign: id => call('deleteDesign', id),
+  designImage: (page, w, h) => call('designImage', page, w, h),
+  exportDesign: (name, pages, w, h, type) => call('exportDesign', name, pages, w, h, type),
   initialFiles: () => call('initialFiles'),
   recent: () => call('recent'),
   openRecent: path => call('openRecent', path),

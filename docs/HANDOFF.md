@@ -93,9 +93,20 @@ Ray picked E, B, D, A and F, and not C. All of it goes through the existing path
   - checked that the Lines rows list the drawings and that a duplicate works.
   - The `page_image` picture looked right.
 
+## Make (built 2026-12-24, NOT committed yet)
+Second activity button (between Files and Hand). Slides 1920×1080, poster 1240×1754 (A4), post 1080×1080, story 1080×1920.
+- Pages are data, never AI HTML: `renderer/make-layouts.js` has FORMATS, PALETTES (sub4 default, main, sub1, sub2, sub3), 9 LAYOUTS with field limits, `checkPage` (plain errors, word cap per format) and `pageHTML` (full px size, `--u` = short side / 1080, `*word*` = accent, x between digits = ×).
+- `src/design.js`: add, edit, remove, move, copy, set, undo/redo (100). `check/make.check.mjs` covers it.
+- AI: a chat started from Make sends `kind: 'design'`, so main.js uses `MAKE_PROMPT` and only `DESIGN_TOOLS` (design_info, add_page, edit_page, delete_page, move_page, set_design, page_image) for that key. Every add/edit answers `fits: false` if text runs off the page.
+- Export: main.js draws pages in a hidden offscreen window (`renderer/make-print.html`, no scripts). Windows display scaling shrinks that window, so it zooms to the real size and resizes the capture. PDF via printToPDF, PNG one file per page (`name-1.png`...).
+- Saved in `userData/designs/<32 hex>.json`.
+- Customising (Ray asked 12-24): design `theme` = paper, ink, accent, dots (1–6), size (0.7–1.5), hex only (`checkTheme`), set from a preset or freely (palette becomes 'custom'). Your own presets in localStorage `bb-make-presets` (max 20). Style panel under the bar. Page `look` = align center|left, place middle|top|bottom, bg paper|ink|accent, flip, size (`checkLook`); controls under the page; the AI is told to vary looks so decks don't look stamped. Old designs with only `palette` still load.
+- Checked: npm run check 9 ok, ui ok, cli ok; a scratch e2e (start screen, empty design, tool calls, typing + undo, PDF 2 pages at 810×810 pt, 2 PNGs, all 4 formats screenshotted); one real Claude Code run made 3 slides in 24 s with no page errors.
+- Not done: no check in `npm run ui` for Make yet; the fits check rarely fires because the word caps catch long text first.
+
 ## Checks (run before saying anything works)
 
-- `npm run check`: 8 unit checks, each prints `ok` (`hand.check.mjs` prints several lines).
+- `npm run check`: 9 unit checks, each prints `ok` (`hand.check.mjs` prints several lines).
 - `npm run ui -- <shots dir>`: Playwright Electron run with a throwaway `BB_DATA` folder. It is sometimes flaky ("box select missed"); rerun it once.
 - `cd cli && npm run check` prints `blackbird-cli ok`.
 - Real AI test: `claude -p "<task>" --strict-mcp-config --mcp-config <cfg.json> --tools "" --allowedTools mcp__blackbird --model sonnet`, with a config that runs `node cli/blackbird-cli.mjs mcp`. Make test PDFs with pdf-lib in a temp folder. An image-only "scan" is a `pdfImage` PNG embedded in a new PDF.

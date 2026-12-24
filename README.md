@@ -2,9 +2,11 @@
 
 # Blackbird
 
-Fill PDF worksheets in your own handwriting by chatting with an AI.
+An AI illustrator for anything you write or design: you chat, and it writes, draws and lays out the work for you.
 
-You draw your alphabet once. Then you open a PDF and ask, "answer all the questions on page 9". The AI reads the page, finds where each answer goes and writes it in your handwriting. You can move, resize or change any line yourself, then save a normal PDF.
+- **Writing.** You draw your alphabet once. Then you open a PDF and ask, "answer all the questions on page 9". The AI reads the page, finds where each answer goes and writes it in your handwriting, with circles, ticks and simple graphs where they are needed. You can move, resize or change any line yourself, then save a normal PDF.
+- **Graphic design.** In Make, ask for slides, a poster, a post or a story and the AI lays out the pages in one plain house style, ready to export as PDF or PNG.
+- **Automation.** The same handwriting engine runs without the window, as a command line tool and an MCP server, so Claude Code or another AI tool can fill PDFs (or a whole folder of them) for you.
 
 Blackbird is a desktop app (Electron) that runs on your own computer. Your handwriting and your documents stay on your machine.
 
@@ -25,6 +27,7 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
   - Size, spacing and pen width can be typed or dragged.
 - **Open a whole folder.** The folder button next to + in Files (or "Open a folder" on the start page) opens every PDF in a folder, one tab each, by name (the first 50).
 - **Recent files.** With no PDF open, the start page lists the last 12 PDFs you opened, with their folder and line count. Click one to open it again.
+- **Make: slides, posters, posts and stories.** The second button in the left bar. Pick a format (16:9 slides, A4 poster, square post, 9:16 story) and a palette, say what it is about, and the AI builds the pages in one plain house style. Click any text on the page to change it, drop or click to add an image, reorder, duplicate or delete pages in the list, Ctrl+Z / Ctrl+Y to undo and redo, and ask the chat for changes ("make page 3 shorter"). Change colours (background, text, accent, section dots) and text size in Style, and save your own colour presets. Each page can be aligned left or centre, placed top, middle or bottom, put on a text-colour or accent background, flipped, and given bigger or smaller text. Export PDF, or PNG (one image per page). The AI fills fixed layouts (cover, divider, statement, columns, numbers, list, image, grid, end) and never writes HTML, so the style stays the same.
 - **Viewer.** Zoom (buttons, a typed percent or Ctrl+scroll), fit to width, and jump to a page.
 - **Save.** Gives the original PDF with your handwriting added as vector strokes.
 
@@ -109,6 +112,7 @@ Everything is in Electron's user-data folder (`%APPDATA%/blackbird` on Windows):
 - `handwriting.json`: your drawn letters.
 - `docs/<hash>.json`: the lines and chats for each PDF, keyed by a hash of the PDF's contents.
 - `ai.json`: AI settings, with keys encrypted.
+- `designs/<id>.json`: each Make design, with its pages, images and chats.
 - `recent.json`: the paths of the last 12 PDFs you opened. Only these paths can be reopened from the start page.
 
 PDFs are never changed in place. Save always writes a new file.
@@ -124,12 +128,15 @@ src/
   parse.js         CLI output -> chat items
   mcp.js server.js the document tools, served on localhost with a random port and token
   doc.js           the handwritten lines; every change goes through here
+  design.js        a Make design's pages, with undo; every change goes through here
   store.js         saved state, handwriting and encrypted keys
 renderer/
   app.js           tabs, viewer, lines on the page, the Lines panel, save
   chat.js          the chat panel
   hand.js          the handwriting engine (layout, math, Thai marks)
   hand-editor.js   the Hand panel
+  make.js          the Make view; make-layouts.js the formats, palettes and layouts; make.css the page style
+  make-print.html  the hidden page that draws designs for export and for the AI's page_image
 check/             checks (see below)
 cli/               blackbird-cli: the handwriting as a command line tool and MCP server (no window)
 ```

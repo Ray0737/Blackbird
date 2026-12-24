@@ -14,7 +14,7 @@ const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts
 for (let i = 0; i < 2; i++) doc.addPage([600, 800]).drawText(`Page ${i + 1}: question`, { x: 60, y: 700, size: 16, font });
 const pdf = join(dir, 'two.pdf'); writeFileSync(pdf, await doc.save());
 
-const app = await electron.launch({ args: [root], env: { ...process.env, BB_OPEN: pdf, BB_DATA: dir } });
+let app = await electron.launch({ args: [root], env: { ...process.env, BB_OPEN: pdf, BB_DATA: dir } });
 const errs = [];
 try {
   const w = await app.firstWindow();
@@ -119,6 +119,9 @@ try {
   const before = (await lines()).length; await w.keyboard.press('Control+d'); assert.strictEqual((await lines()).length, before + 3, 'Ctrl+D duplicates the picked lines');
   await w.keyboard.press('Control+z'); assert.strictEqual((await lines()).length, before, 'Ctrl+Z undoes the duplicate in one step');
   await w.keyboard.press('Control+y'); assert.strictEqual((await lines()).length, before + 3, 'Ctrl+Y redoes it');
+  await w.click('#uUndo'); assert.strictEqual((await lines()).length, before, 'the undo button undoes');
+  await w.click('#uRedo'); assert.strictEqual((await lines()).length, before + 3, 'the redo button redoes');
+  assert.ok(await w.isDisabled('#uRedo'), 'nothing left to redo');
   await w.keyboard.press('Control+a'); await w.keyboard.press('Delete'); assert.strictEqual((await lines()).length, 0);
   await w.keyboard.press('Control+1'); assert.ok(await w.isVisible('#chat'));
 
@@ -186,6 +189,11 @@ try {
   await w.fill('.hpop input', 'old'); await w.click('.hpop button:has-text("Old one")');
   assert.ok(await w.isHidden('.hpop'), 'history should close after a pick'); assert.strictEqual(await w.textContent('.chead .ctitle'), 'Old one');
   await w.screenshot({ path: join(shots, 'blackbird-chat.png') });
+  // tooltip bubble: shows the title, hides the native one, puts the title back on leave
+  await w.hover('#save'); await w.waitForSelector('.tip:not([hidden])'); assert.match(await w.textContent('.tip'), /^Export the PDF/);
+  assert.strictEqual(await w.getAttribute('#save', 'title'), null, 'native tooltip should be off while the bubble shows');
+  await w.screenshot({ path: join(shots, 'blackbird-tip.png') });
+  await w.mouse.move(5, 500); assert.ok(await w.isHidden('.tip')); assert.match(await w.getAttribute('#save', 'title'), /^Export the PDF/);
   assert.strictEqual(await w.textContent('#chat .you'), 'hello'); assert.match(await w.innerHTML('#chat .ai'), /<b>back<\/b>|<strong>back<\/strong>/);
   await w.click('.chead [data-a="new"]'); assert.strictEqual(await w.locator('#chat .you').count(), 0, 'New chat should be empty');
   await w.waitForTimeout(500);
@@ -218,7 +226,13 @@ try {
   await w.evaluate(() => bbPrefs.lang('en'));
   await w.fill('.box textarea', 'hi'); await w.press('.box textarea', 'Enter'); // a local model that is not running: a clear error, no crash
   await w.waitForSelector('#chat .err', { timeout: 20000 });
-  console.log('error shown:', await w.textContent('#chat .err'));
+  assert.match(await w.textContent('#chat .err span'), /cannot reach your AI server/, 'the error is in plain words');
+  assert.match(await w.textContent('#chat .err small'), /127\.0\.0\.1:9/, 'the raw error is kept underneath');
+  await w.locator('#chat .log').screenshot({ path: join(shots, 'blackbird-error.png') });
+  await w.click('#chat .err .btn'); assert.ok(await w.isVisible('#aiSet'), 'the fix button opens AI settings'); await w.keyboard.press('Escape');
+  // a failure with no message of its own shows as a red note at the bottom
+  await w.evaluate(() => { Promise.reject(new Error('Disk full')); }); await w.waitForSelector('.toast.bad');
+  assert.strictEqual(await w.textContent('.toast'), 'Disk full'); await w.click('.toast'); errs.length = 0;
   // start page: closing the last PDF shows it under Recent, and a click opens it again
   await w.keyboard.press('Control+w'); await w.waitForSelector('#recent .rrow');
   assert.match(await w.textContent('#chatNone'), /Drop PDFs or a folder here/, 'empty chat panel says what to do');
@@ -230,5 +244,11 @@ try {
   await w.click('#recent .rrow .rname'); await w.waitForFunction(() => window.__bb.cur());
   assert.match(await w.evaluate(() => bb.openRecent('C:/Windows/win.ini').then(() => '', e => e.message)), /not in the recent list/);
   assert.deepStrictEqual(errs, []);
+  // the next start opens the same layout again: the PDF and the Lines panel
+  await w.click('.keys [data-p="lines"]'); await app.close();
+  app = await electron.launch({ args: [root], env: { ...process.env, BB_OPEN: '', BB_DATA: dir } });
+  const w2 = await app.firstWindow(); await w2.waitForSelector('.page canvas', { timeout: 20000 });
+  assert.strictEqual(await w2.evaluate(() => window.__bb.tabs.length), 1, 'the last PDF reopens');
+  assert.ok(await w2.isVisible('#lines'), 'the Lines panel is on again');
   console.log('ui ok');
 } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }

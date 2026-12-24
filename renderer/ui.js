@@ -9,6 +9,45 @@ addEventListener('pointerdown', e => { if (openMenu && !openMenu.menu.contains(e
 addEventListener('resize', closeMenu);
 addEventListener('blur', closeMenu);
 
+// ponytail: one tooltip bubble for every [title], like Claude desktop's. While hovered the title moves to data-tip so the
+// browser's own tooltip stays hidden; it goes back on leave (unless the app wrote a new title meanwhile).
+const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true;
+let tipEl = null, tipT = 0;
+function hideTip() {
+  clearTimeout(tipT); tip.hidden = true;
+  if (tipEl && !tipEl.hasAttribute('title')) tipEl.setAttribute('title', tipEl.dataset.tip);
+  if (tipEl) delete tipEl.dataset.tip;
+  tipEl = null;
+}
+addEventListener('mouseover', e => {
+  const el = e.target.closest?.('[title],[data-tip]'); if (el === tipEl) return;
+  hideTip(); if (!el?.title) return;
+  tipEl = el; el.dataset.tip = el.title; el.removeAttribute('title');
+  tipT = setTimeout(() => {
+    if (!el.isConnected) return hideTip();
+    (el.closest('dialog[open]') || document.body).append(tip);
+    tip.textContent = el.dataset.tip; tip.hidden = false;
+    const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
+    const y = r.top - t.height - 6 >= 4 ? r.top - t.height - 6 : r.bottom + 6; // above, or below when no room
+    tip.style.left = Math.max(4, Math.min(innerWidth - t.width - 4, r.left + r.width / 2 - t.width / 2)) + 'px';
+    tip.style.top = y + 'px';
+  }, 350);
+});
+addEventListener('mouseout', e => { if (tipEl && !tipEl.contains(e.relatedTarget)) hideTip(); });
+addEventListener('pointerdown', hideTip, true);
+addEventListener('keydown', hideTip, true);
+addEventListener('blur', hideTip);
+
+// a short note at the bottom of the window; bad = red (something failed). It goes after 6 s or on click.
+let toastT = 0;
+export function toast(text, bad = false) {
+  let t = document.querySelector('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.onclick = () => t.remove(); }
+  (document.querySelector('dialog[open]') || document.body).append(t);
+  t.textContent = text; t.classList.toggle('bad', bad);
+  clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 6000);
+}
+
 // turn a <select> into our dropdown; ico = optional icon name shown before the value
 export function dropdown(sel, ico) {
   if (sel.dd) return sel.dd;

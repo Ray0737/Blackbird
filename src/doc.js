@@ -81,6 +81,8 @@ export function createDoc({ pages, lines = [], glyphs, layoutFn, sketchFn = l =>
     batch(f) { quiet++; try { return f(); } finally { if (!--quiet) { inStep = false; if (dirty) { dirty = false; changed(); } } } },
     undo: () => swap(undos, redos),
     redo: () => swap(redos, undos),
+    get canUndo() { return undos.length > 0; },
+    get canRedo() { return redos.length > 0; },
     info: () => ({ pages: pages.map((p, i) => ({ page: i + 1, w: p.w, h: p.h })), lines: list.map(l => ({ ...l })) }),
     // by = who wrote it: 'you' (the person, from the Lines tab) or 'ai' (a tool call); it never changes afterwards
     write(a, by = 'you') {

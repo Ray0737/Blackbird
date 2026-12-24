@@ -6,7 +6,7 @@ import { TOOLS } from './mcp.js';
 
 const MAX_STEPS = 40, MAX_TOKENS = 8192;
 
-export async function runApi({ kind, base, key, model, system, messages, text, call, onItem, fetchFn = fetch, signal }) {
+export async function runApi({ kind, base, key, model, system, messages, text, call, onItem, fetchFn = fetch, signal, tools = TOOLS }) {
   const start = messages.length, A = kind === 'anthropic';
   const post = async body => {
     const url = A ? 'https://api.anthropic.com/v1/messages' : base.replace(/\/+$/, '') + '/chat/completions';
@@ -37,7 +37,7 @@ export async function runApi({ kind, base, key, model, system, messages, text, c
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
       if (A) {
-        const r = await post({ model, max_tokens: MAX_TOKENS, system, messages, tools: TOOLS.map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema })) });
+        const r = await post({ model, max_tokens: MAX_TOKENS, system, messages, tools: tools.map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema })) });
         const content = r.content ?? [];
         messages.push({ role: 'assistant', content });
         for (const b of content) if (b.type === 'text' && b.text) onItem({ kind: 'text', text: b.text });
@@ -51,7 +51,7 @@ export async function runApi({ kind, base, key, model, system, messages, text, c
         }
         messages.push({ role: 'user', content: results });
       } else {
-        const r = await post({ model, messages: [{ role: 'system', content: system }, ...messages], tools: TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })) });
+        const r = await post({ model, messages: [{ role: 'system', content: system }, ...messages], tools: tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })) });
         const m = r.choices?.[0]?.message ?? {};
         messages.push({ role: 'assistant', content: m.content ?? null, ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}) });
         if (m.content) onItem({ kind: 'text', text: m.content });

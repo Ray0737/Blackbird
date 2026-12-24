@@ -6,8 +6,8 @@ import { handleRpc } from './mcp.js';
 
 const MAX = 1 << 20; // 1 MB of JSON is far more than any tool call
 
-// call(tabKey, toolName, args) -> result; resolves to { port, close() }
-export function startServer({ token, call }) {
+// call(tabKey, toolName, args) -> result; toolsFor(tabKey) -> the tool list for that chat. Resolves to { port, close() }
+export function startServer({ token, call, toolsFor }) {
   const want = Buffer.from('Bearer ' + token);
   const authed = h => { const got = Buffer.from(h || ''); return got.length === want.length && timingSafeEqual(got, want); };
   const server = http.createServer((req, res) => {
@@ -26,7 +26,7 @@ export function startServer({ token, call }) {
       if (over) return;
       let msg;
       try { msg = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return end(400); }
-      const reply = await handleRpc(msg, (name, args) => call(m[1], name, args));
+      const reply = await handleRpc(msg, (name, args) => call(m[1], name, args), toolsFor?.(m[1]));
       reply ? end(200, JSON.stringify(reply)) : end(202);
     });
   });
