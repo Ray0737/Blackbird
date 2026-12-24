@@ -19,20 +19,32 @@ const stepText = (name, a = {}) => {
 // settings() opens the AI settings.
 // Returns { el, add(item), load(items), setHist(chats, cid) }. add() takes parse.js items plus { kind: 'you', text }.
 const HINT = '<p class="hint">Tell Claude what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."</p>';
-const when = at => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// how long ago, short like the Claude Code history: now, 5m, 3h, 6d, then the date
+const ago = at => { const m = (Date.now() - at) / 60000; return m < 1 ? 'now' : m < 60 ? Math.floor(m) + 'm' : m < 1440 ? Math.floor(m / 60) + 'h' : m < 43200 ? Math.floor(m / 1440) + 'd' : new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' }); };
 export function createChat(parent, { send, stop, pick: pickChat, fresh, settings }) {
   const el = document.createElement('div');
   el.style.cssText = 'display:flex;flex-direction:column;min-height:0;flex:1';
   const pick = (id, list, key, def) => `<select data-k="${key}" aria-label="${id}">${list.map(([v, t]) => `<option value="${v}"${(localStorage.getItem(key) || def) === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
-  el.innerHTML = `<div class="chead"><select data-k="hist" aria-label="Chat history"></select><button class="btn" data-a="new" title="Start a new chat">${icon('plus')}New chat</button><button class="btn sq" data-a="ai" title="AI settings: engines and API keys" aria-label="AI settings">${icon('gear')}</button></div>
+  el.innerHTML = `<div class="chead"><b class="ctitle">New chat</b><button class="btn ghost sq" data-a="hist" title="Chat history" aria-label="Chat history" aria-expanded="false">${icon('clock')}</button><button class="btn ghost sq" data-a="new" title="New chat" aria-label="New chat">${icon('plus')}</button><button class="btn ghost sq" data-a="ai" title="AI settings: engines and API keys" aria-label="AI settings">${icon('gear')}</button>
+    <div class="hpop" hidden><div class="hsearch">${icon('search')}<input type="search" placeholder="Search chats…" aria-label="Search chats" spellcheck="false"></div><div class="hlist" role="listbox" aria-label="Chats"></div></div></div>
     <div class="log">${HINT}</div>
     <div class="box"><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
     <div class="row"><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}<span class="grow"></span><button class="btn primary send" title="Send (Enter)">${icon('send')}Send</button></div></div>`;
   parent.append(el);
   const log = el.querySelector('.log'), ta = el.querySelector('textarea'), btn = el.querySelector('.send');
-  const hist = el.querySelector('[data-k="hist"]'), newBtn = el.querySelector('[data-a="new"]');
-  dropdown(hist, 'clock');
-  hist.onchange = () => pickChat(hist.value);
+  const histBtn = el.querySelector('[data-a="hist"]'), newBtn = el.querySelector('[data-a="new"]'), pop = el.querySelector('.hpop'), hq = pop.querySelector('input');
+  let chats = [], cur = null;
+  // history popup: search box over the chats, newest first; closes on a pick, a click elsewhere or Esc
+  const paintHist = () => {
+    const q = hq.value.trim().toLowerCase(), list = chats.slice().reverse().filter(c => !q || c.title.toLowerCase().includes(q));
+    pop.querySelector('.hlist').innerHTML = list.map(c => `<button role="option" data-cid="${esc(c.cid)}" aria-selected="${c.cid === cur}"><span>${esc(c.title)}</span><small>${ago(c.at)}</small></button>`).join('') || `<p class="none">${chats.length ? 'No chat matches' : 'No chats yet'}</p>`;
+  };
+  const openHist = on => { pop.hidden = !on; histBtn.setAttribute('aria-expanded', on); if (on) { hq.value = ''; paintHist(); hq.focus(); } };
+  histBtn.onclick = e => { e.stopPropagation(); openHist(pop.hidden); };
+  pop.onclick = e => { e.stopPropagation(); const b = e.target.closest('[data-cid]'); if (b) { openHist(false); pickChat(b.dataset.cid); } };
+  hq.oninput = paintHist;
+  pop.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); openHist(false); histBtn.focus(); } };
+  addEventListener('click', () => { if (!pop.hidden) openHist(false); });
   newBtn.onclick = () => fresh();
   el.querySelector('[data-a="ai"]').onclick = () => settings();
   const aiSel = el.querySelector('[data-k="bb-ai"]'); dropdown(aiSel, 'chip');
@@ -50,7 +62,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   const setBusy = b => {
     busy = b; btn.innerHTML = b ? `${icon('stop')}Stop` : `${icon('send')}Send`; btn.className = b ? 'btn danger solid send' : 'btn primary send'; btn.title = b ? 'Stop Claude' : 'Send (Enter)';
     log.querySelector('.busy')?.remove();
-    newBtn.disabled = hist.nextElementSibling.disabled = b; // one chat at a time while Claude works
+    newBtn.disabled = histBtn.disabled = b; if (b) openHist(false); // one chat at a time while Claude works
     if (b) put('busy', 'Working…'); else ta.focus();
   };
   const keepBusyLast = () => { const w = log.querySelector('.busy'); if (w) { log.append(w); scroll(); } };
@@ -88,10 +100,10 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
     keepBusyLast();
   }
   const load = items => { log.innerHTML = HINT; block = steps = null; items.forEach(add); scroll(); };
-  const setHist = (chats, cid) => {
-    hist.innerHTML = (cid ? '' : '<option value="">New chat</option>') + chats.slice().reverse()
-      .map(c => `<option value="${esc(c.cid)}">${esc(c.title)} · ${when(c.at)}</option>`).join('');
-    hist.value = cid || ''; hist.dd.paint();
+  const setHist = (list, cid) => {
+    chats = list; cur = cid;
+    const t = el.querySelector('.ctitle'); t.textContent = chats.find(c => c.cid === cid)?.title || 'New chat'; t.title = t.textContent;
+    if (!pop.hidden) paintHist();
   };
   return { el, add, load, setHist };
 }

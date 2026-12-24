@@ -29,8 +29,9 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 
 | Keys | Does |
 |---|---|
-| Ctrl+O / Ctrl+S | Open a PDF / save it with your handwriting |
+| Ctrl+O / Ctrl+S | Open a PDF / export it with your handwriting |
 | Ctrl+1 / 2 / 3 | Chat / Lines / Hand |
+| Ctrl+E | Files: the open PDFs in the sidebar (click its icon again to fold the sidebar) |
 | Ctrl+F | Search the lines |
 | Ctrl+N | New chat |
 | Ctrl+Tab, Ctrl+Shift+Tab / Ctrl+W | Next, previous PDF / close it |
@@ -79,7 +80,7 @@ Then:
 1. Open **Hand** and draw your letters. The counter shows how many are left.
 2. Click **Open** and pick a PDF.
 3. In **Chat**, choose an engine and model, then say what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."
-4. Fix anything you like in **Lines** or straight on the page, then click **Save PDF**.
+4. Fix anything you like in **Lines** or straight on the page, then click **Export** (top right).
 
 If you already have a handwriting export from the web version (`my-handwriting.json`), Blackbird picks it up from your Downloads folder. You can also import it from Hand.
 

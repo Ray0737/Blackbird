@@ -30,7 +30,10 @@
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14l4-4M9 11l-4 4 4 4 4-4M15 13l4-4-4-4-4 4"/></symbol>
     <symbol id="i-words" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM7 10h10M7 14h6"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></symbol>
-    <symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v4h4"/></symbol>
+    <!-- page: Lucide "file-text" (ISC licence) -->
+    <!-- font: Lucide "type" (ISC licence) -->
+    <symbol id="i-font" viewBox="0 0 24 24" stroke-linejoin="round" stroke-linecap="round"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
+    <symbol id="i-page" viewBox="0 0 24 24" stroke-linejoin="round" stroke-linecap="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8M16 13H8M16 17H8"/></symbol>
     <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
     <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
     <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2-5M5 4v4h4"/></symbol>
@@ -40,32 +43,31 @@
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 0 0 12 6 6 0 1 0 0-12zM15 15l5 5"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16zM12 8v4l3 2"/></symbol>
-    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></symbol>
+    <!-- gear: Lucide "settings" (ISC licence) -->
+    <symbol id="i-gear" viewBox="0 0 24 24" stroke-linejoin="round" stroke-linecap="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-ink" viewBox="0 0 24 24"><path d="M12 3l6 9a6 6 0 1 1-12 0z"/></symbol>
   </defs>
 </svg>
-<header>
-  
-  <button class="btn" id="open" title="Open a PDF (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg><span class="t">Open</span></button>
-  <div id="tabs" role="tablist" aria-label="Open PDFs"></div>
-  <span class="grow"></span>
-  <span id="hwStat" hidden></span>
-  <div class="field"><span class="lbl t">Join</span><select id="join" aria-label="Join letters"><option value="none">Off</option><option value="en">English</option><option value="all">English + Thai</option></select></div>
-  <button class="btn primary" id="save" disabled title="Save the PDF with your handwriting (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg><span class="t">Save PDF</span></button>
-</header>
-<main>
-  <section id="left">
-    <nav class="keys" role="tablist" aria-label="Panels">
-      <button class="key on" data-p="chat" role="tab" aria-selected="true"><svg class="i"><use href="#i-chat"/></svg>Chat</button>
-      <button class="key" data-p="lines" role="tab" aria-selected="false"><svg class="i"><use href="#i-lines"/></svg>Lines</button>
-      <button class="key" data-p="hand" role="tab" aria-selected="false"><svg class="i"><use href="#i-pen"/></svg>Hand</button>
-    </nav>
-    <div id="chat" class="panel" aria-label="Chat"><div id="chatNone"></div></div>
-    <div id="lines" class="panel" aria-label="Lines" hidden><div class="lbar"><svg class="i"><use href="#i-search"/></svg><input id="lq" type="search" placeholder="Search lines" aria-label="Search lines" spellcheck="false"><select id="lpg" aria-label="Show page"><option value="0">All pages</option></select></div><div id="lineList"></div></div>
-    <div id="handSide" class="panel" aria-label="My handwriting" hidden></div>
-  </section>
-  <div id="grip" title="Drag to resize"></div>
-  <section id="docPane" aria-label="Document">
+<nav id="act" class="act" role="tablist" aria-label="Views">
+  <button class="on" data-v="files" role="tab" aria-selected="true" title="Files (Ctrl+E)" aria-label="Files"><svg class="i"><use href="#i-page"/></svg></button>
+  <button data-v="hand" role="tab" aria-selected="false" title="Hand: draw your handwriting (Ctrl+3)" aria-label="Hand"><svg class="i"><use href="#i-pen"/></svg></button>
+  <span class="gap"></span>
+  <button id="aiBtn" title="AI settings: engines and API keys" aria-label="AI settings"><svg class="i"><use href="#i-gear"/></svg></button>
+</nav>
+<aside id="side">
+  <div class="shead"><b id="sideT">Files</b><span class="grow"></span><span id="handTools" class="tools" hidden></span><button class="btn ghost sm sq" id="open" title="Open a PDF (Ctrl+O)" aria-label="Open a PDF"><svg class="i"><use href="#i-plus"/></svg></button></div>
+  <div id="files" class="panel" aria-label="Files">
+    <h2>Open</h2><div id="openList"></div>
+  </div>
+  <div id="handSide" class="panel" aria-label="My handwriting" hidden></div>
+</aside>
+<section id="docPane" aria-label="Document">
+  <header id="tabbar">
+    <div id="tabs" role="tablist" aria-label="Open PDFs"></div>
+    <span class="grow"></span>
+    <span id="hwStat" hidden></span>
+  </header>
+  <div id="docBody">
     <div id="vc"><div id="viewer" class="pdfViewer"></div></div>
     <div id="zoom" hidden>
       <button class="btn sq" id="pPrev" title="Previous page" aria-label="Previous page"><svg class="i"><use href="#i-prev"/></svg></button><input class="num" id="pNum" inputmode="numeric" aria-label="Page number" title="Type a page and press Enter"><span class="unit" id="pTot">/ 1</span><button class="btn sq" id="pNext" title="Next page" aria-label="Next page"><svg class="i"><use href="#i-next"/></svg></button>
@@ -73,8 +75,19 @@
       <button class="btn sq" id="zOut" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out"><svg class="i"><use href="#i-minus"/></svg></button><input class="num" id="zPct" inputmode="numeric" aria-label="Zoom percent" title="Type a zoom and press Enter"><span class="unit">%</span><button class="btn sq" id="zIn" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in"><svg class="i"><use href="#i-plus"/></svg></button><button class="btn sq" id="zFit" title="Fit to width" aria-label="Fit to width"><svg class="i"><use href="#i-fit"/></svg></button></div>
     <div id="handMain" hidden></div>
     <div id="empty"><div class="start"><button id="open2" class="openbox"><svg class="i"><use href="#i-open"/></svg><span>Open a PDF</span><kbd>Ctrl+O</kbd></button><div id="recent"></div></div></div>
-  </section>
-</main>
+  </div>
+</section>
+<div id="grip" title="Drag to resize"></div>
+<section id="right">
+  <nav class="keys" role="tablist" aria-label="Panels">
+    <button class="key on" data-p="chat" role="tab" aria-selected="true" title="Chat (Ctrl+1)" aria-label="Chat"><svg class="i"><use href="#i-chat"/></svg></button>
+    <button class="key" data-p="lines" role="tab" aria-selected="false" title="Lines (Ctrl+2)" aria-label="Lines"><svg class="i"><use href="#i-lines"/></svg></button>
+    <span class="grow"></span>
+    <button class="btn primary" id="save" disabled title="Export the PDF with your handwriting (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg>Export</button>
+  </nav>
+  <div id="chat" class="panel" aria-label="Chat"><div id="chatNone"></div></div>
+  <div id="lines" class="panel" aria-label="Lines" hidden><div class="lbar"><svg class="i"><use href="#i-search"/></svg><input id="lq" type="search" placeholder="Search lines" aria-label="Search lines" spellcheck="false"><label class="pgf" title="Type a page to show only its lines; empty shows all">Page<input id="lpg" inputmode="numeric" placeholder="all" aria-label="Show page (empty = all)" autocomplete="off"><span id="lpgN"></span></label></div><div id="lineList"></div></div>
+</section>
 <dialog id="ed" class="pop"><form method="dialog">
   <div class="pophead"><span>Edit line</span></div>
   <textarea id="edText" rows="4" aria-label="Line text"></textarea>
@@ -83,14 +96,14 @@
 <dialog id="aiSet" class="pop wide"><form method="dialog">
   <div class="pophead"><span>AI settings</span></div>
   <p>Claude Code and OpenCode use their own sign-in. API keys are encrypted on this PC and only ever sent to that API.</p>
-  <div class="fld"><span class="lbl">Claude API key</span><input id="kA" type="password" autocomplete="off" spellcheck="false" aria-label="Claude API key"><button class="btn ghost sm danger" type="button" data-rm="kA">Remove</button></div>
+  <div class="sec"><span class="lbl">Claude API</span></div>
+  <div class="fld"><span class="lbl">Key</span><input id="kA" type="password" autocomplete="off" spellcheck="false" aria-label="Claude API key"><button class="btn ghost sm danger" type="button" data-rm="kA">Remove</button></div>
   <div class="sec"><span class="lbl">OpenAI-style API</span></div>
   <div class="fld"><span class="lbl">Address</span><input id="kBase" spellcheck="false" aria-label="API address"><span></span></div>
   <div class="fld"><span class="lbl">Key</span><input id="kO" type="password" autocomplete="off" spellcheck="false" aria-label="OpenAI-style API key"><button class="btn ghost sm danger" type="button" data-rm="kO">Remove</button></div>
   <div class="fld"><span class="lbl">Models</span><input id="kM" spellcheck="false" placeholder="gpt-4o-mini, llama3.2" aria-label="Model names, comma separated"><span></span></div>
-  <p class="note2" id="kStat"></p>
   <p class="err" id="kErr" hidden></p>
-  <div class="row end"><button class="btn" value="">Cancel</button><button class="btn primary" type="button" id="kSave"><svg class="i"><use href="#i-check"/></svg>Save</button></div>
+  <div class="row end"><span class="note2" id="kStat"></span><span class="grow"></span><button class="btn" value="">Cancel</button><button class="btn primary" type="button" id="kSave"><svg class="i"><use href="#i-check"/></svg>Save</button></div>
 </form></dialog>
 <script type="module" src="app.js"></script>
 </body>

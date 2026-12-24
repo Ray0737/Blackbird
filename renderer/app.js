@@ -35,9 +35,6 @@ const hwChanged = () => { // every stroke: redraw, and keep Blackbird's own copy
   hwStatus(); paintAll(); renderLines();
   clearTimeout(hwT); hwT = setTimeout(() => bb.saveHandwriting(hwJSON()), 500);
 };
-$('join').value = joinV();
-$('join').onchange = e => { localStorage.setItem('bb-join', e.target.value); paintAll(); renderLines(); if (panel === 'hand') editor.render(); };
-dropdown($('join'), 'link');
 
 // ---- viewer: one pdf.js viewer, the active tab's PDF in it
 const bus = new EventBus(), link = new PDFLinkService({ eventBus: bus });
@@ -106,7 +103,7 @@ const chatOf = t => t.chats.find(c => c.cid === t.cid);
 function show(i) {
   active = i; select(null);
   const t = cur();
-  $('empty').hidden = !!t; $('save').disabled = !t; $('zoom').hidden = !t; if (!t) renderRecent();
+  $('empty').hidden = !!t; $('save').disabled = !t; $('zoom').hidden = !t; renderRecent(); home();
   viewer.setDocument(t?.pdf ?? null); link.setDocument(t?.pdf ?? null, null);
   for (const x of tabs) x.chat.el.hidden = x !== t;
   renderTabs(); renderLines();
@@ -116,18 +113,20 @@ function close(i) {
   tabs.splice(i, 1);
   show(Math.min(active === i ? i : active > i ? active - 1 : active, tabs.length - 1));
 }
+// the open PDFs twice, like VS Code: tabs over the page and the Open list in Files
 function renderTabs() {
-  $('tabs').innerHTML = tabs.map((t, i) => `<div class="tab${i === active ? ' on' : ''}" data-i="${i}" title="${esc(t.name)}">${icon('page')}<span>${esc(t.name)}</span><button aria-label="Close ${esc(t.name)}">${icon('x')}</button></div>`).join('');
+  const html = tabs.map((t, i) => `<div class="tab${i === active ? ' on' : ''}" data-i="${i}" title="${esc(t.name)}">${icon('page')}<span>${esc(t.name)}</span><button aria-label="Close ${esc(t.name)}">${icon('x')}</button></div>`).join('');
+  $('tabs').innerHTML = html; $('openList').innerHTML = html || '<p class="none">Nothing open</p>';
 }
-$('tabs').onclick = e => { const tab = e.target.closest('.tab'); if (!tab) return; e.target.closest('button') ? close(+tab.dataset.i) : show(+tab.dataset.i); };
+$('tabs').onclick = $('openList').onclick = e => { const tab = e.target.closest('.tab'); if (!tab) return; if (e.target.closest('button')) return close(+tab.dataset.i); setView('files'); show(+tab.dataset.i); };
 $('open').onclick = $('open2').onclick = async () => openFiles(await bb.openPdf());
 // start page: the PDFs opened before, newest first; a moved or deleted one says so and can be removed
 async function renderRecent() {
   const list = await bb.recent(), ago = at => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  $('recent').innerHTML = list.length ? `<div class="lbl">Recent</div>` + list.map(r => `<div class="rrow${r.gone ? ' gone' : ''}" data-path="${esc(r.path)}" title="${esc(r.path)}">
-    <span class="rname"><b>${esc(r.name)}</b><span>${esc(r.path.slice(0, -r.name.length - 1) || r.path)}</span></span>
-    <span class="rmeta">${r.gone ? 'Not found' : `${r.lines} line${r.lines === 1 ? '' : 's'} · ${ago(r.at)}`}</span>
-    <button class="btn ghost sm sq" data-a="forget" title="Remove from Recent" aria-label="Remove ${esc(r.name)} from Recent">${icon('x')}</button></div>`).join('') : '';
+  $('recent').innerHTML = list.map(r => `<div class="rrow${r.gone ? ' gone' : ''}" data-path="${esc(r.path)}" title="${esc(r.path)}">
+    <span class="rname"><b>${esc(r.name)}</b><span class="rmeta">${r.gone ? 'Not found' : `${r.lines} line${r.lines === 1 ? '' : 's'} · ${ago(r.at)}`}</span></span>
+    <button class="btn ghost sm sq" data-a="forget" title="Remove from Recent" aria-label="Remove ${esc(r.name)} from Recent">${icon('x')}</button></div>`).join('') || '<p class="none">No PDFs yet</p>';
+  $('recent').insertAdjacentHTML('afterbegin', list.length ? '<h2>Recent</h2>' : '');
 }
 $('recent').onclick = async e => {
   const row = e.target.closest('.rrow'); if (!row) return;
@@ -198,6 +197,7 @@ function groupBox() {
 // The doc gets one edit per line when the drag ends.
 const boxOf = (a, b) => ({ left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) });
 vc.addEventListener('pointerdown', e => {
+  if (document.activeElement?.closest('input,textarea')) document.activeElement.blur(); // drags preventDefault, so the page must take focus itself: Delete, Ctrl+A then work
   if (e.target.closest('.gdel')) { e.preventDefault(); return delPicked(); }
   const gb = e.target.closest('.gbox'), add = !gb && (e.shiftKey || e.ctrlKey || e.metaKey);
   const el = e.target.closest('.note') || gb && [...gb.parentElement.querySelectorAll('.note')].find(n => picked.has(n.dataset.id));
@@ -269,6 +269,7 @@ addEventListener('keydown', e => {
     if (k === 'o') return stop(), $('open').click();
     if (k === 's') return stop(), $('save').click();
     if (['1', '2', '3'].includes(k)) return stop(), setPanel(['chat', 'lines', 'hand'][k - 1]);
+    if (k === 'e') return stop(), setView('files');
     if (k === 'f' && t) return stop(), setPanel('lines'), $('lq').focus();
     if (k === 'tab' && tabs.length > 1) return stop(), show((active + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length);
     if (k === 'w' && t) return stop(), close(active);
@@ -280,7 +281,7 @@ addEventListener('keydown', e => {
   if (e.target.closest('textarea,input,dialog,select') || !t) return;
   if (k === 'escape') return select(null);
   if (mod && k === 'a') { stop(); picked.clear(); t.doc.lines.forEach(l => picked.add(l.id)); sel = [...picked].at(-1) ?? null; return mark(); }
-  if (mod && panel !== 'hand' && (k === 'z' || k === 'y')) { stop(); const redo = k === 'y' || e.shiftKey; select(null); return redo ? t.doc.redo() : t.doc.undo(); } // Hand has its own Ctrl+Z for strokes
+  if (mod && view !== 'hand' && (k === 'z' || k === 'y')) { stop(); const redo = k === 'y' || e.shiftKey; select(null); return redo ? t.doc.redo() : t.doc.undo(); } // Hand has its own Ctrl+Z for strokes
   if (k === 'pagedown' || k === 'pageup') return stop(), jump(viewer.currentPageNumber + (k === 'pagedown' ? 1 : -1));
   if (k === 'home' || k === 'end') return stop(), jump(k === 'home' ? 1 : t.pdf.numPages);
   if (!picked.size) return;
@@ -304,19 +305,21 @@ function editLine(id) {
 
 
 // ---- LINES panel: every line on the PDF like the Desmos list. Type in a row and the page redraws as you type.
-const INKS = ['#111111', '#6b6b6b', '#234674', '#b3261e', '#2e7d32', '#7b5ea7'];
+// pen inks: black, blue, red, green, grey (Windows / Edge Fluent tones), then soft pastels: pink, peach, butter, mint, sky, lavender
+const INKS = ['#111111', '#0063b1', '#d13438', '#107c10', '#6b6b6b'], PASTELS = ['#e8a0bf', '#f0b27a', '#e3c565', '#7cc8a4', '#7fb8e6', '#b39ddb'];
+const inkHTML = (c, n) => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" title="${c}" aria-label="Ink ${c}"></button>`;
 const missHTML = miss => `${icon('alert')}<span>Not drawn yet: ${esc(miss.join(' '))}</span>`;
 let linesSig = '';
 function rowHTML(n, i, np) {
   const miss = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0 }).missing;
   return `<div class="lrow${picked.has(n.id) ? ' on' : ''}" data-id="${n.id}">
-    <div class="lhead"><span class="num">${String(i + 1).padStart(2, '0')}</span>${n.by === 'ai' ? '<span class="tag">AI</span>' : '<span class="tag you">You</span>'}<span class="grow"></span>${np > 1 ? `<select data-k="page" aria-label="Page">${[...Array(np)].map((_, k) => `<option value="${k + 1}"${k + 1 === n.page ? ' selected' : ''}>Page ${k + 1}</option>`).join('')}</select>` : ''}
+    <div class="lhead"><span class="num">${String(i + 1).padStart(2, '0')}</span><span class="tag">${n.by === 'ai' ? 'AI' : 'You'}</span><span class="grow"></span>${np > 1 ? `<label class="pg" title="Type a page to move this line there">p.<input data-k="page" inputmode="numeric" value="${n.page}" aria-label="Page (1 to ${np})"></label>` : ''}
       <button class="btn ghost sm sq" data-a="dup" title="Duplicate" aria-label="Duplicate">${icon('copy')}</button><button class="btn ghost sm sq danger" data-a="del" title="Delete" aria-label="Delete">${icon('trash')}</button></div>
     <textarea rows="1" spellcheck="false" aria-label="Line ${i + 1}">${esc(n.text)}</textarea>
     <p class="miss"${miss.length ? '' : ' hidden'}>${missHTML(miss)}</p>
     <div class="lctl"><span class="lbl">Size</span><input type="range" data-k="size" min="6" max="120" step="1" value="${n.size}" aria-label="Size"><input class="val" type="number" data-k="size" min="6" max="120" step="1" value="${fmtK('size', n.size)}" aria-label="Size value">
       <span class="lbl">Spacing</span><input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}" aria-label="Spacing"><input class="val" type="number" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${fmtK('spacing', n.ls || 0)}" aria-label="Spacing value">
-      <span class="lbl">Ink</span><span class="inks">${INKS.map(c => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" aria-label="Ink ${c}"></button>`).join('')}</span></div></div>`;
+      <span class="lbl">Ink</span><span class="inks">${INKS.map(c => inkHTML(c, n)).join('')}<i class="isep"></i>${PASTELS.map(c => inkHTML(c, n)).join('')}</span></div></div>`;
 }
 // an empty side panel says what to do first: open a PDF, and draw handwriting if there is none yet
 const noDocHTML = what => `<div class="nodoc">${icon('info')}<p>Open a PDF to ${what}.</p><button class="btn go" data-go="open">${icon('open')}Open a PDF</button>${Object.keys(G).length ? '' : `<p class="warn">${icon('alert')}No handwriting yet: draw it first.</p><button class="btn go" data-go="hand">${icon('pen')}Go to Hand</button>`}</div>`;
@@ -327,11 +330,8 @@ function renderLines() {
   $('lines').querySelector('.lbar').hidden = !t;
   $('chatNone').hidden = !!t; $('lines').querySelector('.lbar').hidden = !t;
   if (!t) { $('chatNone').innerHTML = noDocHTML('start a chat'); box.innerHTML = noDocHTML('see and edit its lines'); linesSig = ''; return; }
-  const pg = $('lpg'), np = t.pdf.numPages;
-  if (+pg.dataset.n !== np) { // another PDF: its own page list
-    pg.innerHTML = `<option value="0">All pages</option>` + [...Array(np)].map((_, k) => `<option value="${k + 1}">Page ${k + 1}</option>`).join('');
-    pg.dataset.n = np; if (lpg > np) lpg = 0; pg.value = lpg; pg.dd?.paint();
-  }
+  const np = t.pdf.numPages;
+  $('lpgN').textContent = '/ ' + np; if (lpg > np) { lpg = 0; $('lpg').value = ''; } // another PDF may have fewer pages
   const sig = t.key + lq + '|' + lpg + t.doc.lines.map(l => l.id + l.page).join();
   // a row being typed in keeps its focus: only rebuild when lines were added, removed or moved to another page
   if (sig === linesSig && box.contains(document.activeElement)) {
@@ -347,14 +347,16 @@ function renderLines() {
   const all = [...t.doc.lines].sort((a, b) => a.page - b.page), q = lq.trim().toLowerCase(); // numbers stay the same while filtering
   const byPage = new Map();
   all.forEach((n, i) => { if ((!lpg || n.page === lpg) && (!q || n.text.toLowerCase().includes(q))) byPage.set(n.page, [...(byPage.get(n.page) || []), [n, i]]); });
-  box.innerHTML = (all.length && !byPage.size ? `<div class="emptybox sm">${icon('search')}<p>No line matches${q ? ` "${esc(lq.trim())}"` : ''}${lpg ? ` on page ${lpg}` : ''}.</p></div>` : '')
-    + [...byPage.keys()].sort((a, b) => a - b).map(p => `<div class="sec"><span class="lbl">Page ${p}</span><span class="n">${byPage.get(p).length}</span></div>` + byPage.get(p).map(([n, i]) => rowHTML(n, i, np)).join('')).join('')
-    + `<button class="btn" id="addLine" title="Adds it to the page in view; drag it to any page">${icon('plus')}New line</button>`;
-  box.querySelectorAll('textarea').forEach(grow); box.querySelectorAll('select[data-k="page"]').forEach(s => dropdown(s, 'page'));
+  box.innerHTML = `<button class="btn" id="addLine" title="Adds it to the page in view; drag it to any page">${icon('plus')}New line</button>`
+    + (all.length && !byPage.size ? `<div class="emptybox sm">${icon('search')}<p>No line matches${q ? ` "${esc(lq.trim())}"` : ''}${lpg ? ` on page ${lpg}` : ''}.</p></div>` : '')
+    + [...byPage.keys()].sort((a, b) => a - b).map(p => `<div class="sec"><span class="lbl">Page ${p}</span><span class="n">${byPage.get(p).length}</span></div>` + byPage.get(p).map(([n, i]) => rowHTML(n, i, np)).join('')).join('');
+  box.querySelectorAll('textarea').forEach(grow);
 }
 $('lq').oninput = e => { lq = e.target.value; renderLines(); };
-$('lpg').onchange = e => { lpg = +e.target.value; renderLines(); if (lpg) viewer.currentPageNumber = lpg; };
-dropdown($('lpg'), 'page');
+// typed page filter: a page number shows only that page, anything else (empty, 0, too big) shows all
+const pageIn = (v, np) => { const p = /^\d+$/.test(v.trim()) ? +v : 0; return p >= 1 && p <= np ? p : 0; };
+$('lpg').oninput = e => { const t = cur(); if (!t) return; lpg = pageIn(e.target.value, t.pdf.numPages); renderLines(); if (lpg) viewer.currentPageNumber = lpg; };
+$('lpg').onchange = e => { e.target.value = lpg || ''; };
 const fmtK = (k, v) => k === 'size' ? String(Math.round(v)) : (+v).toFixed(2);
 const clampK = el => { const v = parseFloat(el.value); return Number.isFinite(v) ? Math.min(+el.max, Math.max(+el.min, v)) : null; }; // half-typed ("", "-") waits
 const grow = ta => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
@@ -362,7 +364,7 @@ const rowId = e => e.target.closest('.lrow')?.dataset.id;
 $('lines').addEventListener('input', e => {
   const id = rowId(e), t = cur(); if (!id || !t) return;
   if (e.target.tagName === 'TEXTAREA') { grow(e.target); if (e.target.value.trim()) t.doc.edit(id, { text: e.target.value }); }
-  else if (e.target.dataset.k) { // a slider or the number typed beside it: each keeps the other in step
+  else if (e.target.dataset.k && e.target.dataset.k !== 'page') { // a slider or the number typed beside it: each keeps the other in step
     const el = e.target, k = el.dataset.k, v = clampK(el); if (v === null) return;
     t.doc.edit(id, { [k]: v });
     const twin = el.closest('.lctl').querySelector(`input[data-k="${k}"]:not([type="${el.type}"])`);
@@ -371,7 +373,7 @@ $('lines').addEventListener('input', e => {
 });
 $('lines').addEventListener('change', e => {
   const id = rowId(e), t = cur(); if (!id || !t) return;
-  if (e.target.dataset.k === 'page') movePage(t, id, +e.target.value);
+  if (e.target.dataset.k === 'page') { const p = pageIn(e.target.value, t.pdf.numPages); if (p) movePage(t, id, p); e.target.value = lineOf(id)?.page ?? ''; } // no such page: back to where it is
   else if (e.target.classList.contains('val')) e.target.value = fmtK(e.target.dataset.k, lineOf(id)?.[e.target.dataset.k === 'spacing' ? 'ls' : 'size'] ?? 0); // tidy what was typed
 });
 function movePage(t, id, p) { // keep x/y, pulled inside the new page if it is smaller
@@ -405,18 +407,33 @@ $('lines').addEventListener('click', e => {
   if (sel !== id || picked.size > 1) { select(id); const n = lineOf(id); viewer.currentPageNumber = n.page; setTimeout(() => document.querySelector(`.note[data-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200); }
 });
 
-// ---- the switch: CHAT · LINES · HAND
-let panel = 'chat';
+// ---- the switches, VS Code style: the activity bar picks the view (FILES · HAND: sidebar + middle), the right panel is CHAT · LINES
+let view = 'files', panel = 'chat';
+// start page: nothing open in Files, so only the middle shows (open a PDF + Recent)
+const home = () => document.body.classList.toggle('home', !tabs.length && view === 'files');
+function setView(v) {
+  if (v === view && !$('side').hidden) return;
+  view = v; $('side').hidden = false;
+  document.querySelectorAll('#act [data-v]').forEach(b => { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-selected', b.dataset.v === v); });
+  $('files').hidden = $('open').hidden = v !== 'files'; $('handTools').hidden = v !== 'hand'; $('handSide').hidden = $('handMain').hidden = v !== 'hand';
+  $('sideT').textContent = v === 'hand' ? 'My handwriting' : 'Files';
+  if (v === 'hand') editor.render();
+  home();
+}
 function setPanel(p) {
+  if (p === 'hand') return setView('hand');
   panel = p;
   document.querySelectorAll('.key').forEach(k => { k.classList.toggle('on', k.dataset.p === p); k.setAttribute('aria-selected', k.dataset.p === p); });
-  $('chat').hidden = p !== 'chat'; $('lines').hidden = p !== 'lines'; $('handSide').hidden = $('handMain').hidden = p !== 'hand';
+  $('chat').hidden = p !== 'chat'; $('lines').hidden = p !== 'lines';
   if (p === 'lines') renderLines();
-  if (p === 'hand') editor.render();
 }
 document.querySelector('.keys').onclick = e => { const k = e.target.closest('.key'); if (k) setPanel(k.dataset.p); };
-const editor = createHandEditor($('handSide'), $('handMain'), {
-  G, pen: () => penR, setPen: r => { penR = r; }, changed: hwChanged, join: joinV,
+$('act').onclick = e => { // clicking the view that is on folds the sidebar away, like VS Code
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  if (b.dataset.v === view && view === 'files') { $('side').hidden = !$('side').hidden; b.classList.toggle('on', !$('side').hidden); } else setView(b.dataset.v);
+};
+const editor = createHandEditor($('handSide'), $('handMain'), $('handTools'), {
+  G, pen: () => penR, setPen: r => { penR = r; }, changed: hwChanged, join: joinV, setJoin: v => { localStorage.setItem('bb-join', v); paintAll(); renderLines(); },
   style: () => styleV, setStyle: s => { styleV = s; hwChanged(); },
   importFile: async () => {
     const f = await bb.pickHandwriting(), x = readFile(f);
@@ -487,10 +504,10 @@ async function outBytes(t) {
 }
 $('save').onclick = async () => { const t = cur(); if (t) await bb.savePdf(t.name, await outBytes(t)); };
 
-// chat pane width: drag the grip, remembered
+// right panel (chat, lines) width: drag the grip, remembered
 $('grip').onpointerdown = e => {
   $('grip').setPointerCapture(e.pointerId);
-  const move = ev => { const w = Math.min(Math.max(ev.clientX, 360), innerWidth * 0.6); document.body.style.setProperty('--chat', w + 'px'); localStorage.setItem('bb-chat', w); };
+  const move = ev => { const w = Math.min(Math.max(innerWidth - ev.clientX, 300), innerWidth * 0.5); document.body.style.setProperty('--chat', w + 'px'); localStorage.setItem('bb-chat', w); };
   $('grip').onpointermove = move; $('grip').onpointerup = () => { $('grip').onpointermove = null; };
 };
 if (localStorage.getItem('bb-chat')) document.body.style.setProperty('--chat', localStorage.getItem('bb-chat') + 'px');
@@ -505,6 +522,7 @@ async function refreshAI() {
   if (a.opencode) L.push(...ocList.map(m => ['opencode:' + m, 'OpenCode · ' + m.split('/').pop() + ' (beta)']));
   setEngines(L); return a;
 }
+$('aiBtn').onclick = () => openAiSettings();
 async function openAiSettings() {
   const a = await refreshAI(), d = $('aiSet');
   $('kA').value = $('kO').value = ''; delete $('kA').dataset.rm; delete $('kO').dataset.rm;

@@ -33,9 +33,9 @@ try {
   assert.ok(await w.$(`.note[data-id="${L[0].id}"]`), 'line not on the page');
   await w.$eval('.lrow input[data-k="size"]', i => { i.value = 30; i.dispatchEvent(new Event('input', { bubbles: true })); });
   await w.$eval('.lrow input[data-k="spacing"]', i => { i.value = 0.2; i.dispatchEvent(new Event('input', { bubbles: true })); });
-  await w.click('.lrow .ink[data-c="#234674"]');
+  await w.click('.lrow .ink[data-c="#0063b1"]');
   L = await lines();
-  assert.deepStrictEqual([L[0].size, L[0].ls, L[0].color], [30, 0.2, '#234674']);
+  assert.deepStrictEqual([L[0].size, L[0].ls, L[0].color], [30, 0.2, '#0063b1']);
   // the numbers beside the sliders can be typed in; out of range is pulled back to the slider's ends
   await w.fill('.lrow input.val[data-k="size"]', '42'); await w.press('.lrow input.val[data-k="size"]', 'Enter');
   assert.strictEqual((await lines())[0].size, 42); assert.strictEqual(await w.inputValue('.lrow input[type=range][data-k="size"]'), '42');
@@ -50,8 +50,12 @@ try {
   await w.screenshot({ path: join(shots, 'blackbird-lines.png') });
 
   // any page: the row's page picker, then drag the line from page 2 back onto page 1
-  await w.click('.lrow .dd'); await w.click('.ddmenu button:has-text("Page 2")');
-  L = await lines(); assert.strictEqual(L[0].page, 2, 'page picker did not move the line');
+  await w.fill('.lrow input[data-k="page"]', '9'); await w.press('.lrow input[data-k="page"]', 'Enter'); // no page 9: stays put
+  assert.strictEqual((await lines())[0].page, 1); assert.strictEqual(await w.inputValue('.lrow input[data-k="page"]'), '1');
+  await w.fill('.lrow input[data-k="page"]', '2'); await w.press('.lrow input[data-k="page"]', 'Enter');
+  L = await lines(); assert.strictEqual(L[0].page, 2, 'typed page did not move the line');
+  await w.fill('#lpg', '1'); assert.strictEqual(await w.locator('.lrow').count(), 0, 'page filter 1 should hide the page 2 line');
+  await w.fill('#lpg', ''); assert.strictEqual(await w.locator('.lrow').count(), 1, 'empty filter = all pages');
   await w.evaluate(id => window.__bb.cur().doc.edit(id, { x: 100, y: 10 }), L[0].id);
   const note = w.locator(`.note[data-id="${L[0].id}"]`); await note.evaluate(n => n.scrollIntoView({ block: "center" })); await w.waitForTimeout(300);
   const nb = await note.boundingBox();
@@ -72,12 +76,13 @@ try {
   assert.ok(p1.x > 110 && Math.abs((p1.x - 100) - (q1.x - 100)) < 0.01, `group move off: ${p1.x} ${q1.x}`);
   assert.strictEqual(await w.locator('.note.sel').count(), 2, 'selection lost after the move');
   assert.strictEqual(await w.locator('.gbox').count(), 1, 'no group box around the picked lines');
-  await w.waitForTimeout(200); const gb = await w.locator('.gbox').boundingBox(); // drag the box itself, in a gap between the lines
-  await w.mouse.move(gb.x + gb.width - 4, gb.y + gb.height / 2); await w.mouse.down(); await w.mouse.move(gb.x + gb.width + 16, gb.y + gb.height / 2, { steps: 4 }); await w.mouse.up();
+  // drag the box itself, in a gap between the lines. hover first: it waits until the box is steady, so a late scroll can't make the press miss
+  const gbl = w.locator('.gbox'); let gb = await gbl.boundingBox(); await gbl.hover({ position: { x: gb.width - 4, y: gb.height / 2 } });
+  gb = await gbl.boundingBox(); await w.mouse.move(gb.x + gb.width - 4, gb.y + gb.height / 2); await w.mouse.down(); await w.mouse.move(gb.x + gb.width + 16, gb.y + gb.height / 2, { steps: 4 }); await w.mouse.up();
   const [p1b, q1b] = [await byId(p), await byId(q)];
   assert.ok(p1b.x > p1.x + 10 && Math.abs((p1b.x - p1.x) - (q1b.x - q1.x)) < 0.01, `box drag off: ${p1b.x} ${q1b.x}`);
   await w.waitForTimeout(200); // the box is redrawn after the drag lands
-  pb = await box(p); const hc = await w.locator('.gbox .hc').boundingBox();
+  pb = await box(p); await w.locator('.gbox .hc').hover(); const hc = await w.locator('.gbox .hc').boundingBox();
   await w.mouse.move(hc.x + 3, hc.y + 3); await w.mouse.down(); await w.mouse.move(hc.x + 80, hc.y + 30, { steps: 5 }); await w.mouse.up();
   const [p2, q2] = [await byId(p), await byId(q)];
   assert.ok(p2.size > 16 && Math.abs(p2.size - q2.size) < 0.01, `group scale off: ${p2.size} ${q2.size}`);
@@ -93,9 +98,9 @@ try {
   await w.evaluate(id => window.__bb.cur().doc.edit(id, { text: 'zebra' }), q);
   await w.fill('#lq', 'zeb'); assert.strictEqual(await w.locator('.lrow').count(), 1, 'search should leave one row');
   await w.fill('#lq', 'nothing like it'); assert.match(await w.textContent('#lineList'), /No line matches/);
-  await w.fill('#lq', ''); await w.click('.lbar .dd'); await w.click('.ddmenu button:has-text("Page 2")');
+  await w.fill('#lq', ''); await w.fill('#lpg', '2');
   assert.strictEqual(await w.locator('.lrow').count(), 0, 'page 2 has no lines');
-  await w.click('.lbar .dd'); await w.click('.ddmenu button:has-text("All pages")');
+  await w.fill('#lpg', '');
   assert.strictEqual(await w.locator('.lrow').count(), 3);
 
   // box-select while a text box has focus: Delete still removes the picked lines, not text
@@ -138,8 +143,8 @@ try {
   await w.fill('#pNum', '99'); await w.press('#pNum', 'Enter'); assert.strictEqual(await w.inputValue('#pNum'), '2', 'a page past the end goes to the last');
 
   // HAND: draw "A" on its card; it saves into Blackbird's own handwriting file
-  await w.click('.key[data-p="hand"]');
-  assert.ok(await w.isVisible('#handMain'));
+  await w.click('#act [data-v="hand"]'); // the sidebar swaps Files for the hand sets, the middle shows the cards
+  assert.ok(await w.isVisible('#handMain') && await w.isVisible('#hSets') && !(await w.isVisible('#openList')));
   await w.click('#hSets button:has-text("A–Z")');
   const cv = w.locator('.gcard[data-ch="A"] canvas'), r = await cv.boundingBox();
   await w.mouse.move(r.x + r.width * 0.3, r.y + r.height * 0.7); await w.mouse.down();
@@ -151,8 +156,12 @@ try {
   const own = join(dir, 'handwriting.json');
   assert.ok(existsSync(own), 'own handwriting file not saved');
   assert.strictEqual(JSON.parse(readFileSync(own, 'utf8')).glyphs.A[0].s.length, 1);
-  // Try it writes the typed line in the hand; Slant is saved in the same file
-  await w.fill('#hTry', 'A A'); assert.strictEqual(await w.locator('#hTryOut path').count(), 2, 'Try it should draw both A');
+  // Slant is saved in the same file; a set with nothing left to draw says so
+  await w.click('#hSets [data-i="4"]'); await w.click('#hFilt [data-f="done"]');
+  assert.strictEqual(await w.locator('#hGrid .gcard').count(), 1, 'Drawn should show A only');
+  await w.click('#hSets [data-i="5"]'); await w.click('#hFilt [data-f="done"]');
+  assert.strictEqual(await w.textContent('.hdone'), 'Nothing drawn yet', 'empty filter message missing');
+  await w.click('#hSets [data-i="4"]');
   await w.locator('[data-st="slant"]').fill('12'); await w.waitForTimeout(900);
   assert.strictEqual(JSON.parse(readFileSync(own, 'utf8')).style.slant, 12, 'slant not saved');
   assert.strictEqual(await w.isDisabled('#hTtf'), false, 'font button off with a letter drawn');
@@ -169,10 +178,14 @@ try {
   assert.ok(await w.$eval('#hSets button.on', b => { b.classList.add('done'); const c = getComputedStyle(b); return c.color !== c.backgroundColor; }), 'a done set is unreadable when active');
 
   // back to CHAT: an earlier chat comes back from the history list, New chat empties it, both are saved
-  await w.click('.key[data-p="chat"]');
-  assert.ok(await w.isVisible('.box textarea') && !(await w.isVisible('#handMain')));
-  await w.evaluate(() => { const t = window.__bb.cur(); t.chats.push({ cid: 'x', sid: null, title: 'Old one', at: 1, log: [{ kind: 'you', text: 'hello' }, { kind: 'text', text: 'hi **back**' }, { kind: 'done', ok: true }] }); t.chat.setHist(t.chats, null); });
-  await w.click('.chead .dd'); await w.click('.ddmenu button:has-text("Old one")');
+  await w.click('#act [data-v="files"]'); await w.click('.key[data-p="chat"]');
+  assert.ok(await w.isVisible('.box textarea') && !(await w.isVisible('#handMain')) && await w.isVisible('#openList .tab'));
+  await w.evaluate(() => { const t = window.__bb.cur(); t.chats.push({ cid: 'x', sid: null, title: 'Old one', at: 1, log: [{ kind: 'you', text: 'hello' }, { kind: 'text', text: 'hi **back**' }, { kind: 'tool', id: 't1', name: 'write_line', input: { page: 1, text: 'x = 3' } }, { kind: 'text', text: 'Wrote `x = 3` on page 1.' }, { kind: 'done', ok: true }] }); t.chat.setHist(t.chats, null); });
+  await w.click('.chead [data-a="hist"]'); await w.fill('.hpop input', 'zzz'); assert.match(await w.textContent('.hpop'), /No chat matches/);
+  await w.fill('.hpop input', ''); await w.screenshot({ path: join(shots, 'blackbird-history.png') });
+  await w.fill('.hpop input', 'old'); await w.click('.hpop button:has-text("Old one")');
+  assert.ok(await w.isHidden('.hpop'), 'history should close after a pick'); assert.strictEqual(await w.textContent('.chead .ctitle'), 'Old one');
+  await w.screenshot({ path: join(shots, 'blackbird-chat.png') });
   assert.strictEqual(await w.textContent('#chat .you'), 'hello'); assert.match(await w.innerHTML('#chat .ai'), /<b>back<\/b>|<strong>back<\/strong>/);
   await w.click('.chead [data-a="new"]'); assert.strictEqual(await w.locator('#chat .you').count(), 0, 'New chat should be empty');
   await w.waitForTimeout(500);
@@ -180,7 +193,7 @@ try {
   assert.strictEqual(saved.chats[0].title, 'Old one'); assert.strictEqual(saved.cid, null);
 
   // AI settings: a Claude key and an OpenAI-style model show up in the picker; the key is stored encrypted
-  await w.click('.chead [data-a="ai"]'); assert.ok(await w.isVisible('#aiSet'));
+  await w.click('.chead [data-a="ai"]'); assert.ok(await w.isVisible('#aiSet')); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-ai.png') });
   await w.fill('#kA', 'sk-ant-PLAINTEXT-TEST'); await w.fill('#kM', 'llama3.2, qwen3'); await w.fill('#kBase', 'http://127.0.0.1:9/v1'); await w.click('#kSave');
   await w.waitForFunction(() => !document.getElementById('aiSet').open);
   await w.click('#chat .row .dd'); const opts = await w.locator('.ddmenu button').allTextContents();
