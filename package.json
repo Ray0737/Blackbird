@@ -1,6 +1,6 @@
 {
   "name": "blackbird",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "license": "MIT",
   "description": "Chat with Claude to fill PDFs in your own handwriting",
   "type": "module",

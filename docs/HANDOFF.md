@@ -7,7 +7,7 @@ Written for the next session on Blackbird. Read this first, then `README.md`. Ra
 - **Repo:** https://github.com/Ray0737/Blackbird. Local branch `master`; push with `git push origin HEAD:main`.
 - **Pushed:** `5413264` = **v1.0.6** (Settings page, themes, Thai, the engine fix), tagged and released on GitHub with all three files.
 - **v1.0.7** (2026-12-25): tagged; Ray uploads Blackbird-Setup.exe, latest.yml and the .blockmap to the GitHub release by hand. Holds everything below: Make, folder tree + @ mention, find_files/read_file, export popup, stacked pages, rules and engines in Settings (Claude API now sits above OpenAI-style on the right; left = found on this PC).
-- **Version:** **1.0.7**. Do not bump it or move a tag without asking Ray. Ray makes releases by hand: there is no `gh` CLI.
+- **Version:** **1.0.8**. Do not bump it or move a tag without asking Ray. Ray makes releases by hand: there is no `gh` CLI.
 - **After v1.0.6 (pushed, no new version or tag):** features A, B+D, E and F below, a GitHub-style drop box, and Ray's UI edits: the theme picker is gone, so Settings is Language plus AI engines.
 - **Website:** a separate repo, `Website - Coder/`, deployed by Vercel to learnc0de.vercel.app. Its Blackbird page is `solution/blackbird.html` + `blackbird.css`, last commit `f78b950`. Its `hand.js` is an older copy that has drifted from the app's: it does not get engine fixes by itself.
 
@@ -189,7 +189,7 @@ Ray works by screenshot: change something, take a Playwright screenshot, show it
 - Export popup (ui.js exportPop) in Files and Make: type (Make: PDF/PNG), pages (all, this one, some like 1-3, 5 via make-layouts pageList), and where (output in the work folder, or pick a place). PNG files are named by their real page number.
 - Make view shows every page one under another (32 px apart); the current page is the editable .frame, the others .pframe pictures. Scrolling never picks a page: until one is clicked (cur.live) every page is a picture and the edit tools stay hidden; clicking the space around the pages puts them away again. Design rules live in Settings (#rulesT, like Claude's Instructions box, saved 600 ms after typing); rules.md in the folder list opens Settings there (no Your rules link in the side bar). Paragraph boxes (rules, Make's brief, a line's text) share one filled rounded style. Make icon: Phosphor paint brush.
 
-## After v1.0.7 (2026-12-25, not pushed yet)
+## v1.0.8 (2026-12-25, tagged; Ray uploads the release by hand)
 
 - **Export popup** (`exportPop` in ui.js): a small Settings-style list, one dropdown per row (File type, Pages, Save to), Cancel + Export. "Some pages" opens a Which pages row.
 - **Canvas** (make-canvas.js): several picked or a group = one `.sb.grp` box with 8 handles (`resizeAll`: corners scale all and text size, sides stretch). Resizing snaps the pulled edge (`lines()`, `edge()`), Ctrl skips snapping. Moving also snaps to the middle between the nearest neighbours (equal gaps, pink marks `.guide.gap`). Position popup (`pop === 'pos'`): `lineUp(a)` and `spread(ax)` work on units (a group or one element); one unit lines up on the page. `lock: true` (in BOX of make-free.js) = picked but not dragged, no handles, arrows and Delete do nothing.
