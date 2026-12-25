@@ -555,12 +555,19 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .frame.free .ln::after{content:'';position:absolute;inset:-14px}
 .frame.free.over::after{content:'';position:absolute;inset:0;background:color-mix(in srgb,var(--acc) 18%,transparent);pointer-events:none}
 .ov{position:absolute;inset:0;pointer-events:none}
-.sb{position:absolute;outline:1px solid #2f7df6}
-.hd{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:2px;background:#fff;border:1px solid #2f7df6;pointer-events:auto}
+.sb{position:absolute;outline:1px solid #2f7df6}.sb.in{outline-style:dashed;outline-color:#2f7df699}.sb.grp{outline-width:1.5px}
+.hd{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#fff;border:1px solid #2f7df6;box-shadow:0 1px 3px #0004;pointer-events:auto}
+.hd::after{content:'';position:absolute;inset:-7px} /* a bigger target than it looks */
+.hd[data-h=n],.hd[data-h=s]{width:18px;height:6px;margin:-3px 0 0 -9px;border-radius:3px}.hd[data-h=e],.hd[data-h=w]{width:6px;height:18px;margin:-9px 0 0 -3px;border-radius:3px}
 .hd[data-h=e],.hd[data-h=w]{cursor:ew-resize}.hd[data-h=n],.hd[data-h=s]{cursor:ns-resize}.hd[data-h=se],.hd[data-h=nw]{cursor:nwse-resize}.hd[data-h=ne],.hd[data-h=sw]{cursor:nesw-resize}
 .hd[data-h=p1],.hd[data-h=p2]{cursor:move;border-radius:50%}
 .hd.rot{left:50%;top:-18px;border-radius:50%;cursor:grab}
 .guide{position:absolute;background:#f0488c}.guide.v{top:0;bottom:0;width:1px}.guide.h{left:0;right:0;height:1px}
+.guide.gap.gh{border-left:1px solid #f0488c;border-right:1px solid #f0488c;height:1px;margin-top:-1px;box-sizing:content-box}.guide.gap.gv{border-top:1px solid #f0488c;border-bottom:1px solid #f0488c;width:1px}
+.sb.lk{outline-color:var(--mute);outline-style:dashed}
+.cxpop.pos{width:236px}.cxpop.pos p{margin:2px 0 6px;font-size:11px;color:var(--dim)}.cxpop.pos p+.cxg+p,.cxg+p{margin-top:12px}
+.cxg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.cxg.two{grid-template-columns:1fr 1fr}
+.cxg button{height:28px;border:0;border-radius:6px;background:var(--hover);color:var(--fg);font:inherit;font-size:12px;cursor:pointer}.cxg button:hover{background:var(--pick)}.cxg button:disabled{opacity:.4;cursor:default}
 .pickbox{position:absolute;border:1px solid #2f7df6;background:#2f7df622}
 .csel{font-size:11px;color:var(--dim);margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* design rules in Settings: one filled box, like Claude's Instructions; saved as you type */
@@ -658,15 +665,19 @@ dialog.pop textarea#rulesT{min-height:150px}dialog.pop textarea#edText{margin-bo
 .plook{font-size:12px;margin-top:4px}.plook .btn.on,.mbar .btn.on{background:var(--pick);color:var(--fg);border-color:var(--line2)}
 .lsz{min-width:38px;text-align:center;font-size:12px}
 
-/* export popup: rows of label | choice, the app's segmented choice per row */
-dialog.pop.xpop{width:min(520px,94vw)}
-dialog.pop.xpop form{padding:28px 28px 20px}
-.xpop h2{margin:0;font-size:18px;font-weight:700}
-.xrow{display:grid;grid-template-columns:80px 1fr;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
-.xrow:last-of-type{border-bottom:1px solid var(--line)}
-.xl{color:var(--dim);font-size:13px}.xv{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.xnote{color:var(--mute);font-size:13px}
-.xpop .seg button{flex:none;height:28px;padding:0 12px;font:inherit;font-size:13px}
-.xsome{width:120px;border:0;border-bottom:1px solid var(--line2);outline:0;background:none;color:var(--fg);font:inherit;font-size:13px;padding:4px 0}
-.xsome:focus{border-bottom-color:var(--amber)}
-dialog.pop .xerr{color:var(--red);font-size:13px;margin:10px 0 0}
-.xpop .row.end{margin-top:20px}
+/* export popup: a small Settings page, rows split by 1px lines, a dropdown per row */
+dialog.pop.xpop{width:min(400px,94vw)}
+dialog.pop.xpop form{padding:22px 24px 20px}
+.xpop h1{margin:0;font-size:16px;line-height:1.3;overflow-wrap:anywhere}
+dialog.pop.xpop .lead{margin:0 0 10px;font-size:12px;color:var(--dim)}
+.xpop .sr .sc{width:auto}.xpop .sr .dd{width:190px}
+.xpop .sc .xsome{width:190px}
+dialog.pop .xerr{color:var(--red);font-size:12px;margin:8px 0 0}
+.xpop .row.end{margin-top:18px}
+
+/* present: the page as big as the screen on black, a small bar that hides when the mouse rests */
+.show{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#000;outline:0;cursor:pointer}
+.sbox{position:relative;overflow:hidden}
+.sbar{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:10px;background:#1c1c1ccc;color:#fff;transition:opacity .3s;cursor:default}
+.sn{min-width:56px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+.show.idle{cursor:none}.show.idle .sbar{opacity:0}

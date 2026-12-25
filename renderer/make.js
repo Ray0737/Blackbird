@@ -178,7 +178,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
       <div class="mbar"><input class="mname" value="${esc(d.name)}" aria-label="Design name" spellcheck="false">
         <span class="mfmt">${F.name} · ${F.w}×${F.h}</span>
         ${pg && !isFree ? `<select id="mkLay" aria-label="Layout of this page">${Object.keys(LAYOUTS).map(k => `<option value="${k}"${k === pg.layout ? ' selected' : ''}>${nice(k)}</option>`).join('')}</select>` : ''}
-        <button class="btn${styling ? ' on' : ''}" data-a="style" aria-pressed="${styling}" title="Colours, font and text sizes (Ctrl+2)">${icon('edit')}<span class="bl">Edit</span></button></div>
+        <button class="btn${styling ? ' on' : ''}" data-a="style" aria-pressed="${styling}" title="Colours, font and text sizes (Ctrl+2)">${icon('edit')}<span class="bl">Edit</span></button>${n ? `<button class="btn" data-a="present" title="Present full screen (F5)">${icon('f-slides')}<span class="bl">Present</span></button>` : ''}</div>
       ${isFree && live ? '<div class="ctx" role="toolbar" aria-label="Edit the page"></div>' : ''}
       <div class="mbody"><div class="thumbs">${d.pages.map((p, i) => `<div class="th${i === cur.sel && !picking ? ' on' : ''}" data-i="${i}"><span>${i + 1}</span><div class="tbox" style="aspect-ratio:${F.w}/${F.h}"><div class="tin" data-w="${F.w}">${pageHTML(p, V, { show: true })}</div></div></div>`).join('')}
         <div class="thadd"><button class="btn${pick ? ' on' : ''}" data-a="add">${icon('plus')}Page</button></div></div>
@@ -381,6 +381,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     if (a === 'pprev' || a === 'pnext') { cur.sel += a === 'pnext' ? 1 : -1; canvas.clear(); return paint(); }
     if (a === 'zin' || a === 'zout') return zoomTo((cur.zoom ?? 1) * (a === 'zin' ? 1.2 : 1 / 1.2)); if (a === 'zfit') return zoomTo(1);
     if (a === 'style') return setPanel(styling ? 'chat' : 'edit');
+    if (a === 'present') return present();
     // a fixed-layout page's look
     const lb = e.target.closest('[data-look]');
     if (lb && D.data.pages[cur.sel]) {
@@ -451,7 +452,29 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     const fields = a === 'items' ? { items: pg.items.map((it, j) => j === +i ? { ...it, [k]: v } : it) } : { [a]: v };
     try { cur.design.edit(cur.sel + 1, { fields }); } catch (err) { flash(err.message); paint(); }
   });
+  // ---- present: the pages full screen, one at a time. Arrows, space or a click go on; Esc leaves
+  function present(from = cur?.sel ?? 0) {
+    if (!cur?.design.data.pages.length || document.querySelector('.show')) return;
+    const d = cur.design.data, F = FORMATS[d.format], V = seen(cur), n = d.pages.length; let i = Math.min(from, n - 1), idle;
+    const sh = document.createElement('div'); sh.className = 'show'; sh.tabIndex = -1;
+    sh.innerHTML = `<div class="sbox"></div><div class="sbar"><button class="btn ghost sq" data-s="prev" title="Back (Left arrow)" aria-label="Back">${icon('prev')}</button><span class="sn"></span><button class="btn ghost sq" data-s="next" title="Next (Right arrow or Space)" aria-label="Next">${icon('next')}</button><i class="zsep"></i><button class="btn ghost sq" data-s="out" title="Stop presenting (Esc)" aria-label="Stop presenting">${icon('x')}</button></div>`;
+    const box = sh.querySelector('.sbox'), show = () => {
+      const s = Math.min(innerWidth / F.w, innerHeight / F.h); box.style.width = F.w * s + 'px'; box.style.height = F.h * s + 'px';
+      box.innerHTML = `<div class="tin" data-w="${F.w}" style="transform:scale(${s})">${pageHTML(d.pages[i], V, { show: true })}</div>`; sh.querySelector('.sn').textContent = `${i + 1} / ${n}`;
+    };
+    const go = k => { i = Math.max(0, Math.min(n - 1, i + k)); show(); };
+    const wake = () => { sh.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => sh.classList.add('idle'), 2000); };
+    const key = e => { const k = e.key; e.stopPropagation();
+      if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(k)) go(1); else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) go(-1);
+      else if (k === 'Home') go(-n); else if (k === 'End') go(n); else if (k === 'Escape') close(); else return; e.preventDefault(); };
+    const close = () => { removeEventListener('keydown', key, true); removeEventListener('resize', show); clearTimeout(idle); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); sh.remove(); cur.sel = i; paint(); };
+    sh.onclick = e => { const b = e.target.closest('[data-s]')?.dataset.s; if (b === 'out') return close(); go(b === 'prev' ? -1 : 1); };
+    sh.onmousemove = wake; addEventListener('keydown', key, true); addEventListener('resize', show);
+    sh.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && sh.isConnected) close(); });
+    document.body.append(sh); show(); wake(); sh.focus(); sh.requestFullscreen?.().catch(() => {}); // ponytail: no full screen (a test, a refusal) still shows it over the window
+  }
   both('keydown', e => {
+    if (e.key === 'F5' && cur && !picking) { e.preventDefault(); return present(); }
     if (e.key === 'Escape' && e.target.closest('[data-f]')) e.target.blur();
     if (e.key === 'Enter' && e.target.matches('.mname,.val,.hex,.pname,.num') && !e.target.closest('.ctx')) e.target.blur();
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'mkBrief') { e.preventDefault(); main.querySelector('[data-a="make"],[data-a="addai"]')?.click(); }

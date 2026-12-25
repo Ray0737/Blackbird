@@ -115,25 +115,23 @@ export function ask({ title, text = '', ok = 'OK', cancel = 'Cancel', danger = f
 // the export popup, the same in Files and Make: the type, which pages, and where it goes.
 // exportPop({ title, n, at, types: [[value, label]...] | null, folder: name | null }) -> Promise<{ type, pages: [1..], ask } | null>
 export function exportPop({ title = 'Export', n, at = 1, types = null, folder = null, pageList }) {
+  // small and plain like Settings: one row per choice, a dropdown on the right, Export at the bottom
   const d = document.createElement('dialog'); d.className = 'pop xpop';
-  const seg = (k, opts, on) => `<div class="seg" data-k="${k}" role="radiogroup">${opts.map(([v, l]) => `<button type="button" role="radio" data-v="${v}" aria-checked="${v === on}"${v === on ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
-  const row = (label, body) => `<div class="xrow"><span class="xl">${label}</span><div class="xv">${body}</div></div>`;
-  d.innerHTML = `<form method="dialog"><h2>${title}</h2><p class="rlead">${n} page${n === 1 ? '' : 's'}</p>
-    ${types ? row('Type', seg('type', types, types[0][0])) : ''}
-    ${n > 1 ? row('Pages', seg('pages', [['all', `All ${n}`], ['this', `This page (${at})`], ['some', 'Some']], 'all') + '<input class="xsome" placeholder="e.g. 1-3, 5" aria-label="Pages to export" spellcheck="false" hidden>') : ''}
-    ${row('Save to', folder ? seg('where', [['output', `output in ${folder}`], ['ask', 'Choose where']], 'output') : '<span class="xnote">You pick the place next</span>')}
+  const pick = (k, label, opts) => `<div class="sr"><div class="st"><b>${label}</b></div><div class="sc"><select name="${k}" aria-label="${label}">${opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div></div>`;
+  d.innerHTML = `<form method="dialog"><h1>${title}</h1><p class="lead">${n} page${n === 1 ? '' : 's'}</p>
+    <div class="setlist">${types?.length > 1 ? pick('type', 'File type', types) : ''}
+    ${n > 1 ? pick('pages', 'Pages', [['all', `All ${n}`], ['this', `This page (${at})`], ['some', 'Some pages']]) + '<div class="sr xsr" hidden><div class="st"><b>Which pages</b></div><div class="sc"><input class="xsome" placeholder="e.g. 1-3, 5" aria-label="Pages to export" spellcheck="false"></div></div>' : ''}
+    ${folder ? pick('where', 'Save to', [['output', `output in ${folder}`], ['ask', 'Choose where']]) : '<div class="sr"><div class="st"><b>Save to</b></div><span class="v">You pick the place next</span></div>'}</div>
     <p class="xerr" hidden></p>
-    <div class="row end"><span class="grow"></span><button class="btn" value="">Cancel</button><button class="btn primary" value="ok">${icon('export')}Export</button></div></form>`;
-  const val = k => d.querySelector(`.seg[data-k="${k}"] .on`)?.dataset.v, some = d.querySelector('.xsome'), err = d.querySelector('.xerr');
-  d.onclick = e => {
-    const b = e.target.closest('.seg button'); if (!b) return;
-    for (const x of b.parentElement.children) { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }
-    if (some) { some.hidden = val('pages') !== 'some'; if (!some.hidden) some.focus(); } err.hidden = true;
-  };
+    <div class="row end"><button class="btn ghost" value="">Cancel</button><button class="btn primary" value="ok">Export</button></div></form>`;
+  document.body.append(d);
+  const sel = k => d.querySelector(`select[name="${k}"]`), val = k => sel(k)?.value, some = d.querySelector('.xsome'), err = d.querySelector('.xerr');
+  for (const s of d.querySelectorAll('select')) dropdown(s);
+  sel('pages')?.addEventListener('change', () => { d.querySelector('.xsr').hidden = val('pages') !== 'some'; err.hidden = true; if (val('pages') === 'some') some.focus(); });
   const pages = () => { const v = val('pages') ?? 'all'; return v === 'all' ? Array.from({ length: n }, (_, i) => i + 1) : v === 'this' ? [at] : pageList(some.value, n); };
   d.querySelector('form').onsubmit = e => { if (e.submitter?.value === 'ok' && !pages()) { e.preventDefault(); err.textContent = `Type pages between 1 and ${n}, like 1-3, 5`; err.hidden = false; some.focus(); } };
-  document.body.append(d); d.showModal();
-  return new Promise(res => d.addEventListener('close', () => { res(d.returnValue === 'ok' ? { type: val('type') ?? 'pdf', pages: pages(), ask: !folder || val('where') === 'ask' } : null); d.remove(); }, { once: true }));
+  d.showModal();
+  return new Promise(res => d.addEventListener('close', () => { res(d.returnValue === 'ok' ? { type: val('type') ?? types?.[0]?.[0] ?? 'pdf', pages: pages(), ask: !folder || val('where') === 'ask' } : null); d.remove(); }, { once: true }));
 }
 
 // the work folder as a tree, like the VS Code explorer, the same in Files and Make. opened = the unfolded folders;

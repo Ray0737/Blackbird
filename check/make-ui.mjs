@@ -47,6 +47,19 @@ try {
   await w.mouse.move(cx, cy); await w.mouse.down(); await w.mouse.move(cx + 30, cy + 40, { steps: 5 }); await w.mouse.up();
   const dx = (await el('card2')).x - x0; assert.ok(dx > 20, 'the card did not move'); assert.strictEqual((await el('card2-title')).x - t0, dx, 'the card and its words moved apart');
   await w.keyboard.press('Control+z'); assert.strictEqual((await el('card2')).x, x0);
+  // a group gets one box; its corner scales the card and its words together
+  await w.mouse.click(cx, cy); const g0 = await el('card2'), s0 = await w.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.frame.free [data-el="card2-title"]')).fontSize));
+  let [gx, gy] = await mid('.grp .hd[data-h="se"]'); await w.keyboard.down('Control'); await w.mouse.move(gx, gy); await w.mouse.down(); await w.mouse.move(gx + 40, gy + 40, { steps: 4 }); await w.mouse.up(); await w.keyboard.up('Control');
+  const g1 = await el('card2'), t1 = await el('card2-title'); assert.ok(g1.w > g0.w + 20 && g1.x === g0.x && t1.size > s0, 'the group did not scale as one'); await w.keyboard.press('Control+z');
+  // line up, space out, lock
+  const low = async id => { const [x, , bb] = await mid(`[data-el="${id}"]`); return [x, bb.y + bb.height * 0.8]; };
+  await tool('edit_page', { page: 1, change: [{ id: 'card2', y: (await el('card2')).y + 40 }] }); await w.waitForTimeout(200);
+  await w.mouse.click(...await low('card1')); for (const c of ['card2', 'card3']) { await w.keyboard.down('Shift'); await w.mouse.click(...await low(c)); await w.keyboard.up('Shift'); }
+  await w.click('.ctx [data-v="pos"]'); await w.click('.cxpop [data-cx="al"][data-v="top"]'); const ys = await Promise.all(['card1', 'card2', 'card3'].map(async c => (await el(c)).y)); assert.ok(ys.every(y => y === ys[0]), 'Top did not line them up: ' + ys);
+  await w.click('.cxpop [data-cx="spread"][data-v="x"]'); const [a1, a2, a3] = await Promise.all(['card1', 'card2', 'card3'].map(c => el(c))); assert.ok(Math.abs((a2.x - a1.x - a1.w) - (a3.x - a2.x - a2.w)) <= 2, 'the gaps are not even');
+  await w.keyboard.press('Escape'); await w.mouse.click(...await low('card2')); await w.click('.ctx [data-cx="lock"]'); assert.strictEqual((await el('card2')).lock, true); const lx = (await el('card2')).x;
+  await w.keyboard.press('ArrowRight'); const [qx, qy] = await low('card2'); await w.mouse.move(qx, qy); await w.mouse.down(); await w.mouse.move(qx + 50, qy, { steps: 4 }); await w.mouse.up(); assert.strictEqual((await el('card2')).x, lx, 'a locked card moved');
+  await w.click('.ctx [data-cx="lock"]'); assert.ok(!(await el('card2')).lock); await w.keyboard.press('Escape');
   // type, the bar, resize, turn
   await w.dblclick('[data-el="card1-title"]'); await w.keyboard.type('Clean *water*'); await w.keyboard.press('Escape'); assert.strictEqual((await el('card1-title')).text, 'Clean *water*'); assert.ok(!(await el('card1-title')).ph);
   await w.click('.ctx [data-cx="bold"]'); assert.strictEqual((await el('card1-title')).bold, false);
@@ -71,6 +84,11 @@ try {
   await w.click(`.pframe[data-i="${other}"]`); await w.waitForTimeout(300); assert.strictEqual(await at(), other); await w.click(`.pframe[data-i="${back}"]`); await w.waitForTimeout(300); assert.strictEqual(await at(), back);
   await w.locator('.stage').click({ position: { x: 6, y: 6 } }); await w.waitForTimeout(200); assert.strictEqual(await w.locator('.ctx').count(), 0, 'the space around the pages keeps the tools'); assert.strictEqual(await w.locator('.frame').count(), 0);
   await w.click(`.pframe[data-i="${back}"]`); await w.waitForSelector('.ctx');
+  // present: full screen, arrows move, Esc leaves on the page it got to
+  await w.click('[data-a="present"]'); await w.waitForSelector('.show .sbox [data-w]'); const sn = () => w.textContent('.show .sn'), p0 = +(await sn()).split(' / ')[0];
+  await w.keyboard.press('Home'); assert.match(await sn(), /^1 \/ \d/); await w.keyboard.press('ArrowRight'); assert.match(await sn(), /^2 \//); await w.click('.show [data-s="prev"]'); assert.match(await sn(), /^1 \//);
+  await w.keyboard.press('ArrowRight'); await w.keyboard.press('Escape'); await w.waitForSelector('.show', { state: 'detached' }); assert.strictEqual(await at(), 1, 'Esc did not leave on the page shown'); assert.ok(p0 >= 1);
+  if (back !== await at()) await w.click(`.pframe[data-i="${back}"]`); await w.waitForSelector('.ctx');
   writeFileSync(join(wk, 'brief.md'), 'Plastic facts'); assert.deepStrictEqual((await tool('find_files', { match: 'BRIEF' })).files, ['brief.md']); assert.strictEqual((await tool('read_file', { path: join(wk, 'brief.md') })).text, 'Plastic facts');
   await assert.rejects(tool('read_file', { path: join(dir, 'data', 'x.json') }), /not in the work folder/); await w.waitForSelector('.frame.free [data-el="title"]'); await shot('page');
   // + Page: say what it is for, pick a layout
@@ -87,7 +105,7 @@ try {
   assert.match(readFileSync(join(wk, 'rules.md'), 'utf8'), /Always blue/); assert.match((await tool('design_info')).rules, /Always blue/);
   assert.strictEqual((await tool('export_design', { type: 'png' })).files.length, 3); await w.click('#mkExport');
   // the export popup: type, which pages, where; a page that is not there is refused in the popup
-  await w.waitForSelector('.xpop'); await shot('export'); await w.click('.xpop [data-v="some"]'); await w.fill('.xsome', '9'); await w.click('.xpop [value="ok"]'); assert.ok(await w.isVisible('.xerr'), 'page 9 of 3 was taken');
+  await w.waitForSelector('.xpop'); await shot('export'); await w.click('.xpop .dd >> nth=-2'); await w.click('.ddmenu [data-v="some"]'); await w.fill('.xsome', '9'); await w.click('.xpop [value="ok"]'); assert.ok(await w.isVisible('.xerr'), 'page 9 of 3 was taken');
   await w.fill('.xsome', '1, 3'); await w.click('.xpop [value="ok"]'); await w.waitForSelector('.toast >> text=output/');
   assert.strictEqual((readFileSync(join(wk, 'output', 'Plastic in the sea.pdf'), 'latin1').match(/\/Type\s*\/Page\b/g) ?? []).length, 2, 'pages 1 and 3 only');
   const out = readdirSync(join(wk, 'output')).sort(); assert.deepStrictEqual(out, ['Plastic in the sea-1.png', 'Plastic in the sea-2.png', 'Plastic in the sea-3.png', 'Plastic in the sea.pdf']); assert.strictEqual(readFileSync(join(wk, 'output', out[0])).readUInt32BE(16), 1920, 'the PNG is not at full size');

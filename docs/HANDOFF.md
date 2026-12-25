@@ -189,9 +189,15 @@ Ray works by screenshot: change something, take a Playwright screenshot, show it
 - Export popup (ui.js exportPop) in Files and Make: type (Make: PDF/PNG), pages (all, this one, some like 1-3, 5 via make-layouts pageList), and where (output in the work folder, or pick a place). PNG files are named by their real page number.
 - Make view shows every page one under another (32 px apart); the current page is the editable .frame, the others .pframe pictures. Scrolling never picks a page: until one is clicked (cur.live) every page is a picture and the edit tools stay hidden; clicking the space around the pages puts them away again. Design rules live in Settings (#rulesT, like Claude's Instructions box, saved 600 ms after typing); rules.md in the folder list opens Settings there (no Your rules link in the side bar). Paragraph boxes (rules, Make's brief, a line's text) share one filled rounded style. Make icon: Phosphor paint brush.
 
+## After v1.0.7 (2026-12-25, not pushed yet)
+
+- **Export popup** (`exportPop` in ui.js): a small Settings-style list, one dropdown per row (File type, Pages, Save to), Cancel + Export. "Some pages" opens a Which pages row.
+- **Canvas** (make-canvas.js): several picked or a group = one `.sb.grp` box with 8 handles (`resizeAll`: corners scale all and text size, sides stretch). Resizing snaps the pulled edge (`lines()`, `edge()`), Ctrl skips snapping. Moving also snaps to the middle between the nearest neighbours (equal gaps, pink marks `.guide.gap`). Position popup (`pop === 'pos'`): `lineUp(a)` and `spread(ax)` work on units (a group or one element); one unit lines up on the page. `lock: true` (in BOX of make-free.js) = picked but not dragged, no handles, arrows and Delete do nothing.
+- **Present** (make.js `present()`): `.show` overlay, requestFullscreen, arrows/space/click/Home/End, Esc or leaving full screen closes and keeps the page you got to. F5 when focus is in Make.
+- Lines' "Drawing: …" row now has Thai (RX in prefs.js).
+
 ## Open items
 
 - Ray's handwriting has messy 0: suggest raising it so E shows.
-- The "Drawing: …" row text in Lines is not translated to Thai: the word list matches whole text nodes only.
 - OpenCode's live tool flow has never been tested with a real model.
 - The Claude Desktop steps on the website were written from memory, not checked in the app.

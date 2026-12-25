@@ -67,7 +67,7 @@ function adjust(v, k) {
   for (const [q, n] of Object.entries(v)) { if (n === null) continue; const A = ADJ[q]; if (!A) throw new Error(`${k} has no "${q}"; it has ${Object.keys(ADJ).join(', ')}`); const x = number(A[0], A[1])(n, `${k} ${q}`); if (x !== A[2]) o[q] = x; }
   return o;
 }
-const BOX = { x: number(-4000, 6000), y: number(-4000, 6000), w: number(1, 6000), h: number(1, 6000), rot: number(-360, 360), opacity: number(0, 1), name: text(60), g: text(40) };
+const BOX = { x: number(-4000, 6000), y: number(-4000, 6000), w: number(1, 6000), h: number(1, 6000), rot: number(-360, 360), opacity: number(0, 1), name: text(60), g: text(40), lock: yes };
 // each kind of element: what it takes, and what it starts from
 export const KINDS = {
   text: { about: 'words in a box w wide; the height follows the words', need: ['x', 'y', 'w', 'text'],

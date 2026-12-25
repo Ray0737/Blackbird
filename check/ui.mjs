@@ -29,7 +29,7 @@ try {
   assert.match(await w.evaluate(() => { const t = window.__bb.cur().chat.el.querySelector('textarea'), v = t.value; t.value = ''; return v; }), /^@"forms\/two copy\.pdf" $/);
   await w.click('#wtree [data-kind="pdf"]'); await w.waitForFunction(() => document.querySelectorAll('#tabs .tab').length === 2); await w.click('#tabs .tab[data-i="0"]');
   // EXPORT: the popup picks the pages and the place; into the folder's output, page 2 only
-  await w.click('#save'); await w.waitForSelector('.xpop'); await w.click('.xpop [data-v="some"]'); await w.fill('.xsome', '2'); await w.click('.xpop [value="ok"]'); await w.waitForSelector('.toast >> text=output/');
+  await w.click('#save'); await w.waitForSelector('.xpop'); await w.click('.xpop .dd >> nth=0'); await w.click('.ddmenu [data-v="some"]'); await w.fill('.xsome', '2'); await w.click('.xpop [value="ok"]'); await w.waitForSelector('.toast >> text=output/');
   assert.strictEqual((await PDFDocument.load(readFileSync(join(wk, 'output', 'two (handwritten).pdf')))).getPageCount(), 1);
   await w.click('#tabs .tab[data-i="1"] button'); await w.waitForFunction(() => document.querySelectorAll('#tabs .tab').length === 1);
 
