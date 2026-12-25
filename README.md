@@ -30,10 +30,12 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 - **Make: slides, posters, posts and stories.** The second button in the left bar: a design canvas the AI works on and you touch up.
   - **Start.** Pick slides (16:9), a poster (A4) or a post or story, say what it is for, choose a look and an opening layout (three cards, cover, one word, big number, dark photo, ruled rows, numbered list and more, or let the AI pick). "+ Page" asks the same for one page.
   - **Edit.** The panel beside the chat holds every colour, the font and a size for each text style, for this work only. Remove a colour you don't need, reset one thing or all of it, or save the look as your own preset. The page stays in view while you change it.
-  - **Your rules.** Plain words the AI reads before it designs, e.g. "one idea per page, never use red".
+  - **Your rules.** Plain words the AI reads before it designs, e.g. "one idea per page, never use red". They live in Settings, under Design rules.
   - **Work in a folder.** Open a folder and it works like an editor: each design is a `.blackbird.json` file, your rules are `rules.md`, pictures come from `images/` and exports go to `output/`. Changes made by another program show up when you come back to the window. Nothing is uploaded or pushed anywhere.
+  - **Folder tree.** Make and Files show the work folder as a tree like VS Code's. The @ button next to a file puts `@path` in the chat, and the AI can look up and read text files in the folder (notes, code, a brief), also from a path you paste.
   - **Touch up by hand.** Click to pick, drag to move (it snaps), pull the corners, turn, double-click to type. Add text, boxes, circles, lines, arrows and images. Photos have looks (vivid, warm, soft, mono, film), brightness, contrast, blur and crop. "Ask AI" sends what you picked to the chat.
-  - **Export.** The button at the top right, as in Files and Hand: a PDF or PNG images.
+  - **Pages.** All pages sit one under another, like a PDF viewer. Scroll freely; the editing tools show once you click a page.
+  - **Export.** The button at the top right, as in Files and Hand. Pick PDF or PNG, all pages, this page or some ("1-3, 5"), and whether to save into the folder's `output/` or choose a place. Saving a handwritten PDF in Files asks the same.
 - **Viewer.** Zoom (buttons, a typed percent or Ctrl+scroll), fit to width, and jump to a page.
 - **Save.** Gives the original PDF with your handwriting added as vector strokes.
 
@@ -61,7 +63,7 @@ The selection keys work when you are not typing in a box.
 
 ## The AI engines
 
-Pick the engine and model in the chat's picker. The ⚙ button opens AI settings.
+Pick the engine and model in the chat's picker. The ⚙ button opens Settings: language, design rules and AI engines (found on this PC on the left, keys you paste on the right).
 
 | Engine | Needs | Billing |
 |---|---|---|
@@ -72,7 +74,7 @@ Pick the engine and model in the chat's picker. The ⚙ button opens AI settings
 
 Claude Code is the engine Blackbird is tested with end to end. The beta engines work in the checks but have had less real use.
 
-Every engine gets only the six document tools: page info, page text, page image, write, edit and delete a line. Claude Code runs with all its own tools turned off. OpenCode runs with its shell, file and web tools turned off.
+Every engine gets only Blackbird's own tools: page info, page text, page image, write, edit and delete a line, draw, and find and read files in the work folder. Claude Code runs with all its own tools turned off. OpenCode runs with its shell, file and web tools turned off.
 
 API keys are encrypted with Windows' own per-user encryption (Electron `safeStorage`). They are sent only to the API you chose. The app's page can see whether a key is saved, never the key itself.
 

@@ -1,4 +1,4 @@
-# Blackbird handoff (2026-12-24, updated after v1.0.6)
+# Blackbird handoff (2026-12-25, updated for v1.0.7)
 
 Written for the next session on Blackbird. Read this first, then `README.md`. Ray may be editing UI components at the same time: check `git status` and `git diff` before touching `renderer/`, and never overwrite his changes.
 
@@ -6,7 +6,8 @@ Written for the next session on Blackbird. Read this first, then `README.md`. Ra
 
 - **Repo:** https://github.com/Ray0737/Blackbird. Local branch `master`; push with `git push origin HEAD:main`.
 - **Pushed:** `5413264` = **v1.0.6** (Settings page, themes, Thai, the engine fix), tagged and released on GitHub with all three files.
-- **Version:** **1.0.6**. Do not bump it or move a tag without asking Ray. Ray makes releases by hand: there is no `gh` CLI.
+- **v1.0.7** (2026-12-25): tagged; Ray uploads Blackbird-Setup.exe, latest.yml and the .blockmap to the GitHub release by hand. Holds everything below: Make, folder tree + @ mention, find_files/read_file, export popup, stacked pages, rules and engines in Settings (Claude API now sits above OpenAI-style on the right; left = found on this PC).
+- **Version:** **1.0.7**. Do not bump it or move a tag without asking Ray. Ray makes releases by hand: there is no `gh` CLI.
 - **After v1.0.6 (pushed, no new version or tag):** features A, B+D, E and F below, a GitHub-style drop box, and Ray's UI edits: the theme picker is gone, so Settings is Language plus AI engines.
 - **Website:** a separate repo, `Website - Coder/`, deployed by Vercel to learnc0de.vercel.app. Its Blackbird page is `solution/blackbird.html` + `blackbird.css`, last commit `f78b950`. Its `hand.js` is an older copy that has drifted from the app's: it does not get engine fixes by itself.
 
