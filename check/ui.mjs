@@ -225,7 +225,11 @@ try {
   await w.waitForFunction(() => !document.getElementById('aiSet').open);
   assert.ok(!JSON.parse(readFileSync(join(dir, 'ai.json'), 'utf8')).anthropic, 'Remove did not remove the key');
   // Settings: TH translates the app and EN puts the English back
-  await w.click('#aiBtn'); assert.ok(await w.isVisible('#langSel + .dd')); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-settings.png') });
+  await w.click('#aiBtn'); assert.ok(await w.isVisible('#langSel + .dd'));
+  // plain: text in Settings does not light up on hover; two-line notes keep line 2 shorter than line 1
+  await w.hover('#aiSet .sr .st b'); assert.strictEqual(await w.evaluate(() => getComputedStyle(document.querySelector('#aiSet .sr .st')).backgroundColor), 'rgba(0, 0, 0, 0)');
+  for (const ls of await w.evaluate(() => [...document.querySelectorAll('#aiSet .sr .st p')].map(e => { const r = document.createRange(); r.selectNodeContents(e); const m = new Map(); for (const q of r.getClientRects()) m.set(Math.round(q.top), (m.get(Math.round(q.top)) ?? 0) + q.width); return [...m.values()]; })))
+    if (ls.length === 2) assert.ok(ls[1] <= ls[0] * 0.85, `line 2 is not shorter: ${ls}`); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-settings.png') });
   await w.locator('#set-mcp').scrollIntoViewIfNeeded(); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-mcp.png') });
   await w.locator('.setmain h1').scrollIntoViewIfNeeded();
   await w.click('#langSel + .dd'); await w.click('.ddmenu [data-v="th"]'); await w.waitForTimeout(50);

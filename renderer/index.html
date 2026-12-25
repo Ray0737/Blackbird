@@ -127,10 +127,10 @@
   <button class="btn ghost sq setx" value="" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
   <div class="setmain">
     <h1>Settings</h1>
-    <p class="lead">Language and the AI that writes for you</p>
+    <p class="lead">Language, your design rules and the AI that writes for you</p>
 
     <h2 class="ph">Language</h2>
-    <div class="setlist"><div class="sr"><div class="st"><b>Language</b><p>Menus and buttons. Your chats and PDFs stay as they are.</p></div><select id="langSel" aria-label="Language"><option value="en">English (EN)</option><option value="th">ไทย (TH)</option></select></div></div>
+    <div class="setlist"><div class="sr"><div class="st"><b>Menus and buttons</b><p>Your chats and PDFs stay as they are.</p></div><select id="langSel" aria-label="Language"><option value="en">English (EN)</option><option value="th">ไทย (TH)</option></select></div></div>
 
     <h2 class="ph" id="set-rules">Design rules</h2>
     <p class="rnote">The AI keeps these in mind for every design in Make, before anything else. <span id="rulesAt"></span></p>
@@ -138,19 +138,19 @@
     <div class="rbar"><button class="link" type="button" id="rulesReset">Start from the suggested rules</button><span class="grow"></span><span id="rulesSaved" aria-live="polite"></span></div>
 
     <h2 class="ph" id="set-ai">AI engines</h2>
-    <div class="setlist">
-      <div class="sr"><div class="st"><b>Claude Code</b><p>Uses its own sign-in.</p></div><span class="v" id="kCC"></span></div>
-      <div class="sr"><div class="st"><b>OpenCode</b><p>Uses its own sign-in.</p></div><span class="v" id="kOC"></span></div>
-    </div>
-    <h3>Claude API</h3>
-    <div class="setlist">
-      <div class="sr"><div class="st"><b>Key</b><p>Encrypted on this PC, only ever sent to that API.</p></div><div class="sc"><input id="kA" type="password" autocomplete="off" spellcheck="false" aria-label="Claude API key"><button class="btn soft danger sq" type="button" data-rm="kA" title="Remove the saved key" aria-label="Remove the saved key"><svg class="i"><use href="#i-trash"/></svg></button></div></div>
-    </div>
-    <h3>OpenAI-style API</h3>
-    <div class="setlist">
-      <div class="sr"><div class="st"><b>Address</b><p>OpenAI, or a local server such as Ollama.</p></div><div class="sc"><input id="kBase" spellcheck="false" aria-label="API address"></div></div>
-      <div class="sr"><div class="st"><b>Key</b><p>Encrypted on this PC. Leave blank for a local server.</p></div><div class="sc"><input id="kO" type="password" autocomplete="off" spellcheck="false" aria-label="OpenAI-style API key"><button class="btn soft danger sq" type="button" data-rm="kO" title="Remove the saved key" aria-label="Remove the saved key"><svg class="i"><use href="#i-trash"/></svg></button></div></div>
-      <div class="sr"><div class="st"><b>Models</b><p>Names, separated by commas.</p></div><div class="sc"><input id="kM" spellcheck="false" placeholder="gpt-4o-mini, llama3.2" aria-label="Model names, comma separated"></div></div>
+    <p class="rnote">Claude Code and OpenCode use their own sign-in. Keys are encrypted on this PC and only ever sent to their API.</p>
+    <div class="eng">
+      <div class="eg"><h3>On this PC</h3>
+        <div class="er"><span>Claude Code</span><span class="v" id="kCC"></span></div>
+        <div class="er"><span>OpenCode</span><span class="v" id="kOC"></span></div>
+        <h3>Claude API</h3>
+        <div class="er"><span>Key</span><div class="sc"><input id="kA" type="password" autocomplete="off" spellcheck="false" aria-label="Claude API key"><button class="btn soft danger sq" type="button" data-rm="kA" title="Remove the saved key" aria-label="Remove the saved key"><svg class="i"><use href="#i-trash"/></svg></button></div></div>
+      </div>
+      <div class="eg"><h3>OpenAI-style API <small>or a local one like Ollama</small></h3>
+        <div class="er"><span>Address</span><div class="sc"><input id="kBase" spellcheck="false" aria-label="API address"></div></div>
+        <div class="er"><span>Key</span><div class="sc"><input id="kO" type="password" autocomplete="off" spellcheck="false" aria-label="OpenAI-style API key"><button class="btn soft danger sq" type="button" data-rm="kO" title="Remove the saved key" aria-label="Remove the saved key"><svg class="i"><use href="#i-trash"/></svg></button></div></div>
+        <div class="er"><span>Models</span><div class="sc"><input id="kM" spellcheck="false" placeholder="gpt-4o-mini, llama3.2" aria-label="Model names, comma separated"></div></div>
+      </div>
     </div>
     <p class="err" id="kErr" hidden></p>
     <div class="row end"><button class="btn primary" type="button" id="kSave"><svg class="i"><use href="#i-refresh"/></svg>Update Info</button></div>

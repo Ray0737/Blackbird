@@ -152,3 +152,23 @@ export function mentionIn(t, rel) {
   const s = (/\s/.test(rel) ? `@"${rel}"` : '@' + rel) + ' ', i = t.selectionStart ?? t.value.length, pre = t.value.slice(0, i), gap = pre && !/\s$/.test(pre) ? ' ' : '';
   t.value = pre + gap + s + t.value.slice(t.selectionEnd ?? i); t.focus(); t.selectionStart = t.selectionEnd = (pre + gap + s).length; t.dispatchEvent(new Event('input', { bubbles: true }));
 }
+
+// text that wraps, shaped the way the user likes: 2 lines with line 2 about 3/4 of line 1; 3 lines with lines 1 and 2 alike
+// and line 3 a bit shorter. It starts the box at that share of the text's one-line width and widens it a step at a time
+// until the last line is short enough (words break where they break).
+// ponytail: measured when called (on open, on a language change), not on every resize; text that needs 4+ lines wraps as it is
+const lineWidths = el => { const r = document.createRange(); r.selectNodeContents(el); const rows = new Map(); for (const q of r.getClientRects()) { const k = Math.round(q.top); rows.set(k, (rows.get(k) ?? 0) + q.width); } return [...rows.values()]; };
+export function shapeLines(els) {
+  for (const el of els) {
+    el.style.maxWidth = ''; const room = el.clientWidth; if (!room) continue;
+    const was = el.style.whiteSpace; el.style.whiteSpace = 'nowrap'; const w = el.scrollWidth; el.style.whiteSpace = was;
+    if (w <= room) continue;
+    const [k, most] = w / 1.75 <= room ? [1.75, 0.8] : w / 2.8 <= room ? [2.8, 0.85] : [0, 0]; // 1 + 3/4 lines, or 1 + 1 + 4/5
+    if (!k) continue;
+    for (let m = Math.ceil(w / k); m <= room; m += 6) {
+      el.style.maxWidth = m + 'px'; const ls = lineWidths(el);
+      if (ls.length <= (k === 1.75 ? 2 : 3) && ls.at(-1) <= ls[0] * most) break;
+      if (m + 6 > room) el.style.maxWidth = '';
+    }
+  }
+}

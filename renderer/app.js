@@ -5,7 +5,7 @@ import { createDoc } from '../src/doc.js';
 import { createChat, setEngines } from './chat.js';
 import { createHandEditor } from './hand-editor.js';
 import { createMaker, DEFAULT_RULES } from './make.js';
-import { dropdown, exportPop, icon, mentionIn, toast, toggleDir, treeHTML } from './ui.js';
+import { dropdown, exportPop, icon, mentionIn, shapeLines, toast, toggleDir, treeHTML } from './ui.js';
 import { pageList } from './make-layouts.js';
 
 const PDFJS = '../node_modules/pdfjs-dist/';
@@ -632,20 +632,21 @@ function paintPrefs() {
   const { lang } = bbPrefs.now;
   $('langSel').value = lang; dropdown($('langSel'), 'globe').paint();
 }
-$('langSel').onchange = () => { bbPrefs.lang($('langSel').value); paintPrefs(); };
+$('langSel').onchange = () => { bbPrefs.lang($('langSel').value); paintPrefs(); requestAnimationFrame(shapeSet); };
+const shapeSet = () => shapeLines($('aiSet').querySelectorAll('.lead,.rnote,.sr .st p'));
 // to = a section to show (rules), else the top
 async function openAiSettings(to) {
   paintPrefs(); loadRules();
   const a = await refreshAI(), d = $('aiSet');
   $('kA').value = $('kO').value = ''; delete $('kA').dataset.rm; delete $('kO').dataset.rm;
   $('kA').placeholder = a.anthropic ? 'Saved: type a new key to replace it' : 'sk-ant-…';
-  $('kO').placeholder = a.openai ? 'Saved: type a new key to replace it' : 'sk-… (blank for a local server)';
+  $('kO').placeholder = a.openai ? 'Saved: type a new key to replace it' : 'sk-…, blank for Ollama';
   $('kBase').value = a.openaiBase; $('kM').value = a.openaiModels.join(', ');
   $('kCC').textContent = a.claude ? 'Found on this PC' : 'Not installed';
   $('kOC').textContent = a.opencode ? `Found on this PC · ${ocList.length} models` : 'Not installed';
   $('kMcp').value = await bb.mcpCommand(); $('kMcpCopy').innerHTML = icon('copy'); $('kMcpCopy').title = 'Copy';
   $('kErr').hidden = true; if (!d.open) d.showModal();
-  const m = d.querySelector('.setmain'); m.scrollTop = 0; if (to) { $('set-' + to)?.scrollIntoView({ block: 'start' }); if (to === 'rules') $('rulesT').focus(); }
+  shapeSet(); const m = d.querySelector('.setmain'); m.scrollTop = 0; if (to) { $('set-' + to)?.scrollIntoView({ block: 'start' }); if (to === 'rules') $('rulesT').focus(); }
 }
 // design rules: rules.md in the work folder, or Blackbird's own; saved a moment after you stop typing
 let rulesT = 0;

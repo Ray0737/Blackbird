@@ -87,13 +87,13 @@ dialog.pop textarea:focus{border-bottom-color:var(--amber)}
 dialog.pop.wide{width:min(540px,92vw)}
 /* Settings: one page that flows down, like the Coder site's hierarchy (big title + lead, section headings).
    Plain: no boxes, rows of title + line | control, split by 1px lines; space between sections */
-dialog.pop.set{width:min(620px,94vw);height:min(640px,90vh)}
+dialog.pop.set{width:min(740px,94vw);height:min(680px,90vh)}
 dialog.set form{position:relative;padding:0;height:100%;display:flex;flex-direction:column}
 .setx{position:absolute;top:12px;right:12px;z-index:2}
 .setmain{flex:1;overflow:auto;padding:22px 28px 28px}
 .setmain h1{margin:0;font-size:16px;line-height:1.3}
 dialog.pop .setmain .lead{margin:0 0 4px;font-size:12px;color:var(--dim)}
-.setmain .ph{margin:40px 0 0;font-size:13px;line-height:1.3}
+.setmain .ph{margin:64px 0 0;font-size:13px;line-height:1.3} /* big gaps split the sections, not lines */
 .setmain h3{margin:14px 0 0;font-size:11px;font-weight:400;color:var(--dim)}
 .setlist{margin-top:4px;border-bottom:1px solid var(--line)}
 .sr{display:flex;align-items:center;gap:14px;padding:9px 0;font-size:12px}
@@ -104,11 +104,20 @@ dialog.pop .sr .st p{margin:0;font-size:11px;color:var(--dim);line-height:1.45}
 .sr .v{flex:none;color:var(--dim)}
 .sr .sc{flex:none;width:240px;display:flex;align-items:center;gap:8px}
 .sr .sc.wide{flex:1;width:auto}
-.sr .sc input{flex:1;min-width:0;border:0;border-bottom:1px solid var(--line2);background:none;outline:0;padding:5px 0;color:var(--fg);font-size:12px}
-.sr .sc input:hover{border-bottom-color:var(--dim)}
-.sr .sc input:focus{border-bottom-color:var(--fg)}
-.sr .sc input::placeholder{color:var(--mute)}
+:is(.sr,.er) .sc input{flex:1;min-width:0;border:0;border-bottom:1px solid var(--line2);background:none;outline:0;padding:5px 0;color:var(--fg);font-size:12px}
+:is(.sr,.er) .sc input:hover{border-bottom-color:var(--dim)}
+:is(.sr,.er) .sc input:focus{border-bottom-color:var(--fg)}
+:is(.sr,.er) .sc input::placeholder{color:var(--mute)}
 .sr .dd{flex:none;width:140px;font-weight:400}
+/* AI engines: two groups side by side, one tight line per item (label | value), stacked when narrow */
+.eng{display:grid;grid-template-columns:1fr 1fr;gap:0 48px;margin-top:8px}
+.eng h3{margin:26px 0 4px;font-size:12px;color:var(--fg)}.eng .eg>h3:first-child{margin-top:6px}
+@media (max-width:640px){.eng{grid-template-columns:1fr}}
+.eng h3 small{font-size:11px;color:var(--mute);margin-left:6px}
+.er{display:grid;grid-template-columns:88px 1fr;align-items:center;gap:12px;min-height:44px;padding:4px 0;font-size:12px;border-bottom:1px solid var(--line)}
+.er>span:first-child{color:var(--dim)}
+.er .v{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.er .sc{display:flex;align-items:center;gap:6px;min-width:0}
+.er .btn.sq{width:24px;height:24px}
 .sr .dd>span{flex:1;text-align:left}
 #kSave{padding:0 14px}
 .setmain .row.end{margin-top:12px}
@@ -501,13 +510,13 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .plook .btn.ghost{font-weight:400}
 .thadd .btn.on{background:var(--pick);color:var(--fg);border-color:var(--line2)}
 .starts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;margin:0 -6px}
-.st{display:flex;flex-direction:column;gap:8px;padding:6px 6px 10px;border:1px solid transparent;border-radius:8px;background:none;color:var(--dim);font:inherit;font-size:12px;cursor:pointer}
-.st b{font-weight:400}
-.st:hover{background:var(--hover);color:var(--fg)}
-.st.on{border-color:var(--fg);color:var(--fg)}
+.starts .st{display:flex;flex-direction:column;gap:8px;padding:6px 6px 10px;border:1px solid transparent;border-radius:8px;background:none;color:var(--dim);font:inherit;font-size:12px;cursor:pointer}
+.starts .st b{font-weight:400}
+.starts .st:hover{background:var(--hover);color:var(--fg)}
+.starts .st.on{border-color:var(--fg);color:var(--fg)}
 .spic{display:flex;align-items:center;justify-content:center;height:132px;border-radius:4px;overflow:hidden;outline:1px solid var(--line)}
 .spic .tbox{flex:none;display:block;width:min(100%,calc(132px * var(--ar)));outline:0;border-radius:0}
-.spic.wide{height:auto}.spic.wide .tbox{width:100%}.st .spic.ai{flex:1}
+.spic.wide{height:auto}.spic.wide .tbox{width:100%}.starts .st .spic.ai{flex:1}
 .spic.ai{color:var(--acc)}.spic.ai .i{width:18px;height:18px;stroke-width:1.2}
 /* the work folder in the sidebar: a plain file list, like an editor's */
 #side h2.wh{display:flex;align-items:center;gap:2px;color:var(--fg);font-weight:700;padding-right:0}
@@ -557,10 +566,10 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 /* design rules in Settings: one filled box, like Claude's Instructions; saved as you type */
 dialog.pop .setmain .rnote{margin:6px 0 12px;font-size:12px;color:var(--dim);line-height:1.5}
 /* a box for a paragraph (design rules, what a design is about, a line's text): filled, rounded, no outline, grows with the words */
-.cbx textarea,dialog.pop textarea#rulesT,dialog.pop textarea#edText{display:block;width:100%;min-height:96px;max-height:50vh;margin:0;padding:14px 16px;border:0;border-radius:12px;outline:0;background:var(--raise);color:var(--fg);font:inherit;font-size:13px;line-height:1.65;resize:vertical;field-sizing:content}
+.cbx textarea,dialog.pop textarea#rulesT,dialog.pop textarea#edText{display:block;width:100%;min-height:96px;max-height:50vh;margin:0;padding:14px 16px;border:0;border-radius:12px;outline:0;background:var(--hover);color:var(--fg);font:inherit;font-size:13px;line-height:1.65;resize:vertical;field-sizing:content}
 dialog.pop textarea#rulesT{min-height:150px}dialog.pop textarea#edText{margin-bottom:14px}
-.cbx textarea:focus,dialog.pop textarea#rulesT:focus,dialog.pop textarea#edText:focus{background:var(--hover)}
-.rbar{display:flex;align-items:center;margin-top:8px;font-size:12px}#rulesSaved{color:var(--mute)}
+.cbx textarea:focus,dialog.pop textarea#rulesT:focus,dialog.pop textarea#edText:focus{background:color-mix(in srgb,var(--fg) 9%,var(--raise))}
+.rbar{display:flex;align-items:center;margin-top:8px;font-size:12px}.rbar .link{font-weight:400}#rulesSaved{color:var(--mute)}
 .pals{display:flex;flex-wrap:wrap;gap:6px}
 .pal{display:flex;align-items:center;gap:6px;height:24px;padding:0 8px 0 4px;border:1px solid transparent;border-radius:8px;background:none;color:var(--dim);font:inherit;font-size:11px;cursor:pointer}
 .pal:hover{background:var(--hover)}
