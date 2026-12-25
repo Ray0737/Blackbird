@@ -2,12 +2,12 @@
 // layout, and the AI designs it by your rules; then touch up any piece by hand (make-canvas.js) or keep asking in the chat.
 // Pages change only through src/design.js, so the AI's steps and yours never clash and every step can be undone.
 // With a work folder open, designs, rules, images and exports are files in it (src/work.js), like a folder in VS Code.
-import { FORMATS, PLAIN, LAYOUTS, pageHTML } from './make-layouts.js';
+import { FORMATS, PLAIN, LAYOUTS, pageHTML, pageList } from './make-layouts.js';
 import { STARTS, STYLES, FONTS, SLOT, IMG_FILE, startEls, typeOf } from './make-free.js';
 import { createDesign } from '../src/design.js';
 import { createChat } from './chat.js';
 import { createCanvas, describe } from './make-canvas.js';
-import { dropdown, icon, menu, toast } from './ui.js';
+import { ask, dropdown, exportPop, icon, mentionIn, toast, toggleDir, treeHTML } from './ui.js';
 import { pickColour, closeColour } from './colour-pick.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -40,46 +40,44 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   let list = [], work = null, cur = null, on = false, styling = false, tgt = 'ink'; // styling: the Edit panel is showing; tgt: the colour being picked
   let step = 'home', draft = null; // the new-design screens: home (what is it), setup (about, look, layout)
   let picking = null;              // the add-page screen in an open design: { start, brief }
-  const shut = new Set();          // folded folders in the list
+  const opened = new Set();        // unfolded folders in the list: all start folded, like VS Code
   const open = new Map(); // id -> { id, design, chats, cid, chat, turn, sel, folder }
   const saveT = new Map();
   const write = o => { clearTimeout(saveT.get(o.id)); saveT.delete(o.id); const { assets, ...d } = o.design.data; return bb.saveDesign(o.id, { ...d, ...(o.folder ? { folder: true } : { assets }), chats: o.chats, cid: o.cid, at: Date.now() }).then(refresh); };
   const save = o => { clearTimeout(saveT.get(o.id)); saveT.set(o.id, setTimeout(() => write(o), 300)); };
   const flush = () => Promise.all([...saveT.keys()].map(id => open.get(id)).filter(Boolean).map(write));
-  const refresh = async () => { [list, work] = await Promise.all([bb.designs(), bb.work()]); paintSide(); if (on && !cur) paintWork(); };
+  const refresh = async () => { [list, work] = await Promise.all([bb.designs(), bb.work([...opened])]); paintSide(); if (on && !cur) paintWork(); };
   // a new design starts plain (black on white): you build the colours, or pick one of your presets at the bottom
   const freshDraft = f => ({ format: f, start: 'auto', brief: '', theme: { ...PLAIN, dots: [...PLAIN.dots] } });
 
   // ---- sidebar: the work folder as files, then the designs kept inside the app
   tools.innerHTML = `<button class="btn ghost sm sq" data-a="new" title="New design" aria-label="New design">${icon('plus')}</button><button class="btn ghost sm sq" data-a="folder" title="Open a work folder" aria-label="Open a work folder">${icon('open')}</button>`;
   tools.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'new') { cur = null; step = 'home'; paint(); paintSide(); } if (a === 'folder') pickFolder(); };
-  const row = (id, name, format, pages, cls = '') => `<div class="tab mrow${id === cur?.id ? ' on' : ''}${cls}" data-id="${id}" title="${esc(name)}">${shape(format)}<span><b>${esc(name)}</b><small>${FORMATS[format]?.name ?? ''} · ${pages} page${pages === 1 ? '' : 's'}</small></span><button data-a="del" aria-label="Delete ${esc(name)}" title="Delete">${icon('trash')}</button></div>`;
+  const row = (id, name, format, pages, cls = '') => `<div class="tab mrow${id === cur?.id ? ' on' : ''}${cls}" data-id="${id}" title="${esc(name)}">${icon(FORMATS[format] ? 'f-' + format : 'f-slides')}<span><b>${esc(name)}</b><small>${FORMATS[format]?.name ?? ''} · ${pages} page${pages === 1 ? '' : 's'}</small></span><button data-a="del" aria-label="Delete ${esc(name)}" title="Delete">${icon('trash')}</button></div>`;
   function paintSide() {
-    const files = work?.files ?? [], ICO = { dir: 'open', image: 'image', rules: 'rules', pdf: 'page', file: 'page' };
-    const seen = files.filter(f => ![...shut].some(d => f.rel.startsWith(d + '/')));
-    side.innerHTML = (work ? `<h2 class="wh"><span title="${esc(work.path)}">${esc(work.name)}</span><button data-a="showdir" title="Show in File Explorer" aria-label="Show in File Explorer">${icon('export')}</button><button data-a="closedir" title="Close folder" aria-label="Close folder">${icon('x')}</button></h2>`
-      + (seen.map(f => f.kind === 'design' ? `<div class="tab frow${f.id === cur?.id ? ' on' : ''}" style="--d:${f.depth}" data-id="${f.id}" title="${esc(f.rel)}">${icon('design')}<span>${esc(f.title)}</span><button data-a="del" title="Delete" aria-label="Delete ${esc(f.title)}">${icon('trash')}</button></div>`
-        : `<div class="tab frow" style="--d:${f.depth}" data-rel="${esc(f.rel)}" data-kind="${f.kind}" title="${esc(f.rel)}"${f.kind === 'image' ? ' draggable="true"' : ''}>${icon(f.kind === 'dir' ? shut.has(f.rel) ? 'next' : 'down' : ICO[f.kind])}<span>${esc(f.name)}</span></div>`).join('') || '<p class="none">This folder is empty</p>') : '')
-      + (list.length || !work ? `<h2>${work ? 'Kept in Blackbird' : 'Designs'}</h2>` + (list.map(d => row(d.id, d.name, d.format, d.pages)).join('') || '<p class="none">Nothing made yet</p>') : '')
-      + `<div class="mfoot"><button class="link" data-a="rules">${icon('rules')}Your rules</button></div>`;
+    side.innerHTML = (work ? treeHTML(work, opened, { on: cur?.id }) : '')
+      + (list.length || !work ? `<h2>${work ? 'Kept in Blackbird' : 'Designs'}</h2>` + (list.map(d => row(d.id, d.name, d.format, d.pages)).join('') || '<p class="none">Nothing made yet</p>') : '');
   }
   side.onclick = async e => {
     const a = e.target.closest('[data-a]')?.dataset.a, r = e.target.closest('.tab');
-    if (a === 'rules') return editRules(); if (a === 'showdir') return bb.showFile(); if (a === 'closedir') return setFolder(async () => { await bb.closeWork(); return null; });
+    if (a === 'showdir') return bb.showFile(); if (a === 'closedir') return setFolder(async () => { await bb.closeWork(); return null; });
     if (!r) return;
+    if (a === 'mention') return mention(r.dataset.rel);
     if (r.dataset.id) { if (a === 'del') { const f = work?.files.find(x => x.id === r.dataset.id); return askDelete(f ? { id: f.id, name: f.title, file: f.rel } : list.find(x => x.id === r.dataset.id)); } return openDesign(r.dataset.id); }
     const { rel, kind } = r.dataset;
-    if (kind === 'dir') { shut.has(rel) ? shut.delete(rel) : shut.add(rel); return paintSide(); }
-    if (kind === 'rules') return editRules();
+    if (kind === 'dir') { toggleDir(opened, rel); return refresh(); }
+    if (kind === 'rules') return settings('rules');
     if (kind === 'image' && !rel.startsWith('output/') && canvasNow()) return placeFile(rel); // onto the open page
     bb.openFile(rel);
   };
+  // @path into the open design's chat, so the AI reads that file (read_file)
+  function mention(rel) { if (!rel) return; if (!cur) return toast('Open or start a design first, then mention files in its chat'); setPanel('chat'); mentionIn(cur.chat.el.querySelector('textarea'), rel); }
   side.addEventListener('dragstart', e => { const r = e.target.closest?.('[data-kind="image"]'); if (r) e.dataTransfer.setData('application/x-bb-image', r.dataset.rel); });
   // changing folder closes the designs that live in the old one, after their last changes are written
   async function setFolder(pick) {
     await flush(); const was = work?.path, w = await pick();
     if (w?.path !== was) for (const o of [...open.values()]) if (o.folder) { if (o.turn) bb.stop(o.id); clearTimeout(saveT.get(o.id)); saveT.delete(o.id); o.chat.el.remove(); drop(o); open.delete(o.id); if (cur === o) { cur = null; step = 'home'; } }
-    shut.clear(); await refresh(); paint();
+    opened.clear(); await refresh(); paint();
   }
   const pickFolder = () => setFolder(() => bb.pickWork());
   bb.onWork(async ids => { // files changed on disk
@@ -87,25 +85,15 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     for (const id of ids) { const o = open.get(id); if (o) try { o.design.load(await bb.loadDesign(id)); syncPics(o); } catch (e) { toast(`${o.design.data.name} was changed outside Blackbird, but the file cannot be read: ${why(e)}`, true); } }
   });
   const why = e => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-  // delete asks first, in the app's own popup
-  function askDelete(d) {
+  // delete asks first, in the same popup as clearing the handwriting
+  async function askDelete(d) {
     if (!d) return;
-    const dlg = document.getElementById('mkDel'); dlg.querySelector('b').textContent = d.name; document.getElementById('mkDelT').textContent = d.file ? 'goes to the recycle bin; its chats are deleted.' : 'and its chats are deleted for good.'; dlg.returnValue = ''; dlg.showModal();
-    dlg.addEventListener('close', async () => {
-      if (dlg.returnValue !== 'del') return;
-      const o = open.get(d.id); if (o?.turn) bb.stop(d.id);
-      clearTimeout(saveT.get(d.id)); saveT.delete(d.id);
-      if (o) { o.chat.el.remove(); drop(o); open.delete(d.id); } if (cur?.id === d.id) { cur = null; step = 'home'; }
-      await bb.deleteDesign(d.id); await refresh(); paint();
-    }, { once: true });
+    if (!await ask({ title: 'Delete this design', text: `<b>${esc(d.name)}</b> ${d.file ? 'goes to the recycle bin and its chats are erased.' : 'and its chats will be erased. This can\'t be undone.'}`, ok: 'Delete design', danger: true })) return;
+    const o = open.get(d.id); if (o?.turn) bb.stop(d.id);
+    clearTimeout(saveT.get(d.id)); saveT.delete(d.id);
+    if (o) { o.chat.el.remove(); drop(o); open.delete(d.id); } if (cur?.id === d.id) { cur = null; step = 'home'; }
+    await bb.deleteDesign(d.id); await refresh(); paint();
   }
-  async function editRules() {
-    const dlg = document.getElementById('mkRules'), t = document.getElementById('mkRulesT');
-    t.value = await bb.rules() ?? DEFAULT_RULES; document.getElementById('mkRulesAt').textContent = work ? `Saved as rules.md in ${work.name}.` : 'Used for every design that is not in a folder.';
-    dlg.returnValue = ''; dlg.showModal(); t.setSelectionRange(0, 0); t.scrollTop = 0;
-    dlg.addEventListener('close', async () => { if (dlg.returnValue === 'ok') { await bb.setRules(t.value); await refresh(); toast('Rules saved. The AI uses them from the next message.'); } }, { once: true });
-  }
-
   async function openDesign(id, data) {
     let o = open.get(id);
     if (!o) {
@@ -163,7 +151,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   }
 
   // ---- the free page on screen, edited by hand
-  const canvasNow = () => { const d = cur?.design.data, page = d?.pages[cur.sel]; return on && page?.layout === 'free' && !picking ? { design: cur.design, data: seen(cur), F: FORMATS[d.format], page, n: cur.sel + 1 } : null; };
+  const canvasNow = () => { const d = cur?.design.data, page = d?.pages[cur.sel]; return on && cur?.live && page?.layout === 'free' && !picking ? { design: cur.design, data: seen(cur), F: FORMATS[d.format], page, n: cur.sel + 1 } : null; };
   function changePage(ops) { if (!ops) { paint(); return true; } try { cur.design.edit(cur.sel + 1, ops); return true; } catch (err) { paint(); flash(err.message); return false; } }
   const canvas = createCanvas(main, {
     now: canvasNow, change: changePage,
@@ -181,28 +169,32 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     if (!cur) return step === 'home' ? paintHome() : paintSetup();
     const d = cur.design.data, F = FORMATS[d.format], n = d.pages.length, V = seen(cur); if (n && picking?.first) picking = null;
     cur.sel = Math.min(cur.sel, Math.max(0, n - 1));
-    const pg = d.pages[cur.sel], isFree = pg?.layout === 'free', keep = main.querySelector('.thumbs')?.scrollTop ?? 0, pick = picking || !n;
-    const was = main.querySelector('.stage'), at = !pick && was?.dataset.p === pg.layout + cur.sel ? [was.scrollLeft, was.scrollTop] : null; // zoomed in: stay where you were
+    // live = a page was clicked: it is the one you edit, with its tools; until then every page is a picture and the view scrolls freely
+    const pg = d.pages[cur.sel], isFree = pg?.layout === 'free', live = !!cur.live && !picking && !!n, keep = main.querySelector('.thumbs')?.scrollTop ?? 0, pick = picking || !n;
+    const was = main.querySelector('.stage'), at = !pick && was?.dataset.d === cur.id ? [was.scrollLeft, was.scrollTop] : null; // stay where you were
+    // every page, one under another like a PDF: the current one is the page you edit, the rest are pictures that pick a page when clicked
+    const peek = i => `<div class="pframe" data-i="${i}" style="aspect-ratio:${F.w}/${F.h};--ar:${F.w / F.h};--z:${cur.zoom ?? 1}" title="Page ${i + 1}"><div class="tin" data-w="${F.w}">${pageHTML(d.pages[i], V, { show: true })}</div></div>`;
     main.innerHTML = `<div class="medit">
       <div class="mbar"><input class="mname" value="${esc(d.name)}" aria-label="Design name" spellcheck="false">
         <span class="mfmt">${F.name} · ${F.w}×${F.h}</span>
         ${pg && !isFree ? `<select id="mkLay" aria-label="Layout of this page">${Object.keys(LAYOUTS).map(k => `<option value="${k}"${k === pg.layout ? ' selected' : ''}>${nice(k)}</option>`).join('')}</select>` : ''}
         <button class="btn${styling ? ' on' : ''}" data-a="style" aria-pressed="${styling}" title="Colours, font and text sizes (Ctrl+2)">${icon('edit')}<span class="bl">Edit</span></button></div>
-      ${isFree && !pick ? '<div class="ctx" role="toolbar" aria-label="Edit the page"></div>' : ''}
+      ${isFree && live ? '<div class="ctx" role="toolbar" aria-label="Edit the page"></div>' : ''}
       <div class="mbody"><div class="thumbs">${d.pages.map((p, i) => `<div class="th${i === cur.sel && !picking ? ' on' : ''}" data-i="${i}"><span>${i + 1}</span><div class="tbox" style="aspect-ratio:${F.w}/${F.h}"><div class="tin" data-w="${F.w}">${pageHTML(p, V, { show: true })}</div></div></div>`).join('')}
         <div class="thadd"><button class="btn${pick ? ' on' : ''}" data-a="add">${icon('plus')}Page</button></div></div>
-        <div class="stage" data-p="${pg ? pg.layout + cur.sel : ''}">${pick && !n && cur.turn ? '<div class="mnone"><b>The AI is designing</b><p>Pages show up here as it makes them.</p></div>' : pick ? pickHTML(!n) : `<div class="frame edit${isFree ? ' free' : ''}" style="aspect-ratio:${F.w}/${F.h};--ar:${F.w / F.h};--z:${cur.zoom ?? 1}"><div class="fin" data-w="${F.w}">${pageHTML(pg, V, { edit: true })}</div></div>
-          ${isFree ? '' : `<div class="plook">${lookHTML(pg)}<span class="look">${pageTools()}</span></div>`}`}<p class="merr" hidden></p></div></div>
+        <div class="stage${pick ? '' : ' pages'}" data-d="${cur.id}">${pick && !n && cur.turn ? '<div class="mnone"><b>The AI is designing</b><p>Pages show up here as it makes them.</p></div>' : pick ? pickHTML(!n) : !live ? d.pages.map((p, i) => peek(i)).join('') : `${d.pages.slice(0, cur.sel).map((p, i) => peek(i)).join('')}<div class="frame edit${isFree ? ' free' : ''}" style="aspect-ratio:${F.w}/${F.h};--ar:${F.w / F.h};--z:${cur.zoom ?? 1}"><div class="fin" data-w="${F.w}">${pageHTML(pg, V, { edit: true })}</div></div>
+          ${isFree ? '' : `<div class="plook">${lookHTML(pg)}<span class="look">${pageTools()}</span></div>`}${d.pages.slice(cur.sel + 1).map((p, i) => peek(cur.sel + 1 + i)).join('')}`}<p class="merr" hidden></p></div></div>
       ${pick ? '' : `<div id="mzoom"><button class="btn sq" data-a="undo" title="Undo (Ctrl+Z)" aria-label="Undo" ${cur.design.canUndo ? '' : 'disabled'}>${icon('undo')}</button><button class="btn sq" data-a="redo" title="Redo (Ctrl+Y)" aria-label="Redo" ${cur.design.canRedo ? '' : 'disabled'}>${icon('redo')}</button>
         <i class="zsep"></i><button class="btn sq" data-a="pprev" title="Previous page" aria-label="Previous page" ${cur.sel ? '' : 'disabled'}>${icon('prev')}</button><input class="num" id="mkPg" value="${cur.sel + 1}" inputmode="numeric" aria-label="Page number" title="Type a page and press Enter"><span class="unit">/ ${n}</span><button class="btn sq" data-a="pnext" title="Next page" aria-label="Next page" ${cur.sel < n - 1 ? '' : 'disabled'}>${icon('next')}</button>
         <i class="zsep"></i><button class="btn sq" data-a="zout" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out">${icon('minus')}</button><input class="num" id="mkPct" inputmode="numeric" aria-label="Zoom percent" title="Type a zoom and press Enter"><span class="unit">%</span><button class="btn sq" data-a="zin" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in">${icon('plus')}</button><button class="btn sq" data-a="zfit" title="Show the whole page" aria-label="Show the whole page">${icon('fit')}</button></div>`}</div>`;
     exportBtn.disabled = !n; paintPanel();
     for (const s of main.querySelectorAll('select')) dropdown(s);
     main.querySelector('.thumbs').scrollTop = keep; if (cur.seen !== cur.sel) { cur.seen = cur.sel; main.querySelector('.th.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
-    fit(); canvas.draw(); if (framed) watch.unobserve(framed); framed = main.querySelector('.frame'); drawn = framed?.clientWidth; if (framed) watch.observe(framed); if (at) { const s = main.querySelector('.stage'); [s.scrollLeft, s.scrollTop] = at; } // its width also changes with a scrollbar
+    fit(); canvas.draw(); if (framed) watch.unobserve(framed); framed = main.querySelector('.frame,.pframe'); drawn = framed?.clientWidth; if (framed) watch.observe(framed); if (at) { const s = main.querySelector('.stage'); [s.scrollLeft, s.scrollTop] = at; } // its width also changes with a scrollbar
+    if (!pick && cur.at !== cur.sel) { cur.at = cur.sel; main.querySelector(live ? '.frame' : `.pframe[data-i="${cur.sel}"]`)?.scrollIntoView({ block: at ? 'nearest' : 'start' }); } // picked another way than by scrolling: show it
   }
   // pages are drawn at full size and scaled down to their box
-  const fit = () => main.querySelectorAll('.tin,.fin').forEach(el => { el.style.transform = `scale(${el.parentElement.clientWidth / +el.dataset.w})`; if (el.classList.contains('fin')) { const p = main.querySelector('#mkPct'); if (p && p !== document.activeElement) p.value = Math.round(el.parentElement.clientWidth / +el.dataset.w * 100); } });
+  const fit = () => main.querySelectorAll('.tin,.fin').forEach(el => { el.style.transform = `scale(${el.parentElement.clientWidth / +el.dataset.w})`; if (el.classList.contains('fin') || el.parentElement.classList.contains('pframe')) { const p = main.querySelector('#mkPct'); if (p && p !== document.activeElement) p.value = Math.round(el.parentElement.clientWidth / +el.dataset.w * 100); } });
   // resizing inside the observer's own callback loops it ("ResizeObserver loop completed..."): do it on the next frame
   let fitting = 0;
   const watch = new ResizeObserver(() => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(() => { if (on) { fit(); const wide = framed?.clientWidth; if (cur && !canvas.busy && wide !== drawn) { drawn = wide; canvas.draw(); } } }); }); watch.observe(main); let framed = null, drawn = 0;
@@ -258,9 +250,9 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   }
   // zoom: 1 shows the whole page; the percent is of the page's real size, like in Files
   const zoomTo = z => {
-    const f = main.querySelector('.frame'), s = main.querySelector('.stage'); if (!f || !cur) return;
+    const f = main.querySelector('.frame,.pframe'), s = main.querySelector('.stage'); if (!f || !cur) return;
     const was = cur.zoom ?? 1; cur.zoom = Math.min(8, Math.max(0.25, z)); const k = cur.zoom / was;
-    f.style.setProperty('--z', cur.zoom); s.scrollLeft = (s.scrollLeft + s.clientWidth / 2) * k - s.clientWidth / 2; s.scrollTop = (s.scrollTop + s.clientHeight / 2) * k - s.clientHeight / 2; fit(); canvas.draw(); drawn = f.clientWidth;
+    for (const p of main.querySelectorAll('.frame,.pframe')) p.style.setProperty('--z', cur.zoom); s.scrollLeft = (s.scrollLeft + s.clientWidth / 2) * k - s.clientWidth / 2; s.scrollTop = (s.scrollTop + s.clientHeight / 2) * k - s.clientHeight / 2; fit(); canvas.draw(); drawn = f.clientWidth;
   };
   const tgtColour = t => { const m = listOf(tgt); if (!m) return t[tgt]; const [f, , first] = LIST[m[1]]; return t[f]?.[+m[2]] ?? t[first ?? 'ink'] ?? t.dots[0]; };
   // the style controls work on the open design, or on the design being set up
@@ -333,7 +325,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   // ---- clicks and typing in the middle
   both('click', async e => {
     const a = e.target.closest('[data-a]')?.dataset.a, brief = main.querySelector('#mkBrief');
-    if (a === 'folder') return pickFolder(); if (a === 'rules') return editRules();
+    if (a === 'folder') return pickFolder();
     const st = e.target.closest('[data-start]')?.dataset.start;
     if (!cur) {
       const way = e.target.closest('[data-way]')?.dataset.way; if (way) { draft = freshDraft(way); step = 'setup'; paint(); main.scrollTop = 0; return main.querySelector('#mkBrief').focus(); }
@@ -350,7 +342,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
       if (a === 'addai' && cur.turn) return flash('The AI is still working. Add the page empty, or wait until it is done.');
       if (a === 'addai' || a === 'addempty') {
         const { start, brief: words } = picking, at = cur.design.data.pages.length ? cur.sel + 2 : 1; picking = null; canvas.clear();
-        const ai = a === 'addai'; cur.sel = at - 1; cur.design.add({ start, at });
+        const ai = a === 'addai'; cur.sel = at - 1; cur.live = true; cur.design.add({ start, at });
         if (ai) tell(cur, words.trim(), `The user just added page ${at} from the opening layout "${start}" for this: fill in that page with edit_page and leave the other pages alone.`);
         return;
       }
@@ -374,7 +366,9 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
       }
     }
     if (!cur) return;
-    const th = e.target.closest('.th'); if (th) { cur.sel = +th.dataset.i; picking = null; canvas.clear(); return paint(); }
+    const pf = e.target.closest('.pframe'); if (pf) { cur.sel = cur.at = +pf.dataset.i; cur.live = true; canvas.clear(); return paint(); }
+    if (e.target.classList.contains('stage') && cur.live && !canvas.picked().length) { cur.live = false; canvas.clear(); return paint(); } // the space around the pages: put the tools away
+    const th = e.target.closest('.th'); if (th) { cur.sel = +th.dataset.i; cur.live = true; picking = null; canvas.clear(); return paint(); }
     const D = cur.design, n = cur.sel + 1;
     const run = f => { try { f(); } catch (err) { flash(err.message); } };
     if (a === 'add') { picking = { start: 'cards', brief: '' }; canvas.clear(); paint(); return main.querySelector('#mkBrief')?.focus(); }
@@ -421,7 +415,11 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     if (what === 'size') return setTheme({ size: 1 });
     if (what.startsWith('type:')) return setTheme({ type: { [what.slice(5)]: null } });
   }
-  exportBtn.onclick = () => cur && menu(exportBtn, [{ v: 'pdf', name: 'PDF', icon: 'page' }, { v: 'png', name: 'PNG images', icon: 'image' }], exportAs);
+  exportBtn.onclick = async () => {
+    const o = cur; if (!o?.design.data.pages.length) return;
+    const how = await exportPop({ title: `Export ${esc(o.design.data.name)}`, n: o.design.data.pages.length, at: o.sel + 1, types: [['pdf', 'PDF'], ['png', 'PNG images']], folder: o.folder ? esc(work?.name ?? '') : null, pageList });
+    if (how) exportAs(o, how);
+  };
   main.addEventListener('wheel', e => { if (e.ctrlKey && cur && e.target.closest('.stage')) { e.preventDefault(); zoomTo((cur.zoom ?? 1) * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); } }, { passive: false });
   const setColour = c => {
     if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) return flash('A colour looks like #292d7a');
@@ -438,7 +436,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     if (t.classList.contains('hex')) { const v = t.value.trim(); return setColour(v.startsWith('#') ? v : '#' + v); }
     if (!cur) return;
     if (t.id === 'mkPg') { const v = parseInt(t.value), n = cur.design.data.pages.length; if (v >= 1) { cur.sel = Math.min(v, n) - 1; canvas.clear(); } return paint(); }
-    if (t.id === 'mkPct') { const v = parseFloat(t.value), f = main.querySelector('.frame'); if (v > 0) zoomTo(v / 100 * FORMATS[cur.design.data.format].w / (f.clientWidth / (cur.zoom ?? 1))); return fit(); }
+    if (t.id === 'mkPct') { const v = parseFloat(t.value), f = main.querySelector('.frame,.pframe'); if (v > 0) zoomTo(v / 100 * FORMATS[cur.design.data.format].w / (f.clientWidth / (cur.zoom ?? 1))); return fit(); }
     if (t.id === 'mkLay') try { cur.design.edit(cur.sel + 1, { layout: t.value, fields: LAYOUTS[t.value].items && !cur.design.data.pages[cur.sel].items ? blank(t.value) : {} }); } catch (err) { flash(err.message); paint(); }
     if (t.classList.contains('mname') && t.value.trim()) try { cur.design.set({ name: t.value }); } catch (err) { flash(err.message); }
   });
@@ -499,10 +497,11 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   let flashT = 0;
   function flash(msg) { const m = main.querySelector('.merr'); if (!m) return; m.textContent = msg; m.hidden = false; clearTimeout(flashT); flashT = setTimeout(() => { m.hidden = true; }, 6000); }
   const pagesHTML = o => o.design.data.pages.map(p => pageHTML(p, o.design.data));
-  const writeOut = (o, type) => { const d = o.design.data, F = FORMATS[d.format]; return bb.exportDesign(d.name, pagesHTML(o), F.w, F.h, type, o.id); };
-  async function exportAs(type) {
-    const o = cur, left = o.design.data.pages.flatMap((p, i) => p.layout === 'free' && p.els.some(e => e.ph || e.src === SLOT) ? [i + 1] : []); exportBtn.disabled = true;
-    try { const out = await writeOut(o, type); if (out) { toast((o.folder ? `Saved ${out.length === 1 ? out[0] : out.length + ' images in output'}.` : 'Saved.') + (left.length ? ` ${left.length > 1 ? `Pages ${left.join(', ')} still have` : `Page ${left[0]} still has`} sample words or empty image spots, which are left out.` : '')); refresh(); } } catch (err) { flash(why(err)); }
+  // nums = the page numbers to write (all by default); ask = pick the place even in a work folder
+  const writeOut = (o, type, nums, ask) => { const d = o.design.data, F = FORMATS[d.format], all = pagesHTML(o); nums ??= all.map((_, i) => i + 1); return bb.exportDesign(d.name, nums.map(i => all[i - 1]), F.w, F.h, type, ask ? null : o.id, nums); };
+  async function exportAs(o, { type, pages, ask }) {
+    const left = pages.filter(i => { const p = o.design.data.pages[i - 1]; return p?.layout === 'free' && p.els.some(e => e.ph || e.src === SLOT); }); exportBtn.disabled = true;
+    try { const out = await writeOut(o, type, pages, ask); if (out) { toast((o.folder && !ask ? `Saved ${out.length === 1 ? out[0] : out.length + ' images in output'}.` : 'Saved.') + (left.length ? ` ${left.length > 1 ? `Pages ${left.join(', ')} still have` : `Page ${left[0]} still has`} sample words or empty image spots, which are left out.` : '')); refresh(); } } catch (err) { flash(why(err)); }
     exportBtn.disabled = !cur?.design.data.pages.length;
   }
 
@@ -541,6 +540,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   }
   // pictures the AI names are read from the folder first, so the design knows them
   const bring = async (o, a) => { for (const e of [...(Array.isArray(a.add) ? a.add : []), ...(Array.isArray(a.change) ? a.change : [])]) if (typeof e?.src === 'string' && e.src !== SLOT) await needPicture(o, e.src); };
+  const nofolder = e => { throw /No folder is open/.test(why(e)) ? new Error('No work folder is open: ask the user to open the folder that holds the file (Open folder in Make)') : new Error(why(e)); };
   const pictures = async o => [...new Set([...(o.folder ? await bb.workImages() : []), ...Object.keys(o.design.data.assets)])];
   const TOOLS = {
     design_info: async o => {
@@ -559,6 +559,8 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
       const im = new Image(); im.src = url; await im.decode(); const k = Math.min(1, 900 / Math.max(im.naturalWidth, im.naturalHeight)), c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(im.naturalWidth * k)), height: Math.max(1, Math.round(im.naturalHeight * k)) });
       c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return { image: c.toDataURL('image/png').split(',')[1] };
     },
+    find_files: async (o, a) => { const files = await bb.findFiles(String(a.match ?? '')).catch(nofolder); return files.length ? { files } : { files, note: 'Nothing in the work folder matches; ask the user for the path' }; },
+    read_file: (o, a) => bb.readFile(String(a.path ?? '')).catch(nofolder),
     export_design: async (o, a) => { if (!o.folder) throw new Error('This design is not in a work folder: ask the user to press Export'); if (!['pdf', 'png'].includes(a.type)) throw new Error('type must be pdf or png'); if (!o.design.data.pages.length) throw new Error('There are no pages to export'); const files = await writeOut(o, a.type); refresh(); return { files }; },
   };
 
@@ -566,6 +568,8 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     // on = the Make view is showing
     show(v) { on = v; if (v) refresh(); paint(); },
     owns: key => open.has(key),
+    // from the Files tree: open a design, or change the work folder (the designs of the old one close)
+    open: id => openDesign(id), folder: pick => setFolder(pick),
     // the Edit panel was shown or hidden
     editing(v) { styling = v; const b = main.querySelector('[data-a="style"]'); b?.classList.toggle('on', v); b?.setAttribute('aria-pressed', v); paintPanel(); },
     zoom: k => cur && zoomTo(k ? (cur.zoom ?? 1) * k : 1),

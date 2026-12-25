@@ -1,6 +1,6 @@
 // Make: layouts are checked, pages render in the house style, designs change only through checked, undoable steps.
 import assert from 'node:assert';
-import { checkPage, pageHTML, dotOf, PALETTES, PLAIN, SLOT, checkTheme } from '../renderer/make-layouts.js';
+import { checkPage, pageHTML, dotOf, PALETTES, PLAIN, SLOT, checkTheme, pageList } from '../renderer/make-layouts.js';
 import { createDesign } from '../src/design.js';
 import { hexToHsv, hsvToHex } from '../renderer/colour-pick.js';
 
@@ -130,4 +130,7 @@ assert.strictEqual(hsvToHex(...hexToHsv('#fff')), '#ffffff');
   r.undo(); assert.strictEqual(JSON.stringify(r.data.pages), before); assert.strictEqual(r.data.theme.accents.length, 2);
   assert.throws(() => r.dropColour('back', 0), /last colour stays/);
 }
+// the pages to export, as typed
+assert.deepStrictEqual(pageList('1-3, 5', 5), [1, 2, 3, 5]); assert.deepStrictEqual(pageList(' 3 1 ', 3), [1, 3]);
+for (const bad of ['', '0', '4', '2-1', 'x', '1-9']) assert.strictEqual(pageList(bad, 3), null, bad);
 console.log('make ok');

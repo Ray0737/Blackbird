@@ -150,3 +150,14 @@ export function pageHTML(page, design, { edit = false, show = false, sample = fa
   const cls = [page.layout, tall ? 'tall' : sq ? 'sq' : '', lk.align === 'left' ? 'al-left' : '', lk.place && lk.place !== 'middle' ? 'at-' + lk.place : '', bg !== 'paper' ? 'bg-' + bg : '', lk.flip ? 'flip' : ''].filter(Boolean).join(' ');
   return `<div class="mk ${esc(cls)}" style="${style}">${body()}</div>`;
 }
+
+// "1-3, 5" -> [1, 2, 3, 5] within 1..n, in page order; null when it names no page or a page that is not there
+export function pageList(spec, n) {
+  const out = new Set();
+  for (const part of String(spec).split(/[,\s]+/).filter(Boolean)) {
+    const m = part.match(/^(\d+)(?:[-–](\d+))?$/); if (!m) return null;
+    const a = +m[1], b = m[2] ? +m[2] : a; if (a < 1 || b > n || a > b) return null;
+    for (let i = a; i <= b; i++) out.add(i);
+  }
+  return out.size ? [...out].sort((x, y) => x - y) : null;
+}

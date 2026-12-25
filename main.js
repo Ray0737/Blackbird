@@ -23,6 +23,7 @@ const OC_OFF = Object.fromEntries('bash edit write read grep glob list patch mul
 const PROMPT = "You fill the PDF that is open in Blackbird, in the user's handwriting. Use only the doc tools. " +
   'Find where answers go with page_text (or page_image if page_text is empty), write each answer with write_line under or beside its question, ' +
   'keep inside the page, and tell the user briefly what you placed. Coordinates are PDF points from the top-left of the page. ' +
+  'When the user mentions a file with @path or @"path", or pastes a path, read it with read_file (find_files finds one by part of its name); both reach only the work folder. ' +
   'If write_line reports missing characters, tell the user which ones they still need to draw. ' +
   'Math is written by hand from plain notation: x^2, x^{-1}, x_i, x_{max} draw as small raised or lowered letters. ' +
   'Every fraction is drawn stacked (top, a bar, bottom): write it whole in ONE write_line as {top}/{bottom}, e.g. d = {100×0.3}/{66.7}, {m v^2}/{2}; never a slash for division (units like N/m are fine). ' +
@@ -46,6 +47,7 @@ const MAKE_PROMPT = 'You are the designer in Blackbird\'s Make view: you make sl
   'Give a deck a rhythm: plain pages with columns, broken up by a page with one word or number on a full colour (start word, stat or icon) and a darkened photo with a centred title (start hero). Open a talk with the problem in one word or number per page, then show how it works, then the numbers. Use the same one or two full colours for every such page: ink, or accent for a problem or a warning. Big words on a full colour or a photo are light, not bold; bold is for names, headings and numbers on plain pages. Set a line right under its title, small and quiet, and leave a clear gap before the next group. Show a product as a dimmed screenshot with one numbered card on it (start badge), one page per point. Filled boxes have square corners, and split rows with thin lines, not boxes (start rows). Small captions belong at the edges. Vary the pages and keep them one family. Text under images or on a dark fill must be readable: paper on ink or accent. ' +
   'Give the elements of one card or block the same g, so they move together. ' +
   'Illustrate: use draw for icons and simple pictures that explain the point, built from several clean filled paths in theme colours. For photos, call list_images and use what fits (see_image shows one); if none does, set src "slot" and tell the user what picture to drop there. adj touches up a photo. ' +
+  'When the user names or pastes a file to work from (notes, a page of their site, a brief), read it with read_file before you design, and find_files finds one by part of its name; both only reach the work folder. @path or @"path" in a message names a file or folder there: read it. ' +
   'add_page and edit_page answer with the real height of each text and a list of problems: fix them. Then look at every page you changed with page_image and fix what is crowded, cut off, overlapping or uneven before you finish. ' +
   'The user edits by hand too: change only what they ask for and keep their other changes. "This" or "it" means what they have selected, which their message names. An older page may use a fixed layout; edit it with layout, fields and look. ' +
   'Mark one or two key words *like this* for the accent colour. Times is ×, never the letter x. Write in the language the user writes in. ' +
@@ -87,10 +89,7 @@ ipcMain.handle('bb:openPdf', async () => {
 // ponytail: only the first 50, so a huge folder cannot freeze the app; upgrade = say how many were left out, or ask first
 const pdfsIn = dir => readdirSync(dir).filter(n => /\.pdf$/i.test(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
   .map(n => join(dir, n)).filter(p => statSync(p).isFile()).slice(0, 50);
-ipcMain.handle('bb:openFolder', async () => {
-  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
-  return r.canceled ? [] : pdfsIn(r.filePaths[0]).map(readPdf);
-});
+ipcMain.handle('bb:openWorkPdf', (e, rel) => { const p = work.pathOf(rel); if (!/\.pdf$/i.test(p) || !existsSync(p)) throw new Error('That PDF is not in the folder'); return [readPdf(p)]; });
 // dropped on the window: PDFs and folders (each folder = its PDFs); anything else is skipped. 50 at most, as for a folder
 ipcMain.handle('bb:openPaths', (e, paths) => (Array.isArray(paths) ? paths : []).filter(p => typeof p === 'string' && existsSync(p))
   .flatMap(p => statSync(p).isDirectory() ? pdfsIn(p) : /\.pdf$/i.test(p) && statSync(p).isFile() ? [p] : []).slice(0, 50).map(readPdf));
@@ -104,8 +103,11 @@ ipcMain.handle('bb:forgetRecent', (e, path) => store.forgetRecent(path));
 ipcMain.handle('bb:initialFiles', () => { const p = process.env.BB_OPEN; return !p ? [] : statSync(p).isDirectory() ? pdfsIn(p).map(readPdf) : [readPdf(p)]; });
 ipcMain.handle('bb:loadState', (e, key) => store.loadState(key));
 ipcMain.handle('bb:saveState', (e, key, state) => store.saveState(key, state));
-ipcMain.handle('bb:savePdf', async (e, name, bytes) => {
-  const r = await dialog.showSaveDialog(win, { defaultPath: name.replace(/\.pdf$/i, '') + ' (handwritten).pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+// out = into the work folder's output folder; otherwise the user picks the place
+ipcMain.handle('bb:savePdf', async (e, name, bytes, out) => {
+  const file = fileName(String(name).replace(/\.pdf$/i, ''), 'document') + ' (handwritten).pdf';
+  if (out && work.root) return work.output(file, Buffer.from(bytes));
+  const r = await dialog.showSaveDialog(win, { defaultPath: file, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
   if (r.canceled) return null;
   writeFileSync(r.filePath, Buffer.from(bytes));
   return r.filePath;
@@ -160,7 +162,7 @@ ipcMain.handle('bb:deleteDesign', async (e, id) => {
   try { unlinkSync(designFile(id)); } catch {}
 });
 // ---- the work folder (src/work.js)
-ipcMain.handle('bb:work', () => work.list());
+ipcMain.handle('bb:work', (e, open) => work.list(open));
 ipcMain.handle('bb:pickWork', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
   if (!r.canceled) work.open(r.filePaths[0]);
@@ -170,6 +172,8 @@ ipcMain.handle('bb:closeWork', () => work.forget());
 ipcMain.handle('bb:createDesign', (e, name, d) => work.create(name, d));
 ipcMain.handle('bb:workImages', () => work.root ? work.images() : []);
 ipcMain.handle('bb:workImage', (e, rel) => work.image(rel));
+ipcMain.handle('bb:findFiles', (e, match) => work.find(match));
+ipcMain.handle('bb:readFile', (e, path) => work.read(path));
 ipcMain.handle('bb:addImage', (e, name, bytes) => { if (!(bytes instanceof Uint8Array) || bytes.length > 40e6) throw new Error('That image is over 40 MB'); return work.addImage(name, bytes); });
 // only pictures, PDFs and plain text open from the list: never a program that happens to sit in the folder
 ipcMain.handle('bb:openFile', (e, rel) => { const p = work.pathOf(rel); return /\.(png|jpe?g|webp|gif|pdf|md|txt)$/i.test(p) ? shell.openPath(p) : shell.showItemInFolder(p); });
@@ -200,13 +204,14 @@ ipcMain.handle('bb:designImage', async (e, page, w, h) => {
   try { const img = await shot(d, page, w, h); return img.resize({ width: Math.round(w / 2) }).toPNG().toString('base64'); } finally { d.r.destroy(); }
 });
 // a design in the work folder goes straight to its output/ folder; any other one asks where to save
-ipcMain.handle('bb:exportDesign', async (e, name, pages, w, h, type, id) => {
+ipcMain.handle('bb:exportDesign', async (e, name, pages, w, h, type, id, nums) => {
   const png = type === 'png', base = fileName(name);
+  if (!Array.isArray(nums) || nums.length !== pages?.length || !nums.every(Number.isInteger)) nums = (pages ?? []).map((_, i) => i + 1); // PNGs are named by their page number
   if (id && work.has(id)) {
     const d = await drawPages(pages, w, h);
     try {
       if (!png) { await d.show(pages); return [work.output(base + '.pdf', await d.r.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true }))]; }
-      const out = []; for (const [i, p] of pages.entries()) out.push(work.output(pages.length === 1 ? base + '.png' : `${base}-${i + 1}.png`, (await shot(d, p, w, h)).toPNG()));
+      const out = []; for (const [i, p] of pages.entries()) out.push(work.output(pages.length === 1 ? base + '.png' : `${base}-${nums[i]}.png`, (await shot(d, p, w, h)).toPNG()));
       return out;
     } finally { d.r.destroy(); }
   }
@@ -215,7 +220,7 @@ ipcMain.handle('bb:exportDesign', async (e, name, pages, w, h, type, id) => {
   const d = await drawPages(pages, w, h);
   try {
     if (!png) { await d.show(pages); writeFileSync(r.filePath, await d.r.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true })); return [r.filePath]; }
-    const out = pages.length === 1 ? [r.filePath] : pages.map((_, i) => r.filePath.replace(/(\.png)?$/i, `-${i + 1}.png`)); // several pages: name-1.png, name-2.png...
+    const out = pages.length === 1 ? [r.filePath] : pages.map((_, i) => r.filePath.replace(/(\.png)?$/i, `-${nums[i]}.png`)); // several pages: name-1.png, name-2.png...
     for (const [i, p] of pages.entries()) writeFileSync(out[i], (await shot(d, p, w, h)).toPNG());
     return out;
   } finally { d.r.destroy(); }

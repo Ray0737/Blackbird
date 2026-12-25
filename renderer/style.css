@@ -473,7 +473,7 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .mrow>span{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
 .mrow b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mrow small{font-size:11px;color:var(--mute)}
-.mrow .fshape{justify-self:center}
+.mrow>.i{justify-self:center;width:20px;height:20px;color:var(--mute)}
 /* a new design: three ways in, then what it is about, the look and the opening layout */
 .mhome,.msetup,.mpick{width:min(620px,100%);margin:0 auto;padding:24px 20px;display:flex;flex-direction:column;gap:16px}
 /* the bar on top of a new design or page: the same bar as in Hand, and it stays while you scroll */
@@ -487,7 +487,6 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .mhome .lead{margin:-14px 0 4px;font-size:12px;color:var(--dim)}
 .msetup h2,.mpick h2{font-size:14px;line-height:1.3;margin:24px 0 0}.mpick h2{margin-top:8px}
 .msetup h2.sep{margin-top:16px;padding-top:32px;border-top:1px solid var(--line)}
-.msetup .cbx textarea{font-size:14px;line-height:1.5;padding:4px 0 8px}
 .ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .way{display:flex;flex-direction:column;gap:2px;padding:10px 12px 12px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--dim);font:inherit;text-align:left;cursor:pointer}
 .way:hover{background:var(--hover)}
@@ -498,10 +497,8 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .wpic .tbox{flex:none;display:block;height:92px;max-width:100%;outline:0;border-radius:3px}
 .mwork{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
 .mwork>span{flex:1}.mwork b{color:var(--fg);font-weight:400}
-.cbx textarea{display:block;width:100%;padding:4px 0 6px;border:0;border-bottom:1px solid var(--line2);outline:0;background:none;color:var(--fg);font:inherit;font-size:13px;resize:none}
-.cbx textarea:focus{border-bottom-color:var(--fg)}
-.cbx textarea::placeholder{color:var(--mute)}
-.plook .btn.ghost,.mfoot .link{font-weight:400}
+.cbx textarea::placeholder,dialog.pop textarea#rulesT::placeholder,dialog.pop textarea#edText::placeholder{color:var(--mute)}
+.plook .btn.ghost{font-weight:400}
 .thadd .btn.on{background:var(--pick);color:var(--fg);border-color:var(--line2)}
 .starts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;margin:0 -6px}
 .st{display:flex;flex-direction:column;gap:8px;padding:6px 6px 10px;border:1px solid transparent;border-radius:8px;background:none;color:var(--dim);font:inherit;font-size:12px;cursor:pointer}
@@ -518,8 +515,8 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .wh button{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:4px;background:none;color:var(--dim);cursor:pointer}
 .wh button:hover{background:var(--hover);color:var(--fg)}.wh .i{width:12px;height:12px}
 .frow{flex:none;max-width:none;height:26px;gap:6px;padding:0 4px 0 calc(8px + var(--d,0)*14px)}
-.mfoot{margin-top:auto;padding:14px 8px 4px}
-.mfoot .link{display:flex;align-items:center;gap:8px;color:var(--dim)}.mfoot .link:hover{color:var(--fg)}
+.frow [data-a=mention]{font:inherit;font-size:12px;width:20px;height:20px;padding:0;border:0;border-radius:4px;background:none;color:var(--dim);cursor:pointer;opacity:0}
+.frow:hover [data-a=mention],.frow [data-a=mention]:focus-visible{opacity:1}.frow [data-a=mention]:hover{background:var(--hover);color:var(--fg)}
 /* the bar over the page: add things, or change what is picked */
 .ctx{position:relative;z-index:5;display:flex;align-items:center;gap:1px;min-height:38px;padding:5px 10px;border-bottom:1px solid var(--line);font-size:12px;flex-wrap:wrap}
 .ctxl{padding:0 6px;color:var(--dim)}
@@ -557,7 +554,13 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .guide{position:absolute;background:#f0488c}.guide.v{top:0;bottom:0;width:1px}.guide.h{left:0;right:0;height:1px}
 .pickbox{position:absolute;border:1px solid #2f7df6;background:#2f7df622}
 .csel{font-size:11px;color:var(--dim);margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#mkRulesT{font:12px/1.6 var(--mono);height:min(340px,50vh)}
+/* design rules in Settings: one filled box, like Claude's Instructions; saved as you type */
+dialog.pop .setmain .rnote{margin:6px 0 12px;font-size:12px;color:var(--dim);line-height:1.5}
+/* a box for a paragraph (design rules, what a design is about, a line's text): filled, rounded, no outline, grows with the words */
+.cbx textarea,dialog.pop textarea#rulesT,dialog.pop textarea#edText{display:block;width:100%;min-height:96px;max-height:50vh;margin:0;padding:14px 16px;border:0;border-radius:12px;outline:0;background:var(--raise);color:var(--fg);font:inherit;font-size:13px;line-height:1.65;resize:vertical;field-sizing:content}
+dialog.pop textarea#rulesT{min-height:150px}dialog.pop textarea#edText{margin-bottom:14px}
+.cbx textarea:focus,dialog.pop textarea#rulesT:focus,dialog.pop textarea#edText:focus{background:var(--hover)}
+.rbar{display:flex;align-items:center;margin-top:8px;font-size:12px}#rulesSaved{color:var(--mute)}
 .pals{display:flex;flex-wrap:wrap;gap:6px}
 .pal{display:flex;align-items:center;gap:6px;height:24px;padding:0 8px 0 4px;border:1px solid transparent;border-radius:8px;background:none;color:var(--dim);font:inherit;font-size:11px;cursor:pointer}
 .pal:hover{background:var(--hover)}
@@ -581,7 +584,9 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .fin{pointer-events:auto}
 .thadd{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-left:22px}
 .stage{flex:1;min-width:0;overflow:auto;padding:20px 20px 60px;display:flex;flex-direction:column;align-items:safe center;gap:12px}
-.frame{position:relative;width:calc(min(100%,(100vh - 184px) * var(--ar,1.78)) * var(--z,1));overflow:hidden;border-radius:4px;flex:none}
+.frame,.pframe{position:relative;width:calc(min(100%,(100vh - 184px) * var(--ar,1.78)) * var(--z,1));overflow:hidden;border-radius:4px;flex:none}
+.stage.pages{gap:32px}
+.pframe{cursor:pointer;opacity:.9}.pframe:hover{opacity:1}
 .cxn .val,.tys .val{font-family:inherit}
 /* a narrow middle: icons without words, then the pages in a row on top */
 @container (max-width:760px){.ctx .bl,.ctx .ask{display:none}.ctx [data-cx=ask]{width:26px;padding:0;justify-content:center}.ctx .cxn .bl{display:inline}.ctx:has([data-sel=style]) .cxn .bl{display:none}}
@@ -643,3 +648,16 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .look small{font-size:11px;color:var(--mute);margin-right:6px}
 .plook{font-size:12px;margin-top:4px}.plook .btn.on,.mbar .btn.on{background:var(--pick);color:var(--fg);border-color:var(--line2)}
 .lsz{min-width:38px;text-align:center;font-size:12px}
+
+/* export popup: rows of label | choice, the app's segmented choice per row */
+dialog.pop.xpop{width:min(520px,94vw)}
+dialog.pop.xpop form{padding:28px 28px 20px}
+.xpop h2{margin:0;font-size:18px;font-weight:700}
+.xrow{display:grid;grid-template-columns:80px 1fr;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.xrow:last-of-type{border-bottom:1px solid var(--line)}
+.xl{color:var(--dim);font-size:13px}.xv{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.xnote{color:var(--mute);font-size:13px}
+.xpop .seg button{flex:none;height:28px;padding:0 12px;font:inherit;font-size:13px}
+.xsome{width:120px;border:0;border-bottom:1px solid var(--line2);outline:0;background:none;color:var(--fg);font:inherit;font-size:13px;padding:4px 0}
+.xsome:focus{border-bottom-color:var(--amber)}
+dialog.pop .xerr{color:var(--red);font-size:13px;margin:10px 0 0}
+.xpop .row.end{margin-top:20px}

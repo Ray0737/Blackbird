@@ -24,6 +24,14 @@ try {
   writeFileSync(file, t.replace('sub4', 'sub1')); w.check(); assert.ok(seen.includes(id), 'a change from another program is noticed'); assert.strictEqual(w.load(id).palette, 'sub1');
   const row = w.list().files.find(f => f.id === id); assert.deepStrictEqual([row.kind, row.format, row.pages], ['design', 'poster', 1]);
   writeFileSync(join(dir, 'broken.blackbird.json'), '{'); assert.ok(w.list().files.find(f => f.rel.startsWith('broken')).bad);
+  // reference files the user points at: pasted absolute or relative paths, by name, and nothing outside the folder
+  mkdirSync(join(dir, 'site', 'assets'), { recursive: true }); writeFileSync(join(dir, 'site', 'assets', 'About Me.md'), '# me'); writeFileSync(join(top, 'secret.md'), 'no'); writeFileSync(join(dir, 'bin.dat'), Buffer.from([1, 0, 2]));
+  for (const p of [join(dir, 'site', 'assets', 'About Me.md'), `"${join(dir, 'site', 'assets', 'About Me.md')}"`, 'site\\assets\\About Me.md', './site/assets/About Me.md', 'fair/site/assets/About Me.md']) assert.strictEqual(w.read(p).text, '# me', p);
+  assert.deepStrictEqual(w.find('about me'), ['site/assets/About Me.md']); assert.deepStrictEqual(w.find('ASSETS\\about'), ['site/assets/About Me.md']);
+  for (const bad of [join(top, 'secret.md'), '../secret.md', 'site/../../secret.md']) assert.throws(() => w.read(bad), /not in the (work )?folder/, bad);
+  const rels = o => w.list(o).files.map(f => f.rel); assert.ok(rels([]).includes('site') && !rels([]).includes('site/assets'), 'folders start folded');
+  assert.ok(rels(['site', 'site/assets']).includes('site/assets/About Me.md')); assert.ok(!rels(['site/assets']).includes('site/assets'), 'a folder inside a folded one stays hidden');
+  assert.throws(() => w.read('bin.dat'), /not a text file/); assert.throws(() => w.read('nope.md'), /There is no file/); assert.match(w.read('images/cat.png').note, /see_image/);
   assert.strictEqual(fileName('a/b:c?. '), 'a b c'); assert.strictEqual(fileName('con'), 'con file'); assert.strictEqual(fileName('..'), 'design');
   w.stop(); const again = createWork({ file: join(top, 'work.json') }); again.resume(); assert.strictEqual(again.root, dir, 'the folder opens again next time'); again.forget(); assert.strictEqual(again.root, null);
   console.log('work ok');

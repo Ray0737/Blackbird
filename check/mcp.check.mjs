@@ -18,7 +18,7 @@ assert.strictEqual(init.result.serverInfo.name, 'blackbird');
 assert.strictEqual(await handleRpc({ jsonrpc: '2.0', method: 'notifications/initialized' }, call), null);
 
 const list = await rpc('tools/list');
-assert.deepStrictEqual(list.result.tools.map(t => t.name), ['doc_info', 'page_text', 'page_image', 'write_line', 'edit_line', 'delete_line', 'draw']);
+assert.deepStrictEqual(list.result.tools.map(t => t.name), ['doc_info', 'page_text', 'page_image', 'write_line', 'edit_line', 'delete_line', 'draw', 'find_files', 'read_file']);
 assert.ok(TOOLS.every(t => t.description && t.inputSchema?.type === 'object'));
 assert.ok(TOOLS.find(t => t.name === 'write_line').inputSchema.properties.spacing, 'no spacing on write_line');
 
@@ -41,7 +41,7 @@ assert.strictEqual((await rpc('resources/list')).error.code, -32601);
 assert.strictEqual((await rpc('ping')).result && typeof (await rpc('ping')).result, 'object');
 // a design chat lists and runs only the design tools, and a PDF chat cannot call them
 const drpc = (method, params) => handleRpc({ jsonrpc: '2.0', id: 9, method, params }, call, DESIGN_TOOLS);
-assert.deepStrictEqual((await drpc('tools/list')).result.tools.map(t => t.name), ['design_info', 'add_page', 'edit_page', 'delete_page', 'move_page', 'set_design', 'page_image', 'list_images', 'see_image', 'export_design']);
+assert.deepStrictEqual((await drpc('tools/list')).result.tools.map(t => t.name), ['design_info', 'add_page', 'edit_page', 'delete_page', 'move_page', 'set_design', 'page_image', 'list_images', 'see_image', 'find_files', 'read_file', 'export_design']);
 assert.strictEqual((await drpc('tools/call', { name: 'write_line', arguments: { page: 1 } })).result.isError, true);
 assert.strictEqual((await rpc('tools/call', { name: 'add_page', arguments: { layout: 'cover' } })).result.isError, true);
 assert.notStrictEqual(calls.at(-1)[0], 'add_page', 'a PDF chat ran a design tool');

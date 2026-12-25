@@ -111,3 +111,44 @@ export function ask({ title, text = '', ok = 'OK', cancel = 'Cancel', danger = f
   document.body.append(d); d.showModal();
   return new Promise(res => d.addEventListener('close', () => { res(d.returnValue === 'ok'); d.remove(); }, { once: true }));
 }
+
+// the export popup, the same in Files and Make: the type, which pages, and where it goes.
+// exportPop({ title, n, at, types: [[value, label]...] | null, folder: name | null }) -> Promise<{ type, pages: [1..], ask } | null>
+export function exportPop({ title = 'Export', n, at = 1, types = null, folder = null, pageList }) {
+  const d = document.createElement('dialog'); d.className = 'pop xpop';
+  const seg = (k, opts, on) => `<div class="seg" data-k="${k}" role="radiogroup">${opts.map(([v, l]) => `<button type="button" role="radio" data-v="${v}" aria-checked="${v === on}"${v === on ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
+  const row = (label, body) => `<div class="xrow"><span class="xl">${label}</span><div class="xv">${body}</div></div>`;
+  d.innerHTML = `<form method="dialog"><h2>${title}</h2><p class="rlead">${n} page${n === 1 ? '' : 's'}</p>
+    ${types ? row('Type', seg('type', types, types[0][0])) : ''}
+    ${n > 1 ? row('Pages', seg('pages', [['all', `All ${n}`], ['this', `This page (${at})`], ['some', 'Some']], 'all') + '<input class="xsome" placeholder="e.g. 1-3, 5" aria-label="Pages to export" spellcheck="false" hidden>') : ''}
+    ${row('Save to', folder ? seg('where', [['output', `output in ${folder}`], ['ask', 'Choose where']], 'output') : '<span class="xnote">You pick the place next</span>')}
+    <p class="xerr" hidden></p>
+    <div class="row end"><span class="grow"></span><button class="btn" value="">Cancel</button><button class="btn primary" value="ok">${icon('export')}Export</button></div></form>`;
+  const val = k => d.querySelector(`.seg[data-k="${k}"] .on`)?.dataset.v, some = d.querySelector('.xsome'), err = d.querySelector('.xerr');
+  d.onclick = e => {
+    const b = e.target.closest('.seg button'); if (!b) return;
+    for (const x of b.parentElement.children) { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }
+    if (some) { some.hidden = val('pages') !== 'some'; if (!some.hidden) some.focus(); } err.hidden = true;
+  };
+  const pages = () => { const v = val('pages') ?? 'all'; return v === 'all' ? Array.from({ length: n }, (_, i) => i + 1) : v === 'this' ? [at] : pageList(some.value, n); };
+  d.querySelector('form').onsubmit = e => { if (e.submitter?.value === 'ok' && !pages()) { e.preventDefault(); err.textContent = `Type pages between 1 and ${n}, like 1-3, 5`; err.hidden = false; some.focus(); } };
+  document.body.append(d); d.showModal();
+  return new Promise(res => d.addEventListener('close', () => { res(d.returnValue === 'ok' ? { type: val('type') ?? 'pdf', pages: pages(), ask: !folder || val('where') === 'ask' } : null); d.remove(); }, { once: true }));
+}
+
+// the work folder as a tree, like the VS Code explorer, the same in Files and Make. opened = the unfolded folders;
+// on = the design shown now. Every row has @ to mention it in the chat; designs also have delete when del is set.
+const escT = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+export function treeHTML(work, opened, { on = null, del = true } = {}) {
+  const ICO = { dir: 'open', image: 'image', rules: 'rules', pdf: 'page', file: 'page' }, at = '<button data-a="mention" title="Mention in the chat" aria-label="Mention in the chat">@</button>';
+  return `<h2 class="wh"><span title="${escT(work.path)}">${escT(work.name)}</span><button data-a="showdir" title="Show in File Explorer" aria-label="Show in File Explorer">${icon('export')}</button><button data-a="closedir" title="Close folder" aria-label="Close folder">${icon('x')}</button></h2>`
+    + (work.files.map(f => f.kind === 'design' ? `<div class="tab frow${f.id === on ? ' on' : ''}" style="--d:${f.depth}" data-id="${f.id}" data-rel="${escT(f.rel)}" data-kind="design" title="${escT(f.rel)}">${icon('design')}<span>${escT(f.title)}</span>${at}${del ? `<button data-a="del" title="Delete" aria-label="Delete ${escT(f.title)}">${icon('trash')}</button>` : ''}</div>`
+      : `<div class="tab frow" style="--d:${f.depth}" data-rel="${escT(f.rel)}" data-kind="${f.kind}" title="${escT(f.rel)}"${f.kind === 'image' ? ' draggable="true"' : ''}>${icon(f.kind === 'dir' ? opened.has(f.rel) ? 'down' : 'next' : ICO[f.kind])}<span>${escT(f.name)}</span>${at}</div>`).join('') || '<p class="none">This folder is empty</p>');
+}
+// fold or unfold a folder of the tree: folding one also folds the folders inside it
+export function toggleDir(opened, rel) { if (opened.has(rel)) { for (const d of [...opened]) if (d === rel || d.startsWith(rel + '/')) opened.delete(d); } else opened.add(rel); }
+// @path into a chat box at the cursor, so the AI reads that file; quoted when it has spaces
+export function mentionIn(t, rel) {
+  const s = (/\s/.test(rel) ? `@"${rel}"` : '@' + rel) + ' ', i = t.selectionStart ?? t.value.length, pre = t.value.slice(0, i), gap = pre && !/\s$/.test(pre) ? ' ' : '';
+  t.value = pre + gap + s + t.value.slice(t.selectionEnd ?? i); t.focus(); t.selectionStart = t.selectionEnd = (pre + gap + s).length; t.dispatchEvent(new Event('input', { bubbles: true }));
+}

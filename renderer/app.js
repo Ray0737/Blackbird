@@ -4,8 +4,9 @@ import { layout, sketch, pathD, readExport, fixThai, CELL, STYLE } from './hand.
 import { createDoc } from '../src/doc.js';
 import { createChat, setEngines } from './chat.js';
 import { createHandEditor } from './hand-editor.js';
-import { createMaker } from './make.js';
-import { dropdown, icon, toast } from './ui.js';
+import { createMaker, DEFAULT_RULES } from './make.js';
+import { dropdown, exportPop, icon, mentionIn, toast, toggleDir, treeHTML } from './ui.js';
+import { pageList } from './make-layouts.js';
 
 const PDFJS = '../node_modules/pdfjs-dist/';
 const pdfjsLib = await import(PDFJS + 'build/pdf.mjs');
@@ -159,7 +160,24 @@ function renderTabs() {
 }
 $('tabs').onclick = $('openList').onclick = e => { const tab = e.target.closest('.tab'); if (!tab) return; if (e.target.closest('button')) return close(+tab.dataset.i); setView('files'); show(+tab.dataset.i); };
 $('open').onclick = $('open2').onclick = async () => openFiles(await bb.openPdf());
-$('openDir').onclick = $('openDir2').onclick = async () => openFiles(await bb.openFolder()); // every PDF in it, one tab each
+$('openDir').onclick = $('openDir2').onclick = () => maker.folder(() => bb.pickWork()).then(renderTree);
+// the work folder, the same tree as in Make (one folder for both): a PDF opens here, a design in Make, @ mentions a file in this PDF's chat
+const wOpen = new Set(); let hasWork = false;
+async function renderTree() {
+  const w = await bb.work([...wOpen]); hasWork = !!w; home();
+  $('wtree').innerHTML = w ? treeHTML(w, wOpen, { del: false }) : `<h2>Folder</h2><p class="none">Open a folder, like in VS Code, to see its files here. <button class="link" data-a="pick">Open folder</button></p>`;
+}
+$('wtree').onclick = async e => {
+  const a = e.target.closest('[data-a]')?.dataset.a, r = e.target.closest('.frow');
+  if (a === 'pick') return $('openDir').click(); if (a === 'showdir') return bb.showFile();
+  if (a === 'closedir') return maker.folder(async () => { await bb.closeWork(); return null; }).then(renderTree);
+  if (!r) return; const { rel, kind, id } = r.dataset;
+  if (a === 'mention') { const t = cur(); if (!t) return toast('Open a PDF first, then mention files in its chat'); setPanel('chat'); return mentionIn(t.chat.el.querySelector('textarea'), rel); }
+  if (kind === 'dir') { toggleDir(wOpen, rel); return renderTree(); }
+  if (kind === 'design') { setView('make'); return maker.open(id); }
+  try { if (kind === 'pdf') return openFiles(await bb.openWorkPdf(rel)); bb.openFile(rel); } catch (err) { toast(String(err?.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); }
+};
+bb.onWork(() => renderTree());
 // drop PDFs or folders anywhere on the window to open them; the start page's box lights up while files are over the window
 const isFiles = e => e.dataTransfer?.types.includes('Files');
 const lit = on => document.querySelectorAll('.drop').forEach(d => d.classList.toggle('over', on));
@@ -472,7 +490,7 @@ $('lines').addEventListener('click', e => {
 // ---- the switches, VS Code style: the activity bar picks the view (FILES · HAND: sidebar + middle), the right panel is CHAT · LINES
 let view = 'files', panel = 'chat';
 // start page: nothing open in Files, so only the middle shows (open a PDF + Recent)
-const home = () => document.body.classList.toggle('home', !tabs.length && view === 'files');
+const home = () => document.body.classList.toggle('home', !tabs.length && view === 'files' && !hasWork); // nothing open and no folder: only the start page
 function setView(v) {
   if (v === view && !$('side').hidden) return;
   view = v; $('side').hidden = false;
@@ -498,7 +516,7 @@ $('act').onclick = e => { // clicking the view that is on folds the sidebar away
   if (b.dataset.v === view && view !== 'hand') { $('side').hidden = !$('side').hidden; b.classList.toggle('on', !$('side').hidden); } else setView(b.dataset.v);
 };
 // Make: slides, posters and posts, with their own chats in the right panel
-const maker = createMaker({ side: $('makeSide'), main: $('makeMain'), tools: $('makeTools'), chatBox: $('chat'), panel: $('makeEdit'), exportBtn: $('mkExport'), setPanel: p => setPanel(p), settings: () => openAiSettings(),
+const maker = createMaker({ side: $('makeSide'), main: $('makeMain'), tools: $('makeTools'), chatBox: $('chat'), panel: $('makeEdit'), exportBtn: $('mkExport'), setPanel: p => setPanel(p), settings: to => openAiSettings(to),
   onEmpty: none => { $('chatNone').hidden = !none; if (none) $('chatNone').innerHTML = `<div class="nodoc"><p>Start a design or open one on the left, then ask for changes here.</p></div>`; }, onOpen: () => roomy() });
 // a design in a narrow window: the file list folds away so the page has room (its icon brings it back)
 const NARROW = 1000, roomy = () => { if (view !== 'make' || !maker.state.cur || innerWidth > NARROW || innerWidth <= 760 || $('side').hidden) return; folded = $('side').hidden = true; document.querySelector('#act [data-v=make]').classList.remove('on'); };
@@ -539,8 +557,11 @@ async function pageImage(t, page) {
   return { image: cv.toDataURL('image/png').split(',')[1] };
 }
 const shown = (t, page, r) => { t.fresh.add(r.id); if (t === cur()) { viewer.currentPageNumber = page; paintLayer(page); } return r; }; // what the AI just put down, flashed on screen
+const fileErr = e => { throw new Error(/No folder is open/.test(e?.message) ? 'No work folder is open: ask the user to open the folder that holds the file (the folder button in Files)' : String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); };
 const TOOLS = {
   doc_info: t => t.doc.info(),
+  find_files: async (t, a) => { const files = await bb.findFiles(String(a.match ?? '')).catch(fileErr); return files.length ? { files } : { files, note: 'Nothing in the work folder matches; ask the user for the path' }; },
+  read_file: (t, a) => bb.readFile(String(a.path ?? '')).catch(fileErr),
   page_text: (t, a) => pageText(t, a.page),
   page_image: (t, a) => pageImage(t, a.page),
   write_line: (t, a) => shown(t, a.page, t.doc.write(a, 'ai')),
@@ -564,7 +585,8 @@ bb.onItem((key, item) => {
 });
 
 // ---- save: the original PDF plus every line drawn in as vector strokes (same as pdf.html)
-async function outBytes(t) {
+// nums = the pages to keep (all when left out), in order
+async function outBytes(t, nums) {
   const { PDFDocument, rgb, LineCapStyle } = await import('../node_modules/pdf-lib/dist/pdf-lib.esm.min.js');
   const out = await PDFDocument.load(t.bytes, { ignoreEncryption: true }), pages = out.getPages();
   for (const n of t.doc.lines) {
@@ -575,9 +597,16 @@ async function outBytes(t) {
     const [r, g, b] = [1, 3, 5].map(i => parseInt(n.color.slice(i, i + 2), 16) / 255);
     pages[n.page - 1].drawSvgPath(d, { x: 0, y: 0, borderColor: rgb(r, g, b), borderWidth: n.size * penR * CELL, borderLineCap: LineCapStyle.Round });
   }
-  return out.save();
+  if (!nums || nums.length === pages.length) return out.save();
+  const part = await PDFDocument.create(); for (const p of await part.copyPages(out, nums.map(n => n - 1))) part.addPage(p);
+  return part.save();
 }
-$('save').onclick = async () => { const t = cur(); if (t) await bb.savePdf(t.name, await outBytes(t)); };
+$('save').onclick = async () => {
+  const t = cur(); if (!t) return; const w = await bb.work();
+  const how = await exportPop({ title: `Export ${esc(t.name)}`, n: t.pdf.numPages, at: viewer.currentPageNumber, folder: w ? esc(w.name) : null, pageList });
+  if (!how) return;
+  try { const at = await bb.savePdf(t.name, await outBytes(t, how.pages), !how.ask); if (at) toast(`Saved ${how.ask ? at.split(/[\\/]/).pop() : at}.`); } catch (e) { toast(String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); }
+};
 
 // right panel (chat, lines) width: drag the grip, remembered
 $('grip').onpointerdown = e => {
@@ -604,8 +633,9 @@ function paintPrefs() {
   $('langSel').value = lang; dropdown($('langSel'), 'globe').paint();
 }
 $('langSel').onchange = () => { bbPrefs.lang($('langSel').value); paintPrefs(); };
-async function openAiSettings() {
-  paintPrefs();
+// to = a section to show (rules), else the top
+async function openAiSettings(to) {
+  paintPrefs(); loadRules();
   const a = await refreshAI(), d = $('aiSet');
   $('kA').value = $('kO').value = ''; delete $('kA').dataset.rm; delete $('kO').dataset.rm;
   $('kA').placeholder = a.anthropic ? 'Saved: type a new key to replace it' : 'sk-ant-…';
@@ -615,8 +645,18 @@ async function openAiSettings() {
   $('kOC').textContent = a.opencode ? `Found on this PC · ${ocList.length} models` : 'Not installed';
   $('kMcp').value = await bb.mcpCommand(); $('kMcpCopy').innerHTML = icon('copy'); $('kMcpCopy').title = 'Copy';
   $('kErr').hidden = true; if (!d.open) d.showModal();
-  d.querySelector('.setmain').scrollTop = 0; // always opens at the top
+  const m = d.querySelector('.setmain'); m.scrollTop = 0; if (to) { $('set-' + to)?.scrollIntoView({ block: 'start' }); if (to === 'rules') $('rulesT').focus(); }
 }
+// design rules: rules.md in the work folder, or Blackbird's own; saved a moment after you stop typing
+let rulesT = 0;
+async function loadRules() {
+  const w = await bb.work(); $('rulesT').value = await bb.rules() ?? DEFAULT_RULES; $('rulesSaved').textContent = '';
+  $('rulesAt').textContent = w ? `Saved as rules.md in ${w.name}.` : 'Used for every design that is not in a folder.';
+}
+const saveRules = async () => { clearTimeout(rulesT); rulesT = 0; try { await bb.setRules($('rulesT').value); $('rulesSaved').textContent = 'Saved'; } catch (e) { $('rulesSaved').textContent = ''; toast(String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); } };
+$('rulesT').oninput = () => { $('rulesSaved').textContent = ''; clearTimeout(rulesT); rulesT = setTimeout(saveRules, 600); };
+$('rulesT').onblur = () => rulesT && saveRules();
+$('rulesReset').onclick = () => { $('rulesT').value = DEFAULT_RULES; saveRules(); };
 $('kMcpCopy').onclick = async () => { await navigator.clipboard.writeText($('kMcp').value); $('kMcpCopy').innerHTML = icon('check'); $('kMcpCopy').title = 'Copied'; }; // the tick says it worked
 $('aiSet').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { const i = $(b.dataset.rm); i.value = ''; i.dataset.rm = '1'; i.placeholder = 'Will be removed when you save'; } });
 $('kSave').onclick = async () => {
@@ -634,5 +674,5 @@ refreshAI(); bb.ocModels().then(l => { ocList = l; refreshAI(); });
 
 useHandwriting(readFile(await bb.findHandwriting()));
 show(-1);
-await openFiles(await bb.initialFiles()); await restore(); if (!tabs.length) renderRecent();
+await openFiles(await bb.initialFiles()); await restore(); if (!tabs.length) renderRecent(); renderTree();
 window.__bb = { tabs, cur, outBytes: async () => [...await outBytes(cur())], tool: (name, args) => TOOLS[name](cur(), args), maker }; // for the end-to-end check

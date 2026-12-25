@@ -6,10 +6,10 @@
 // Every path from the page or the AI is checked: nothing outside the folder is read or written.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, renameSync, realpathSync, watch } from 'node:fs';
-import { join, basename, dirname, sep } from 'node:path';
+import { join, basename, dirname, sep, relative, isAbsolute } from 'node:path';
 import { isRef, IMG_FILE } from '../renderer/make-free.js';
 
-const EXT = '.blackbird.json', DEPTH = 4, MOST = 500, SKIP = new Set(['node_modules', 'dist', '__pycache__']);
+const EXT = '.blackbird.json', DEPTH = 4, MOST = 500, SKIP = new Set(['node_modules', 'dist', '__pycache__', 'target', 'build']), TEXT = 200e3;
 const kindOf = n => n.endsWith(EXT) ? 'design' : IMG_FILE.test(n) ? 'image' : /\.pdf$/i.test(n) ? 'pdf' : n === 'rules.md' ? 'rules' : 'file';
 const mime = n => 'image/' + n.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
 // a file name Windows accepts, whatever the design is called
@@ -34,19 +34,31 @@ export function createWork({ file, onChange = () => {} }) {
   const unused = (dir, name, ext) => { let n = 1, rel; do rel = `${dir}${name}${n > 1 ? ' ' + n : ''}${ext}`; while (existsSync(inside(rel)) && ++n); return rel; };
   const text = id => readFileSync(inside(relOf(id)), 'utf8');
 
-  function files() {
-    const out = [];
+  // every file, or with match only the files whose path holds it (deeper, for a big folder with a project in each subfolder),
+  // or with open (a list of folder paths) only the top and the folders that are open, like the VS Code explorer
+  // ponytail: a plain walk capped at 50,000 entries; a folder bigger than that needs an index
+  function files(match, open) {
+    const out = [], most = match ? 50 : open ? 3000 : MOST; let seen = 0;
     (function walk(dir, rel, depth) {
       let list = []; try { list = readdirSync(dir, { withFileTypes: true }); } catch { return; }
       list = list.filter(f => !f.name.startsWith('.') && !f.name.endsWith('.tmp') && !SKIP.has(f.name)).sort((a, b) => b.isDirectory() - a.isDirectory() || a.name.localeCompare(b.name, undefined, { numeric: true }));
       for (const f of list) {
-        if (out.length >= MOST) return;
+        if (out.length >= most || ++seen > 50000) return;
         const r = rel + f.name;
-        if (f.isDirectory()) { out.push({ rel: r, name: f.name, depth, kind: 'dir' }); if (depth < DEPTH) walk(join(dir, f.name), r + '/', depth + 1); }
-        else if (f.isFile()) out.push({ rel: r, name: f.name, depth, kind: kindOf(f.name) });
+        if (f.isDirectory()) { if (!match) out.push({ rel: r, name: f.name, depth, kind: 'dir' }); if (open ? open.has(r) : depth < (match ? 8 : DEPTH)) walk(join(dir, f.name), r + '/', depth + 1); }
+        else if (f.isFile() && (!match || r.toLowerCase().includes(match))) out.push({ rel: r, name: f.name, depth, kind: kindOf(f.name) });
       }
     })(need(), '', 0);
     return out;
+  }
+  // a path as the user pasted it (absolute or relative, \ or /, quoted, or starting with the folder's own name) as one inside the folder
+  function relOfPath(p) {
+    if (typeof p !== 'string' || !p.trim() || p.length > 1000) throw new Error('Give a file path');
+    p = p.trim().replace(/^["'`]+|["'`]+$/g, '');
+    if (isAbsolute(p)) { const r = relative(need(), p); if (!r || r.startsWith('..') || isAbsolute(r)) throw new Error(`That file is not in the work folder ${basename(root)}: ask the user to open a folder that holds it`); p = r; }
+    p = p.replace(/\\/g, '/').replace(/^\.\//, '');
+    const top = basename(need()) + '/'; if (p.startsWith(top) && !existsSync(join(root, ...p.split('/')))) p = p.slice(top.length);
+    return p;
   }
   function look() { // something changed on disk: tell the page, and name the designs another program rewrote
     const ids = []; for (const [id, was] of last) try { const now = text(id); if (now !== was) { last.set(id, now); ids.push(id); } } catch {}
@@ -67,7 +79,7 @@ export function createWork({ file, onChange = () => {} }) {
     get root() { return root; },
     has: id => !!root && known.has(id),
     pathOf: rel => inside(rel),
-    list: () => !root ? null : { name: basename(root) || root, path: root, files: files().map(f => {
+    list: open => !root ? null : { name: basename(root) || root, path: root, files: files(undefined, Array.isArray(open) ? new Set(open.filter(o => typeof o === 'string')) : undefined).map(f => {
       if (f.kind !== 'design') return f;
       const id = idOf(f.rel); try { const d = JSON.parse(text(id)); return { ...f, id, title: String(d.name ?? f.name), format: d.format, pages: d.pages?.length ?? 0 }; } catch { return { ...f, id, title: f.name, bad: true }; }
     }) },
@@ -91,6 +103,15 @@ export function createWork({ file, onChange = () => {} }) {
     addImage(name, bytes) { const ext = (String(name).match(IMG_FILE)?.[0] ?? '.png').toLowerCase(), rel = unused('images/', fileName(String(name).replace(IMG_FILE, ''), 'image'), ext); write(inside(rel), bytes); return rel; },
     // exports replace the last export of the same name, like a build folder
     output(name, bytes) { const rel = 'output/' + name; write(inside(rel), bytes); return rel; },
+    find: match => { if (typeof match !== 'string' || !match.trim()) throw new Error('Give part of a file name'); return files(match.trim().toLowerCase().replace(/\\/g, '/')).map(f => f.rel); },
+    // a text file the user points at, read as reference; pictures go through image()
+    read(path) {
+      const rel = relOfPath(path), p = inside(rel);
+      if (!existsSync(p) || !statSync(p).isFile()) throw new Error(`There is no file ${rel} in the folder; find_files looks for it by name`);
+      if (IMG_FILE.test(rel)) return { file: rel, note: `A picture: use see_image with src "${rel}"` };
+      const b = readFileSync(p); if (b.subarray(0, 8000).includes(0)) throw new Error(`${rel} is not a text file`);
+      const t = b.toString('utf8'); return t.length > TEXT ? { file: rel, text: t.slice(0, TEXT), note: `Only the first ${TEXT} characters of ${t.length}` } : { file: rel, text: t };
+    },
     rules: () => { const p = inside('rules.md'); return existsSync(p) ? readFileSync(p, 'utf8') : null; },
     setRules(t) { write(inside('rules.md'), t); },
   };

@@ -4,7 +4,7 @@ const call = (ch, ...a) => ipcRenderer.invoke('bb:' + ch, ...a);
 
 contextBridge.exposeInMainWorld('bb', {
   openPdf: () => call('openPdf'),
-  openFolder: () => call('openFolder'),
+  openWorkPdf: rel => call('openWorkPdf', rel), // a PDF in the work folder
   pathOf: f => webUtils.getPathForFile(f), // a dropped file's path on disk
   openPaths: paths => call('openPaths', paths),
   // Make: designs saved in the data folder; pages drawn off screen for export and for the AI's page_image
@@ -13,14 +13,16 @@ contextBridge.exposeInMainWorld('bb', {
   saveDesign: (id, d) => call('saveDesign', id, d),
   deleteDesign: id => call('deleteDesign', id),
   designImage: (page, w, h) => call('designImage', page, w, h),
-  exportDesign: (name, pages, w, h, type, id) => call('exportDesign', name, pages, w, h, type, id),
+  exportDesign: (name, pages, w, h, type, id, nums) => call('exportDesign', name, pages, w, h, type, id, nums),
   // the work folder: designs, rules, images and exports as files (paths are always inside it)
-  work: () => call('work'),
+  work: open => call('work', open), // open = the folders unfolded in the list
   pickWork: () => call('pickWork'),
   closeWork: () => call('closeWork'),
   createDesign: (name, d) => call('createDesign', name, d),
   workImages: () => call('workImages'),
   workImage: rel => call('workImage', rel),
+  findFiles: match => call('findFiles', match),
+  readFile: path => call('readFile', path),
   addImage: (name, bytes) => call('addImage', name, bytes),
   openFile: rel => call('openFile', rel),
   showFile: rel => call('showFile', rel),
@@ -33,7 +35,7 @@ contextBridge.exposeInMainWorld('bb', {
   forgetRecent: path => call('forgetRecent', path),
   loadState: key => call('loadState', key),
   saveState: (key, state) => call('saveState', key, state),
-  savePdf: (name, bytes) => call('savePdf', name, bytes),
+  savePdf: (name, bytes, out) => call('savePdf', name, bytes, out), // out = into the work folder's output folder
   findHandwriting: () => call('findHandwriting'),
   pickHandwriting: () => call('pickHandwriting'),
   saveHandwriting: text => call('saveHandwriting', text),

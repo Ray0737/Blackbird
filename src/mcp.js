@@ -18,6 +18,11 @@ export const DRAW = `Draw by hand in a box on the page (x, y = its top-left, w, 
 For a graph: two lines with arrows as axes, a text label with the unit at the end of each, dots for points, a poly for the curve. Returns the id; delete_line removes it.`;
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 
+// the work folder's files, for the PDF chat and the design chat: what the user mentions with @path
+const FILE_TOOLS = [
+  { name: 'find_files', description: 'Find files in the work folder by part of their name or path (case ignored), for a reference file the user names without its full path.', inputSchema: obj({ match: { type: 'string' } }, ['match']) },
+  { name: 'read_file', description: 'Read a text file in the work folder as reference: notes, markdown, a web page, code, CSV or JSON. path as the user pasted it, absolute or relative to the work folder.', inputSchema: obj({ path: { type: 'string' } }, ['path']) },
+];
 export const TOOLS = [
   { name: 'doc_info', description: 'Pages of the open PDF (size in points) and the handwritten lines already on them.', inputSchema: obj({}) },
   { name: 'page_text', description: `The printed text on a page, each piece with x, y, w, h in ${pos}. Empty for a scanned page: use page_image then.`, inputSchema: obj({ page }, ['page']) },
@@ -29,6 +34,7 @@ export const TOOLS = [
   { name: 'delete_line', description: 'Remove a handwritten line or drawing.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
   { name: 'draw', description: DRAW, inputSchema: obj({ page, x: num('Left edge of the box, points'), y: num('Top edge of the box, points'), w: num('Box width, points'), h: num('Box height, points'),
     shapes: { type: 'array', items: { type: 'object' }, description: 'The shapes, in shares of the box (see the tool description)' }, size: num('Pen size like a writing size, 4 to 200. Default 16; labels are written at it'), color: style.color }, ['page', 'x', 'y', 'w', 'h', 'shapes']) },
+  ...FILE_TOOLS,
 ];
 // Make: the AI lays out free pages from elements (renderer/make-free.js checks every value)
 const FIELDS = { type: 'object', description: 'Fixed-layout pages only: the layout\'s fields (design_info: layouts); items is a list for layouts that take one.' };
@@ -56,6 +62,7 @@ export const DESIGN_TOOLS = [
   { name: 'page_image', description: 'A picture (PNG) of one page as it will export. Check it after making pages: text that is cut off or crowded means shorten it.', inputSchema: obj({ page }, ['page']) },
   { name: 'list_images', description: 'The pictures you can use as an image\'s src: the ones in the work folder and the ones the user added.', inputSchema: obj({}) },
   { name: 'see_image', description: 'Look at one picture from list_images before you use it.', inputSchema: obj({ src: { type: 'string' } }, ['src']) },
+  ...FILE_TOOLS,
   { name: 'export_design', description: 'Write the design to the work folder\'s output folder as a PDF, or as one PNG per page. Only when the user asks for the files.', inputSchema: obj({ type: { type: 'string', enum: ['pdf', 'png'] } }, ['type']) },
 ];
 const NAMES = new Set([...TOOLS, ...DESIGN_TOOLS].map(t => t.name));

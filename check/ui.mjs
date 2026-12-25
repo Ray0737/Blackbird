@@ -2,7 +2,7 @@
 // HAND (draw a letter, it saves to Blackbird's own handwriting file).
 import assert from 'node:assert';
 import { _electron as electron } from 'playwright-core';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,14 +13,25 @@ const dir = mkdtempSync(join(tmpdir(), 'bb-ui-'));
 const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica);
 for (let i = 0; i < 2; i++) doc.addPage([600, 800]).drawText(`Page ${i + 1}: question`, { x: 60, y: 700, size: 16, font });
 const pdf = join(dir, 'two.pdf'); writeFileSync(pdf, await doc.save());
+const wk = join(dir, 'work'); mkdirSync(join(wk, 'forms'), { recursive: true }); doc.addPage([600, 800]); writeFileSync(join(wk, 'forms', 'two copy.pdf'), await doc.save()); // one page more: a PDF of its own, not the same one again
 
-let app = await electron.launch({ args: [root], env: { ...process.env, BB_OPEN: pdf, BB_DATA: dir } });
+let app = await electron.launch({ args: [root], env: { ...process.env, BB_OPEN: pdf, BB_DATA: dir, BB_WORK: wk } });
 const errs = [];
 try {
   const w = await app.firstWindow();
   w.on('pageerror', e => errs.push(e.message)); w.on('console', m => m.type() === 'error' && errs.push(m.text()));
   await w.waitForSelector('.page canvas', { timeout: 20000 });
   const lines = () => w.evaluate(() => window.__bb.cur().doc.lines);
+
+  // FILES: the work folder as a tree like Make's, folders folded; @ mentions a file in this PDF's chat; a PDF in it opens as a tab
+  await w.waitForSelector('#wtree .frow[data-rel="forms"]'); assert.strictEqual(await w.locator('#wtree [data-kind="pdf"]').count(), 0, 'folders start folded');
+  await w.click('#wtree [data-rel="forms"]'); await w.hover('#wtree [data-kind="pdf"]'); await w.click('#wtree [data-kind="pdf"] [data-a="mention"]');
+  assert.match(await w.evaluate(() => { const t = window.__bb.cur().chat.el.querySelector('textarea'), v = t.value; t.value = ''; return v; }), /^@"forms\/two copy\.pdf" $/);
+  await w.click('#wtree [data-kind="pdf"]'); await w.waitForFunction(() => document.querySelectorAll('#tabs .tab').length === 2); await w.click('#tabs .tab[data-i="0"]');
+  // EXPORT: the popup picks the pages and the place; into the folder's output, page 2 only
+  await w.click('#save'); await w.waitForSelector('.xpop'); await w.click('.xpop [data-v="some"]'); await w.fill('.xsome', '2'); await w.click('.xpop [value="ok"]'); await w.waitForSelector('.toast >> text=output/');
+  assert.strictEqual((await PDFDocument.load(readFileSync(join(wk, 'output', 'two (handwritten).pdf')))).getPageCount(), 1);
+  await w.click('#tabs .tab[data-i="1"] button'); await w.waitForFunction(() => document.querySelectorAll('#tabs .tab').length === 1);
 
   // LINES: add a line, type in it, the page redraws
   await w.click('.key[data-p="lines"]');
