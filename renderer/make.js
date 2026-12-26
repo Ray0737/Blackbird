@@ -600,7 +600,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     item(key, item) {
       const o = open.get(key); if (!o) return;
       const c = o.turn;
-      if (item.kind === 'init') { if (c && item.session) { c.sid = item.session; c.engine = o.engine; } } else c?.log.push(item);
+      if (item.kind === 'init') { if (c && item.session) { c.sid = item.session; c.engine = o.engine; } } else if (item.kind !== 'wait') c?.log.push(item);
       if (item.kind === 'done') { o.turn = null; if (o === cur && !o.design.data.pages.length) paint(); }
       save(o); o.chat.add(item);
     },

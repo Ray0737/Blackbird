@@ -29,7 +29,8 @@ export function friendly(e = '') {
   const R = [
     [/^Stopped\.$/, 'Stopped.', ''],
     [/Could not reach/, 'Blackbird cannot reach your AI server. Check that it is running and that the address in AI settings is right.', 'settings'],
-    [/API error 40[13]|invalid.*(api[ -]?key|x-api-key)|authentication/i, 'Your API key was refused. Check it in AI settings.', 'settings'],
+    [/API error 40[13]|invalid.*(api[ -]?key|x-api-key)|valid API key|authentication/i, 'Your API key was refused. Check it in AI settings.', 'settings'],
+    [/\(daily limit\)/, 'This model\'s limit for today is used up. Pick another model, or try again tomorrow.', 'retry'],
     [/API error 429|rate.?limit|quota|credit/i, 'Too many requests, or the account is out of credit. Wait a minute and try again.', 'retry'],
     [/API error 5\d\d|overloaded/i, 'The AI service is busy right now. Try again in a moment.', 'retry'],
     [/API error 404|model.*not.*found/i, 'That model was not found. Pick another one, or check the model names in AI settings.', 'settings'],
@@ -101,6 +102,9 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   fill();
 
   function add(it) {
+    const w = log.querySelector('.busy'); // a free API's per-minute limit: say why nothing happens
+    if (it.kind === 'wait') { if (w) w.textContent = `Waiting ${it.seconds} s for the API's limit…`; return; }
+    if (w) w.textContent = 'Working…';
     if (it.kind === 'you') { put('you', esc(it.text)); block = steps = null; lastText = it.text; }
     else if (it.kind === 'text') {
       if (!block) { block = put('ai', ''); block.src = ''; steps = null; }

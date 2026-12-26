@@ -8,7 +8,7 @@ import { join, basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './src/store.js';
 import { runTurn, findClaude, findCli } from './src/agent.js';
-import { runApi, seed } from './src/api.js';
+import { runApi, seed, GEMINI } from './src/api.js';
 import { parseOc, ocError } from './src/parse.js';
 import { createWork, fileName } from './src/work.js';
 import { startServer } from './src/server.js';
@@ -227,8 +227,9 @@ ipcMain.handle('bb:exportDesign', async (e, name, pages, w, h, type, id, nums) =
 });
 
 // which engines can run here, and the settings the page may see (never a key)
-ipcMain.handle('bb:ai', () => ({ ...store.aiSettings(), claude: !!findClaude(), opencode: !!findCli('opencode') }));
-ipcMain.handle('bb:setAi', (e, v = {}) => { const { anthropicKey, openaiKey, openaiBase, openaiModels } = v; store.setAi({ anthropicKey, openaiKey, openaiBase, openaiModels }); });
+ipcMain.handle('bb:ai', () => ({ ...store.aiSettings(), geminiModels: GEMINI.models, claude: !!findClaude(), opencode: !!findCli('opencode') }));
+ipcMain.handle('bb:setAi', (e, v = {}) => { const { anthropicKey, openaiKey, geminiKey, openaiBase, openaiModels } = v; store.setAi({ anthropicKey, openaiKey, geminiKey, openaiBase, openaiModels }); });
+ipcMain.handle('bb:geminiKeyPage', () => shell.openExternal('https://aistudio.google.com/apikey')); // a fixed address: the page cannot open others
 // one line that adds the bundled cli/ to Claude Code as an MCP server; Electron's own Node runs it, so no Node install is needed
 ipcMain.handle('bb:mcpCommand', () => `claude mcp add blackbird -s user -e ELECTRON_RUN_AS_NODE=1 -- "${process.execPath}" "${join(app.getAppPath(), 'cli', 'blackbird-cli.mjs')}" mcp`);
 let ocModels = null; // `opencode models` once per run: it is slow
@@ -243,7 +244,7 @@ ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, ses
   const say = item => win?.webContents.send('bb:item', key, item);
   if (turns.has(key)) return say({ kind: 'done', ok: false, error: 'The AI is still working on the last message.' });
   if (engine === 'opencode') return sendOpenCode(key, String(text), model, session, say);
-  if (engine === 'anthropic' || engine === 'openai') return sendApi(key, String(text), engine, model, session, past, say);
+  if (['anthropic', 'openai', 'gemini'].includes(engine)) return sendApi(key, String(text), engine, model, session, past, say);
   const cmd = findClaude();
   if (!cmd) return say({ kind: 'done', ok: false, error: 'Claude Code is not installed. Install it, sign in once in a terminal with "claude", then try again.' });
   const mcp = { mcpServers: { doc: { type: 'http', url: `http://127.0.0.1:${server.port}/mcp/${key}`, headers: { Authorization: 'Bearer ' + token } } } };
@@ -274,15 +275,16 @@ function sendOpenCode(key, text, model, session, say) {
 }
 
 function sendApi(key, text, engine, model, session, past, say) {
-  const A = engine === 'anthropic', set = store.aiSettings(), secret = store.secret(A ? 'anthropic' : 'openai') || (A ? null : 'none'); // a local server needs no key
-  if (!secret) return say({ kind: 'done', ok: false, error: `Add your ${A ? 'Claude' : 'OpenAI-style'} API key in AI settings first.` });
-  if (A ? !API_MODELS.has(model) : !set.openaiModels.includes(model)) return say({ kind: 'done', ok: false, error: 'Pick a model from the list.' });
+  const A = engine === 'anthropic', G = engine === 'gemini', set = store.aiSettings();
+  const secret = store.secret(engine) || (engine === 'openai' ? 'none' : null); // a local server needs no key
+  if (!secret) return say({ kind: 'done', ok: false, error: `Add your ${A ? 'Claude' : 'Gemini'} API key in AI settings first.` });
+  if (A ? !API_MODELS.has(model) : G ? !GEMINI.models.some(([m]) => m === model) : !set.openaiModels.includes(model)) return say({ kind: 'done', ok: false, error: 'Pick a model from the list.' });
   const sid = typeof session === 'string' && apiChats.has(session) ? session : randomUUID();
   if (!apiChats.has(sid)) apiChats.set(sid, seed(engine, Array.isArray(past) ? past.filter(i => (i?.kind === 'you' || i?.kind === 'text') && typeof i.text === 'string').slice(-200) : []));
   say({ kind: 'init', session: sid });
   const ac = new AbortController();
   turns.set(key, { stop: () => ac.abort() });
-  runApi({ kind: engine, base: set.openaiBase, key: secret, model, system: promptOf(key), tools: toolsOf(key), messages: apiChats.get(sid), text, signal: ac.signal,
+  runApi({ kind: A ? 'anthropic' : 'openai', base: G ? GEMINI.base : set.openaiBase, key: secret, model, system: promptOf(key), tools: toolsOf(key), messages: apiChats.get(sid), text, signal: ac.signal,
     call: (name, args) => toRenderer(key, name, args), onItem: it => { if (it.kind === 'done') turns.delete(key); say(it); } });
 }
 

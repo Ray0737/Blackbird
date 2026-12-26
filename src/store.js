@@ -20,11 +20,11 @@ export function createStore({ dataDir, downloads, cipher }) {
 
   return {
     // what the page may know: which keys are set, never the keys
-    aiSettings() { const a = ai(); return { anthropic: !!a.anthropic, openai: !!a.openai, openaiBase: a.openaiBase || 'https://api.openai.com/v1', openaiModels: a.openaiModels || [] }; },
+    aiSettings() { const a = ai(); return { anthropic: !!a.anthropic, openai: !!a.openai, gemini: !!a.gemini, openaiBase: a.openaiBase || 'https://api.openai.com/v1', openaiModels: a.openaiModels || [] }; },
     // undefined = keep, '' = remove
-    setAi({ anthropicKey, openaiKey, openaiBase, openaiModels }) {
+    setAi({ anthropicKey, openaiKey, geminiKey, openaiBase, openaiModels }) {
       const a = ai();
-      for (const [k, v] of [['anthropic', anthropicKey], ['openai', openaiKey]]) {
+      for (const [k, v] of [['anthropic', anthropicKey], ['openai', openaiKey], ['gemini', geminiKey]]) {
         if (v === undefined) continue;
         if (typeof v !== 'string' || v.length > 500) throw new Error('bad key');
         if (!v.trim()) { delete a[k]; continue; }

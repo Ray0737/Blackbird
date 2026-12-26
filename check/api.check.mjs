@@ -1,6 +1,6 @@
 // The API-key engines' tool loop, against a fake server: node check/api.check.mjs
 import assert from 'node:assert';
-import { runApi, seed } from '../src/api.js';
+import { runApi, seed, GEMINI } from '../src/api.js';
 
 // a fake fetch that answers with the given bodies in turn and remembers every request
 const fake = replies => {
@@ -67,6 +67,30 @@ const call = async (name, args) => { calls.push([name, args]); if (name === 'pag
   const it = [];
   await runApi({ kind: 'openai', base: 'http://127.0.0.1:9/v1', key: 'k', model: 'm', system: '', messages: [], text: 'go', call, onItem: i => it.push(i), fetchFn: async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); } });
   assert.deepStrictEqual(it, [{ kind: 'done', ok: false, error: 'Could not reach http://127.0.0.1:9/v1/chat/completions (ECONNREFUSED). Is the server running and the address right?' }]);
+}
+
+// Gemini: its errors come in a list, a per-minute limit is waited out, the day's limit and a stop are not,
+// and the thought signature on a tool call goes back unchanged (Gemini refuses the next step without it)
+{
+  const limit = (id, message, delay) => Object.assign([{ error: { code: 429, message, details: [{ violations: [{ quotaId: id }] }, { retryDelay: delay }] } }], { status: 429 });
+  const minute = () => limit('GenerateRequestsPerMinutePerProjectPerModel-FreeTier', 'Quota exceeded. Please retry in 36.2s.', '36s');
+  const day = () => limit('GenerateRequestsPerDayPerProjectPerModel-FreeTier', 'Quota exceeded. Please retry in 5s.', '5s');
+  const sig = { google: { thought_signature: 'SIG' } };
+  const go = async (replies, extra = {}) => {
+    const { fn, sent } = fake(replies), items = [], slept = [];
+    await runApi({ kind: 'openai', base: GEMINI.base, key: 'AIza', model: GEMINI.models[0][0], system: '', messages: [], text: 'go', call, onItem: i => items.push(i), fetchFn: fn, sleep: async s => { slept.push(s); }, ...extra });
+    return { sent, items, slept };
+  };
+  const a = await go([{ choices: [{ message: { content: null, tool_calls: [{ id: 'g1', type: 'function', function: { name: 'doc_info', arguments: '{}' }, extra_content: sig }] } }] }, minute(), { choices: [{ message: { content: 'Done.' } }] }]);
+  assert.strictEqual(a.sent[0].url, 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
+  assert.deepStrictEqual(a.sent[1].body.messages.find(m => m.tool_calls).tool_calls[0].extra_content, sig);
+  assert.deepStrictEqual(a.items.map(i => i.kind), ['tool', 'toolResult', 'wait', 'text', 'done']); assert.deepStrictEqual(a.slept, [37]);
+  assert.deepStrictEqual(a.sent[2].body, a.sent[1].body, 'the same step is asked again');
+  const b = await go([day()]); assert.deepStrictEqual(b.slept, []); assert.match(b.items.at(-1).error, /^API error 429 \(daily limit\): Quota/);
+  const c = await go([minute(), minute(), minute(), minute()]); assert.strictEqual(c.slept.length, 3, 'it gives up in the end'); assert.match(c.items.at(-1).error, /^API error 429: Quota/);
+  const d = await go([Object.assign([{ error: { message: 'Please pass a valid API key' } }], { status: 400 })]); assert.strictEqual(d.items.at(-1).error, 'API error 400: Please pass a valid API key');
+  const ac = new AbortController(); setTimeout(() => ac.abort(), 20);
+  const e = await go([minute()], { sleep: undefined, signal: ac.signal }); assert.strictEqual(e.items.at(-1).error, 'Stopped.', 'Stop works while waiting');
 }
 
 // a chat from before a restart: its words come back as history (tools are not replayed)

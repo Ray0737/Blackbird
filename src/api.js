@@ -4,11 +4,30 @@
 // shows them the same way. messages is the conversation so far; it is extended in place, or left as it was on failure.
 import { TOOLS } from './mcp.js';
 
-const MAX_STEPS = 40, MAX_TOKENS = 8192;
+const MAX_STEPS = 40, MAX_TOKENS = 8192, MAX_WAITS = 3;
 
-export async function runApi({ kind, base, key, model, system, messages, text, call, onItem, fetchFn = fetch, signal, tools = TOOLS }) {
+// Google's Gemini through its OpenAI-style address, with its own key. All of these have a free tier (checked 2026-12-26);
+// Flash-Lite is first because its free tier allows far more requests a day, and every tool step is one request.
+export const GEMINI = { base: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  models: [['gemini-3.5-flash-lite', '3.5 Flash-Lite'], ['gemini-3.8-flash', '3.8 Flash'], ['gemini-4-hydrogen', '4 Hydrogen'], ['gemini-helium', 'Helium']] };
+
+// a 429 that says when to come back: seconds to wait, or null when waiting will not help (the day's quota, or no time given)
+const DAILY = /per ?day/i;
+function waitFor(err) {
+  const all = JSON.stringify(err ?? '');
+  if (DAILY.test(all) || /limit: 0\b/.test(all)) return null;
+  const s = parseFloat(all.match(/"retryDelay":"([\d.]+)s"/)?.[1] ?? all.match(/(?:retry|try again) in ([\d.]+)s\b/i)?.[1]);
+  return s <= 65 ? Math.ceil(s) + 1 : null;
+}
+const pause = (s, signal) => new Promise((res, rej) => {
+  const stop = () => { clearTimeout(t); rej(Object.assign(new Error('aborted'), { name: 'AbortError' })); };
+  const t = setTimeout(() => { signal?.removeEventListener('abort', stop); res(); }, s * 1000);
+  if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, { once: true });
+});
+
+export async function runApi({ kind, base, key, model, system, messages, text, call, onItem, fetchFn = fetch, signal, tools = TOOLS, sleep = pause }) {
   const start = messages.length, A = kind === 'anthropic';
-  const post = async body => {
+  const post = async (body, waits = 0) => {
     const url = A ? 'https://api.anthropic.com/v1/messages' : base.replace(/\/+$/, '') + '/chat/completions';
     const headers = A ? { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' }
       : { 'content-type': 'application/json', authorization: 'Bearer ' + key };
@@ -17,8 +36,13 @@ export async function runApi({ kind, base, key, model, system, messages, text, c
       if (e.name === 'AbortError') throw e;
       throw new Error(`Could not reach ${url} (${e.cause?.code || e.message}). Is the server running and the address right?`);
     }
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(`API error ${r.status}: ${j.error?.message || j.message || 'no details'}`);
+    let j = await r.json().catch(() => ({}));
+    if (Array.isArray(j)) j = j[0] ?? {}; // Gemini puts its errors in a list
+    if (r.status === 429 && waits < MAX_WAITS) {
+      const s = waitFor(j.error);
+      if (s) { onItem({ kind: 'wait', seconds: s }); await sleep(s, signal); return post(body, waits + 1); }
+    }
+    if (!r.ok) throw new Error(`API error ${r.status}${r.status === 429 && DAILY.test(JSON.stringify(j)) ? ' (daily limit)' : ''}: ${j.error?.message || j.message || 'no details'}`);
     return j;
   };
   // run one tool: { ok, out } where out is the result or the error text; never throws

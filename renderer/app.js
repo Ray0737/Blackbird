@@ -579,7 +579,7 @@ bb.onItem((key, item) => {
   const t = tabOf(key); if (!t) return maker.item(key, item);
   const c = t.turn; // the chat this turn was sent from (switching chats waits until it is done)
   if (item.kind === 'init') { if (c && item.session) { c.sid = item.session; c.engine = t.turnEngine; } }
-  else c?.log.push(item);
+  else if (item.kind !== 'wait') c?.log.push(item);
   if (item.kind === 'done') t.turn = null;
   save(t); t.chat.add(item);
 });
@@ -616,12 +616,13 @@ $('grip').onpointerdown = e => {
 };
 if (localStorage.getItem('bb-chat')) document.body.style.setProperty('--chat', localStorage.getItem('bb-chat') + 'px');
 
-// ---- AI engines: Claude Code, OpenCode, a Claude API key, an OpenAI-style key. The picker lists what can run here.
+// ---- AI engines: Claude Code, OpenCode, a Claude API key, a Gemini key, an OpenAI-style key. The picker lists what can run here.
 let ocList = [];
 async function refreshAI() {
   const a = await bb.ai(), L = [];
   if (a.claude) L.push(...[['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']].map(([m, n]) => ['claude:' + m, 'Claude Code · ' + n]));
   if (a.anthropic) L.push(...[['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']].map(([m, n]) => ['anthropic:' + m, 'Claude API · ' + n + ' (beta)']));
+  if (a.gemini) L.push(...a.geminiModels.map(([m, n]) => ['gemini:' + m, 'Gemini API · ' + n + ' (beta)']));
   if (a.openaiModels.length) L.push(...a.openaiModels.map(m => ['openai:' + m, 'API · ' + m + ' (beta)']));
   if (a.opencode) L.push(...ocList.map(m => ['opencode:' + m, 'OpenCode · ' + m.split('/').pop() + ' (beta)']));
   setEngines(L); return a;
@@ -638,8 +639,9 @@ const shapeSet = () => shapeLines($('aiSet').querySelectorAll('.lead,.rnote,.sr 
 async function openAiSettings(to) {
   paintPrefs(); loadRules();
   const a = await refreshAI(), d = $('aiSet');
-  $('kA').value = $('kO').value = ''; delete $('kA').dataset.rm; delete $('kO').dataset.rm;
+  $('kA').value = $('kG').value = $('kO').value = ''; delete $('kA').dataset.rm; delete $('kG').dataset.rm; delete $('kO').dataset.rm;
   $('kA').placeholder = a.anthropic ? 'Saved: type a new key to replace it' : 'sk-ant-…';
+  $('kG').placeholder = a.gemini ? 'Saved: type a new key to replace it' : 'AIza…';
   $('kO').placeholder = a.openai ? 'Saved: type a new key to replace it' : 'sk-…, blank for Ollama';
   $('kBase').value = a.openaiBase; $('kM').value = a.openaiModels.join(', ');
   $('kCC').textContent = a.claude ? 'Found on this PC' : 'Not installed';
@@ -660,10 +662,11 @@ $('rulesT').onblur = () => rulesT && saveRules();
 $('rulesReset').onclick = () => { $('rulesT').value = DEFAULT_RULES; saveRules(); };
 $('kMcpCopy').onclick = async () => { await navigator.clipboard.writeText($('kMcp').value); $('kMcpCopy').innerHTML = icon('check'); $('kMcpCopy').title = 'Copied'; }; // the tick says it worked
 $('aiSet').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { const i = $(b.dataset.rm); i.value = ''; i.dataset.rm = '1'; i.placeholder = 'Will be removed when you save'; } });
+$('kGget').onclick = () => bb.geminiKeyPage();
 $('kSave').onclick = async () => {
   const key = i => i.dataset.rm ? '' : i.value.trim() || undefined; // blank = keep the saved one
   try {
-    await bb.setAi({ anthropicKey: key($('kA')), openaiKey: key($('kO')), openaiBase: $('kBase').value.trim(), openaiModels: $('kM').value.split(',') });
+    await bb.setAi({ anthropicKey: key($('kA')), geminiKey: key($('kG')), openaiKey: key($('kO')), openaiBase: $('kBase').value.trim(), openaiModels: $('kM').value.split(',') });
     $('aiSet').close(); refreshAI();
   } catch (e) { $('kErr').textContent = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); $('kErr').hidden = false; }
 };

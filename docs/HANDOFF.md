@@ -196,6 +196,14 @@ Ray works by screenshot: change something, take a Playwright screenshot, show it
 - **Present** (make.js `present()`): `.show` overlay, requestFullscreen, arrows/space/click/Home/End, Esc or leaving full screen closes and keeps the page you got to. F5 when focus is in Make.
 - Lines' "Drawing: …" row now has Thai (RX in prefs.js).
 
+## Gemini API (2026-12-26, no version bump)
+
+- Its own engine `gemini` with its own key (`#kG` in Settings, under Claude API), models in `GEMINI` (src/api.js). It runs through the OpenAI-style loop at Google's OpenAI address.
+- Free limits are per project and only shown in AI Studio. Reported by others in Dec 2026: Flash-Lite about 15 a minute and 500 a day, the rest 5 a minute and 20 a day. One tool step = one request, so Flash-Lite is first.
+- `runApi` waits out a 429 that says when to retry (up to 65 s, 3 times per step, item kind `wait`, never saved in the log); the daily limit fails at once with its own message.
+- Tool calls go back to Gemini exactly as they came: `extra_content` holds the thought signature it requires.
+- Not done: a run with a real Gemini key.
+
 ## Open items
 
 - Ray's handwriting has messy 0: suggest raising it so E shows.
