@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('bb', {
   send: (key, text, opts) => call('send', key, text, opts),
   ai: () => call('ai'),
   setAi: v => call('setAi', v),
+  geminiKeyPage: () => call('geminiKeyPage'),
   ocModels: () => call('ocModels'),
   mcpCommand: () => call('mcpCommand'),
   installUpdate: () => call('installUpdate'),

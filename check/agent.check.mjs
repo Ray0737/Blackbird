@@ -64,12 +64,13 @@ try {
   // API keys: kept encrypted (the fake cipher below just reverses), never handed back to the page, '' removes one
   const cipher = { available: () => true, encrypt: t => Buffer.from([...t].reverse().join('')), decrypt: b => [...b.toString()].reverse().join('') };
   const ks = createStore({ dataDir: join(dir, 'kdata'), downloads: dir, cipher });
-  assert.deepStrictEqual(ks.aiSettings(), { anthropic: false, openai: false, openaiBase: 'https://api.openai.com/v1', openaiModels: [] });
+  assert.deepStrictEqual(ks.aiSettings(), { anthropic: false, openai: false, gemini: false, openaiBase: 'https://api.openai.com/v1', openaiModels: [] });
   ks.setAi({ anthropicKey: 'sk-ant-SECRET', openaiBase: 'http://localhost:11434/v1', openaiModels: ['llama3', ' ', 'qwen'] });
-  assert.deepStrictEqual(ks.aiSettings(), { anthropic: true, openai: false, openaiBase: 'http://localhost:11434/v1', openaiModels: ['llama3', 'qwen'] });
+  assert.deepStrictEqual(ks.aiSettings(), { anthropic: true, openai: false, gemini: false, openaiBase: 'http://localhost:11434/v1', openaiModels: ['llama3', 'qwen'] });
   assert.ok(!readFileSync(join(dir, 'kdata', 'ai.json'), 'utf8').includes('SECRET'), 'the key is on disk in the clear');
   assert.strictEqual(createStore({ dataDir: join(dir, 'kdata'), downloads: dir, cipher }).secret('anthropic'), 'sk-ant-SECRET');
   ks.setAi({ anthropicKey: '' }); assert.strictEqual(ks.secret('anthropic'), null);
+  ks.setAi({ geminiKey: 'AIzaSECRET' }); assert.ok(ks.aiSettings().gemini); assert.strictEqual(ks.secret('gemini'), 'AIzaSECRET');
   assert.throws(() => ks.setAi({ openaiBase: 'file:///etc' }), /http/);
   assert.throws(() => createStore({ dataDir: join(dir, 'k2'), downloads: dir, cipher: { available: () => false } }).setAi({ openaiKey: 'x' }), /encrypt/);
 

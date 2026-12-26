@@ -71,11 +71,14 @@ Pick the engine and model in the chat's picker. The ⚙ button opens Settings: l
 | Claude Code | [Claude Code](https://claude.com/claude-code) installed and signed in once (`claude` in a terminal) | Your Claude subscription |
 | OpenCode (beta) | [OpenCode](https://opencode.ai) installed | Whatever OpenCode is signed in to, including its free models |
 | Claude API (beta) | A Claude API key | Per use, on that key |
-| OpenAI-style API (beta) | An address, a key and model names. Works with OpenAI, OpenRouter, Gemini's OpenAI endpoint, or a local server such as Ollama (no key needed) | Depends on the provider |
+| Gemini API (beta) | A Gemini API key, free from [Google AI Studio](https://aistudio.google.com/apikey) | Free within Google's limits, or per use if billing is on |
+| OpenAI-style API (beta) | An address, a key and model names. Works with OpenAI, OpenRouter, or a local server such as Ollama (no key needed) | Depends on the provider |
 
 Claude Code is the engine Blackbird is tested with end to end. The beta engines work in the checks but have had less real use.
 
 Every engine gets only Blackbird's own tools: page info, page text, page image, write, edit and delete a line, draw, and find and read files in the work folder. Claude Code runs with all its own tools turned off. OpenCode runs with its shell, file and web tools turned off.
+
+On a free Gemini key, start with 3.5 Flash-Lite. Each step the AI takes is one request, and Google gives Flash-Lite many more free requests a day than its other models; your own limits are in [AI Studio](https://aistudio.google.com/rate-limit). Blackbird waits by itself when the per-minute limit is reached. Google may use what you send on a free key to improve its products, so keep private PDFs off it.
 
 API keys are encrypted with Windows' own per-user encryption (Electron `safeStorage`). They are sent only to the API you chose. The app's page can see whether a key is saved, never the key itself.
 
