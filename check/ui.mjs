@@ -35,8 +35,8 @@ try {
 
   // LINES: add a line, type in it, the page redraws
   // Windows drags the window instead of clicking when a drag strip comes later in the page than the button on it
-  assert.ok(await w.evaluate(() => [...document.querySelectorAll('.key')].every(k => [...document.querySelectorAll('.chead')].every(c => c.compareDocumentPosition(k) & 4))), 'Chat / Lines must come after .chead');
-  assert.ok(await w.isVisible('#chat .hint .bird canvas'), 'the mascot is in an empty chat');
+  assert.ok(await w.evaluate(() => [...document.querySelectorAll('.key')].every(k => [...document.querySelectorAll('#chat .chead')].every(c => c.compareDocumentPosition(k) & 4))), 'Chat / Lines must come after .chead');
+  assert.ok(await w.isVisible('#chat .chatw:not([hidden]) .hint .bird canvas'), 'the mascot is in an empty chat');
   // no line yet: only the chat, no switch; + adds the first line by hand and the switch comes with it
   assert.ok(!(await w.isVisible('.keys')), 'no Chat / Lines switch before the first line');
   await w.click('.more + .dd:visible'); await w.click('.ddmenu button >> text=Add a line by hand'); await w.waitForSelector('.lrow textarea:focus');
@@ -244,12 +244,12 @@ try {
 
   // back to CHAT: an earlier chat comes back from the history list, New chat empties it, both are saved
   await w.click('#act [data-v="files"]'); await w.keyboard.press('Control+1');
-  assert.ok(await w.isVisible('.box textarea') && !(await w.isVisible('#handMain')) && await w.isVisible('#openList .tab'));
+  assert.ok(await w.isVisible('#chat .box textarea:visible') && !(await w.isVisible('#handMain')) && await w.isVisible('#openList .tab'));
   await w.evaluate(() => { const t = window.__bb.cur(); t.chats.push({ cid: 'x', sid: null, title: 'Old one', at: 1, log: [{ kind: 'you', text: 'hello' }, { kind: 'text', text: 'hi **back**' }, { kind: 'tool', id: 't1', name: 'write_line', input: { page: 1, text: 'x = 3' } }, { kind: 'text', text: 'Wrote `x = 3` on page 1.' }, { kind: 'done', ok: true }] }); t.chat.setHist(t.chats, null); });
-  await w.click('.chead [data-a="hist"]'); await w.fill('.hpop input', 'zzz'); assert.match(await w.textContent('.hpop'), /No chat matches/);
-  await w.fill('.hpop input', ''); await w.screenshot({ path: join(shots, 'blackbird-history.png') });
-  await w.fill('.hpop input', 'old'); await w.click('.hpop button:has-text("Old one")');
-  assert.ok(await w.isHidden('.hpop'), 'history should close after a pick'); assert.strictEqual(await w.textContent('.chead .ctitle'), 'Old one');
+  await w.click('#chat .chead [data-a="hist"]:visible'); await w.fill('#chat .hpop input:visible', 'zzz'); assert.match(await w.textContent('#chat .chatw:not([hidden]) .hpop'), /No chat matches/);
+  await w.fill('#chat .hpop input:visible', ''); await w.screenshot({ path: join(shots, 'blackbird-history.png') });
+  await w.fill('#chat .hpop input:visible', 'old'); await w.click('.hpop button:has-text("Old one")');
+  assert.ok(await w.isHidden('#chat .chatw:not([hidden]) .hpop'), 'history should close after a pick'); assert.strictEqual(await w.textContent('#chat .chatw:not([hidden]) .ctitle'), 'Old one');
   await w.screenshot({ path: join(shots, 'blackbird-chat.png') });
   // tooltip bubble: shows the title, hides the native one, puts the title back on leave
   // (your own mouse passing over the test window can take the bubble: then hover again)
@@ -258,26 +258,29 @@ try {
   assert.strictEqual(await w.getAttribute('#save', 'title'), null, 'native tooltip should be off while the bubble shows');
   await w.screenshot({ path: join(shots, 'blackbird-tip.png') });
   await w.mouse.move(5, 500); assert.ok(await w.isHidden('.tip')); assert.match(await w.getAttribute('#save', 'title'), /^Export the PDF/);
-  assert.strictEqual(await w.textContent('#chat .you'), 'hello'); assert.match(await w.innerHTML('#chat .ai'), /<b>back<\/b>|<strong>back<\/strong>/);
-  await w.click('#chat .ai .copy'); await w.waitForSelector('#chat .ai .copy [href="#i-check"]'); assert.match(await w.evaluate(() => navigator.clipboard.readText()), /\*\*back\*\*/, 'Copy takes the reply as written');
-  await w.click('.chead [data-a="new"]'); assert.strictEqual(await w.locator('#chat .you').count(), 0, 'New chat should be empty');
+  assert.strictEqual(await w.textContent('#chat .chatw:not([hidden]) .you'), 'hello'); assert.match(await w.innerHTML('#chat .chatw:not([hidden]) .ai'), /<b>back<\/b>|<strong>back<\/strong>/);
+  await w.click('#chat .chatw:not([hidden]) .ai .copy'); await w.waitForSelector('#chat .chatw:not([hidden]) .ai .copy [href="#i-check"]'); assert.match(await w.evaluate(() => navigator.clipboard.readText()), /\*\*back\*\*/, 'Copy takes the reply as written');
+  await w.click('#chat .chead [data-a="new"]:visible'); assert.strictEqual(await w.locator('#chat .chatw:not([hidden]) .you').count(), 0, 'New chat should be empty');
   await w.waitForTimeout(500);
   const saved = JSON.parse(readFileSync(join(dir, 'docs', readdirSync(join(dir, 'docs'))[0]), 'utf8'));
   assert.strictEqual(saved.chats[0].title, 'Old one'); assert.strictEqual(saved.cid, null);
 
   // AI settings: a Claude key and an OpenAI-style model show up in the picker; the key is stored encrypted
-  await w.click('.chead [data-a="ai"]'); assert.ok(await w.isVisible('#aiSet')); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-ai.png') });
-  await w.fill('#kA', 'sk-ant-PLAINTEXT-TEST'); await w.fill('#kG', 'AIzaPLAINTEXT'); await w.fill('#kM', 'llama3.2, qwen3'); await w.fill('#kBase', 'http://127.0.0.1:9/v1'); await w.click('#kSave');
+  await w.click('#chat .chead [data-a="ai"]:visible'); assert.ok(await w.isVisible('#aiSet')); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-ai.png') });
+  const keys = await app.evaluate(({ safeStorage }) => safeStorage.isEncryptionAvailable()); if (!keys) console.log('no key storage here (Linux): saving keys is not checked');
+  if (keys) { await w.fill('#kA', 'sk-ant-PLAINTEXT-TEST'); await w.fill('#kG', 'AIzaPLAINTEXT'); } await w.fill('#kM', 'llama3.2, qwen3'); await w.fill('#kBase', 'http://127.0.0.1:9/v1'); await w.click('#kSave');
   await w.waitForFunction(() => !document.getElementById('aiSet').open);
-  await w.click('#chat [data-k="bb-ai"] + .dd:visible'); const opts = await w.locator('.ddmenu button').allTextContents();
-  assert.ok(opts.some(o => /Claude API · Sonnet 5\.5/.test(o)) && opts.some(o => /Gemini API · 3\.5 Flash-Lite/.test(o)) && opts.some(o => /API · qwen3/.test(o)), 'picker: ' + opts.join(' | '));
+  await w.click('#chat .chatw:not([hidden]) [data-k="bb-ai"] + .dd:visible'); const opts = await w.locator('.ddmenu button').allTextContents();
+  assert.ok((!keys || opts.some(o => /Claude API · Sonnet 5\.5/.test(o)) && opts.some(o => /Gemini API · 3\.5 Flash-Lite/.test(o))) && opts.some(o => /API · qwen3/.test(o)), 'picker: ' + opts.join(' | '));
   await w.click('.ddmenu button:has-text("API · qwen3")');
-  assert.strictEqual(await w.locator('#chat [data-k="bb-effort"] + .dd').isHidden(), true, 'effort is a Claude Code setting only');
-  const aiFile = readFileSync(join(dir, 'ai.json'), 'utf8');
-  assert.ok(!aiFile.includes('PLAINTEXT') && JSON.parse(aiFile).anthropic && JSON.parse(aiFile).gemini, 'key not encrypted on disk');
-  await w.click('.chead [data-a="ai"]'); await w.click('[data-rm="kA"]'); await w.click('#kSave');
-  await w.waitForFunction(() => !document.getElementById('aiSet').open);
-  assert.ok(!JSON.parse(readFileSync(join(dir, 'ai.json'), 'utf8')).anthropic, 'Remove did not remove the key');
+  assert.strictEqual(await w.locator('#chat .chatw:not([hidden]) [data-k="bb-effort"] + .dd').isHidden(), true, 'effort is a Claude Code setting only');
+  if (keys) {
+    const aiFile = readFileSync(join(dir, 'ai.json'), 'utf8');
+    assert.ok(!aiFile.includes('PLAINTEXT') && JSON.parse(aiFile).anthropic && JSON.parse(aiFile).gemini, 'key not encrypted on disk');
+    await w.click('#chat .chead [data-a="ai"]:visible'); await w.click('[data-rm="kA"]'); await w.click('#kSave');
+    await w.waitForFunction(() => !document.getElementById('aiSet').open);
+    assert.ok(!JSON.parse(readFileSync(join(dir, 'ai.json'), 'utf8')).anthropic, 'Remove did not remove the key');
+  }
   // Settings: TH translates the app and EN puts the English back
   await w.click('#aiBtn'); assert.ok(await w.isVisible('#langSel + .dd'));
   // plain: text in Settings does not light up on hover; two-line notes keep line 2 shorter than line 1
@@ -293,26 +296,22 @@ try {
   assert.strictEqual(await w.textContent('.setmain h1'), 'Settings'); assert.strictEqual(await w.getAttribute('#save', 'title'), 'Export the PDF with your handwriting (Ctrl+S)');
   await w.click('#langSel + .dd'); await w.click('.ddmenu [data-v="th"]'); await w.keyboard.press('Escape'); await w.screenshot({ path: join(shots, 'blackbird-th.png') });
   await w.evaluate(() => bbPrefs.lang('en'));
-  await w.fill('.box textarea', 'hi'); await w.press('.box textarea', 'Enter'); // a local model that is not running: a clear error, no crash
-  await w.waitForSelector('#chat .err', { timeout: 20000 });
-  assert.match(await w.textContent('#chat .err span'), /cannot reach your AI server/, 'the error is in plain words');
-  assert.match(await w.textContent('#chat .err small'), /127\.0\.0\.1:9/, 'the raw error is kept underneath');
-  await w.locator('#chat .log').screenshot({ path: join(shots, 'blackbird-error.png') });
-  await w.click('#chat .err .btn'); assert.ok(await w.isVisible('#aiSet'), 'the fix button opens AI settings'); await w.keyboard.press('Escape');
+  await w.fill('#chat .box textarea:visible', 'hi'); await w.press('#chat .box textarea:visible', 'Enter'); // a local model that is not running: a clear error, no crash
+  await w.waitForSelector('#chat .chatw:not([hidden]) .err', { timeout: 20000 });
+  assert.match(await w.textContent('#chat .chatw:not([hidden]) .err span'), /cannot reach your AI server/, 'the error is in plain words');
+  assert.match(await w.textContent('#chat .chatw:not([hidden]) .err small'), /127\.0\.0\.1:9/, 'the raw error is kept underneath');
+  await w.locator('#chat .chatw:not([hidden]) .log').screenshot({ path: join(shots, 'blackbird-error.png') });
+  await w.click('#chat .chatw:not([hidden]) .err .btn'); assert.ok(await w.isVisible('#aiSet'), 'the fix button opens AI settings'); await w.keyboard.press('Escape');
   // a failure with no message of its own shows as a red note at the bottom
   await w.evaluate(() => { Promise.reject(new Error('Disk full')); }); await w.waitForSelector('.toast.bad');
   assert.strictEqual(await w.textContent('.toast'), 'Disk full'); await w.click('.toast'); errs.length = 0;
   // start page: closing the last PDF shows it under Recent, and a click opens it again
   await w.keyboard.press('Control+w'); await w.waitForSelector('#recent .rrow');
-  assert.match(await w.textContent('#chatNone'), /Drop PDFs or a folder here/, 'empty chat panel says what to do');
-  await w.click('#act [data-v="hand"]'); await w.hover('#chatNone .link'); await w.locator('#right').screenshot({ path: join(shots, 'blackbird-nodoc.png') });
-  const yChat = (await w.locator('#chatNone .link').first().boundingBox()).y; await w.keyboard.press('Control+2');
-  assert.strictEqual((await w.locator('#lineList .link').first().boundingBox()).y, yChat, 'Chat and Lines say "Open a PDF first" at the same height');
-  await w.locator('#right').screenshot({ path: join(shots, 'blackbird-nodoc-lines.png') }); await w.click('.keys [data-p="chat"]'); await w.click('#act [data-v="files"]');
+  assert.strictEqual(await w.textContent('.ask:visible'), 'What are we working on?', 'no PDF: the start page is a chat'); await w.screenshot({ path: join(shots, 'blackbird-nodoc.png') });
   assert.match(await w.textContent('#recent .rrow'), /\.pdf/);
   // the mascot: a click makes it hop, then it lands again
-  const birdUp = () => w.evaluate(() => +(/translateY\((-?\d+)px/.exec(document.querySelector('#bird canvas').style.transform)?.[1] ?? 0));
-  await w.click('#bird'); await w.waitForFunction(() => /translateY\(-[1-9]/.test(document.querySelector('#bird canvas').style.transform)); await w.waitForTimeout(900); assert.ok(await birdUp() === 0, 'the bird lands');
+  const birdUp = () => w.evaluate(() => +(/translateY\((-?\d+)px/.exec(document.querySelector('#chat .chatw:not([hidden]) .hbird canvas').style.transform)?.[1] ?? 0));
+  await w.click('.hbird:visible'); await w.waitForFunction(() => /translateY\(-[1-9]/.test(document.querySelector('#chat .chatw:not([hidden]) .hbird canvas').style.transform)); await w.waitForTimeout(900); assert.ok(await birdUp() === 0, 'the bird lands');
   await w.click('#recent .rrow .rname'); await w.waitForFunction(() => window.__bb.cur());
   assert.match(await w.evaluate(() => bb.openRecent('C:/Windows/win.ini').then(() => '', e => e.message)), /not in the recent list/);
   assert.deepStrictEqual(errs, []);

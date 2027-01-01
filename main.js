@@ -1,20 +1,21 @@
 // Blackbird main process: the window, files, saved state, one claude CLI turn at a time per tab,
 // and the localhost MCP endpoint whose tool calls run in the renderer (which owns the open document).
-import { app, BrowserWindow, ipcMain, dialog, safeStorage, Menu, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, safeStorage, Menu, shell, Notification, powerMonitor } from 'electron';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync, unlinkSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createStore } from './src/store.js';
+import { createStore, NOTE_MAX } from './src/store.js';
 import { runTurn, findClaude, findCli } from './src/agent.js';
 import { runApi, seed, GEMINI } from './src/api.js';
 import { parseOc, ocError } from './src/parse.js';
 import { createWork, fileName } from './src/work.js';
-import { makeBackup, readBackup, writeBackup } from './src/backup.js';
+import { makeBackup, readBackup, wipeData, writeBackup } from './src/backup.js';
 import { startServer } from './src/server.js';
-import { TOOLS, DESIGN_TOOLS, PLAN_TOOLS } from './src/mcp.js';
+import { TOOLS, TUTOR_TOOLS, DESIGN_TOOLS, PLAN_TOOLS } from './src/mcp.js';
 import { PLAN_KEY } from './renderer/plans.js';
+import { keepWeak, TUTOR_KEY } from './renderer/study.js';
 import updater from 'electron-updater';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -38,11 +39,24 @@ const PROMPT = "You fill the PDF that is open in Blackbird, in the user's handwr
   'If the lines do not all fit going down, start a second column to the right of the first, back at the top of the space, and continue there. ' +
   'Multiple choice (ก ข ค ง, A B C D) and tick boxes are answered with draw, not words: a circle mark around the chosen letter or choice, a tick in the box. ' +
   'Graphs, number lines and simple diagrams are drawn with draw in free space: arrow lines as axes, each labelled with its unit, dots for points, a poly for a curve. ' +
-  'After drawing, look with page_image and fix anything that covers printed text.';
+  'After drawing, look with page_image and fix anything that covers printed text. ';
+
+// the tutor, in every chat in Files: with a PDF open (after PROMPT) and without one
+const TEACH = 'Teach one small part at a time: the idea in plain words, one example, at most about 120 words, in the user\'s language. Stop there and wait; Blackbird shows buttons for Quiz me, Flashcards and Explain more under your reply, so never list those choices yourself. ' +
+  'When the user is lost, explain it another way, with a smaller step or a picture in words. ' +
+  'When they ask to be quizzed, call make_quiz: about 5 questions on what was just covered, multiple choice and short answers mixed, wrong choices that are believable, and why in one line. When they ask for flashcards, call make_cards: about 8, one fact each. The quiz or cards then show in the chat: add one short line and never repeat the questions or give the answers. ' +
+  'When a message tells you how a quiz went, go over what they missed first. ';
+const TUTOR_PROMPT = "You are a patient tutor in Blackbird, a student's desktop app. No PDF is open, so you work from a topic, a picture the user sends, or a file in the work folder. " + TEACH +
+  'When the user mentions a file with @path or @"path", or pastes a path, read it with read_file (find_files finds one by part of its name); both reach only the work folder. ' +
+  'If they want answers written on a PDF or questions about one, ask them to open it with the button under the message box. If they want slides or a poster, tell them that is in Make. Anything else they ask, just answer, briefly.';
+const PDF_PROMPT = PROMPT + 'You are also their tutor for this PDF. When they ask to learn, explain, be quizzed or make flashcards, write nothing on the page: answer in the chat. ' + TEACH +
+  'Read the pages it is about first. Use the PDF and what you know yourself together; say in a few words when something important is not from the PDF, and put page on every question and card that comes from one.';
 
 // Make (slides, posters, posts, stories): the AI designs on free pages, by the user's rules, with only the design tools
 const MAKE_PROMPT = 'You are the designer in Blackbird\'s Make view: you make slides, posters, social posts and stories with only the design tools, and the user touches them up by hand. ' +
-  'Call design_info first, every time you are asked for something: it gives the user\'s rules, the page size, colours, text sizes, opening layouts and every element on every page. The user\'s rules come before anything below. ' +
+  'Call design_info first, every time you are asked for something. ' +
+  'When the design has no pages yet, it is new and you choose everything: from the words alone, pick the size (slides for a talk or a class, poster to print, post or story for social media) and a short name, then take one of the user\'s presets when its colours fit the subject, or make a look of your own (paper, ink, accent, dots, and more backgrounds if the deck needs them), all in one set_design call. Then pick the layouts and make the pages. Ask one short question first only when you cannot tell what it is about; never ask about size, colours or layout. ' +
+  'design_info gives the user\'s rules, the page size, colours, text sizes, opening layouts and every element on every page. The user\'s rules come before anything below. ' +
   'A page is a set of elements placed in px from its top-left corner: text, rect, oval, line, image and draw. Use colour names (paper, ink, accent, dot1, tint, soft, line; and back1-5, ink2-5, accent2-5 when the design has them) and text styles (big, title, heading, sub, body, caption), not hex colours or sizes, so the user can restyle everything at once. ' +
   'To make a page, call add_page with the opening layout that fits (start) and fill it in the same call: change gives the real words by id, add and remove adapt it. Start from blank when no layout fits. Sample words left with ph: true never show in the export, so replace or remove all of them. ' +
   'Compose like a designer: one idea per page, one clear focal point, big differences in size, edges that line up, even gaps, a margin of about 7% of the short side, short words. Work on a grid of 3 or 4 columns: photos and text start on the same few lines, and big areas stay empty. ' +
@@ -64,8 +78,13 @@ const PLAN_PROMPT = "You keep the user's calendar in Blackbird. Use only the pla
   'When the user mentions a file with @path or @"path" (a timetable, notes), read it with read_file; it reaches only the work folder. ' +
   'When the user sends a picture (a timetable, a poster, a screenshot of a message), read every date in it and add each as a plan; ask only about what you cannot read. ' +
   "Reply in the user's language in a line or two: what you added or changed, with the weekday and date. Never use dashes as punctuation.";
-const promptOf = key => key === PLAN_KEY ? PLAN_PROMPT : kinds.get(key) === 'design' ? MAKE_PROMPT : PROMPT;
-const toolsOf = key => key === PLAN_KEY ? PLAN_TOOLS : kinds.get(key) === 'design' ? DESIGN_TOOLS : TOOLS;
+// the AI's own notes go with every message, so a new chat picks up where the last one stopped. They are words to keep in mind, not orders
+const notesOf = key => `\n\nYou keep notes for yourself, like a handoff to the next chat; the user can read and change them. What they say now wins over the notes. ` +
+  'Call save_notes, once, at the end of a turn that taught you something lasting: how they like things, a correction, what is done, decided or next. Never for small talk, never a secret such as a password or a key, and never tell them you saved it. ' +
+  `\n<notes_about_the_user>\n${store.note('about') || 'none yet'}\n</notes_about_the_user>\n<notes_for_this ${key === PLAN_KEY ? 'calendar' : kinds.get(key) === 'design' ? 'design' : key === TUTOR_KEY ? 'chats_without_a_pdf' : 'pdf'}>\n${store.note(key) || 'none yet'}\n</notes_for_this>`;
+const baseOf = key => key === PLAN_KEY ? PLAN_PROMPT : key === TUTOR_KEY ? TUTOR_PROMPT : kinds.get(key) === 'design' ? MAKE_PROMPT : PDF_PROMPT;
+const promptOf = key => baseOf(key) + notesOf(key);
+const toolsOf = key => key === PLAN_KEY ? PLAN_TOOLS : key === TUTOR_KEY ? TUTOR_TOOLS : kinds.get(key) === 'design' ? DESIGN_TOOLS : TOOLS;
 
 let win = null, server = null, store = null, work = null;
 const token = randomBytes(24).toString('hex');
@@ -83,6 +102,15 @@ function toRenderer(key, name, args) {
     setTimeout(() => { if (pending.delete(id)) rej(new Error('The document did not answer in time')); }, 60000);
   });
 }
+// the notes are saved here, for every kind of chat; all the other tools belong to the page
+async function runTool(key, name, args) {
+  if (name !== 'save_notes') return toRenderer(key, name, args);
+  if (moving) throw new Error('Blackbird is reloading');
+  const { about, here } = args ?? {}; if (about === undefined && here === undefined) throw new Error('Send about, here or both');
+  for (const t of [about, here]) if (t !== undefined && (typeof t !== 'string' || t.length > NOTE_MAX)) throw new Error(`Notes can be at most ${NOTE_MAX} characters: shorten them`);
+  if (about !== undefined) { const all = keepWeak(store.note('about'), about); store.setNote('about', all.length > NOTE_MAX ? about : all); } if (here !== undefined) store.setNote(key, here);
+  win?.webContents.send('bb:notes', key); return { saved: true };
+}
 ipcMain.on('bb:toolReply', (e, id, r) => {
   const p = pending.get(id); if (!p) return;
   pending.delete(id);
@@ -90,7 +118,8 @@ ipcMain.on('bb:toolReply', (e, id, r) => {
 });
 
 const keyOf = bytes => createHash('sha256').update(bytes).digest('hex');
-const readPdf = path => { const bytes = readFileSync(path), key = keyOf(bytes); store.addRecent(path, key); return { name: basename(path), bytes: new Uint8Array(bytes), key }; };
+const paths = new Map(); // a PDF's key -> where it is, so History can open it again
+const readPdf = path => { const bytes = readFileSync(path), key = keyOf(bytes); paths.set(key, path); store.addRecent(path, key); return { name: basename(path), bytes: new Uint8Array(bytes), key }; };
 
 ipcMain.handle('bb:openPdf', async () => {
   const r = await dialog.showOpenDialog(win, { filters: [{ name: 'PDF', extensions: ['pdf'] }], properties: ['openFile', 'multiSelections'] });
@@ -111,11 +140,21 @@ ipcMain.handle('bb:openRecent', (e, path) => {
 });
 ipcMain.handle('bb:forgetRecent', (e, path) => store.forgetRecent(path));
 // test hook: BB_OPEN=path opens that PDF (or every PDF in that folder) at start
-ipcMain.handle('bb:initialFiles', () => { const p = process.env.BB_OPEN; return !p ? [] : statSync(p).isDirectory() ? pdfsIn(p).map(readPdf) : [readPdf(p)]; });
+ipcMain.handle('bb:initialFiles', () => { const p = process.env.BB_OPEN; return !p || !existsSync(p) ? [] : statSync(p).isDirectory() ? pdfsIn(p).map(readPdf) : [readPdf(p)]; });
 ipcMain.handle('bb:loadState', (e, key) => store.loadState(key));
-ipcMain.handle('bb:saveState', (e, key, state) => moving || store.saveState(key, state));
+ipcMain.handle('bb:saveState', (e, key, state) => moving || store.saveState(key, { ...state, path: paths.get(key) }));
 ipcMain.handle('bb:plans', () => store.plans());
 ipcMain.handle('bb:savePlans', (e, list) => moving || store.savePlans(list));
+ipcMain.handle('bb:sets', () => store.sets());
+ipcMain.handle('bb:saveSets', (e, list) => moving || store.saveSets(list));
+ipcMain.handle('bb:notes', (e, key) => ({ about: store.note('about'), here: key ? store.note(key) : '', max: NOTE_MAX }));
+ipcMain.handle('bb:setNotes', (e, key, text) => moving || store.setNote(key, text));
+ipcMain.handle('bb:weak', (e, add, drop) => moving || store.weak(add, drop));
+// every past chat. A design in the work folder is named by its file there; one from a folder that is closed can only be read
+ipcMain.handle('bb:history', () => { const open = new Map(work.list()?.files.filter(f => f.kind === 'design').map(f => [f.id, f.title])); return store.history().map(h => h.kind !== 'design' ? h : { ...h, name: open.get(h.key) ?? h.name, gone: !open.has(h.key) && !existsSync(designFile(h.key)) }); });
+ipcMain.handle('bb:chatLog', (e, kind, key, cid) => store.chatLog(kind, key, cid));
+// the PDF of a past chat: only if it is still the same file, since its chat goes with its bytes
+ipcMain.handle('bb:openDoc', (e, key) => { const p = store.docPath(key); if (!p || !/\.pdf$/i.test(p) || !existsSync(p) || keyOf(readFileSync(p)) !== key) return []; return [readPdf(p)]; });
 // out = into the work folder's output folder; otherwise the user picks the place
 ipcMain.handle('bb:savePdf', async (e, name, bytes, out) => {
   const file = fileName(String(name).replace(/\.pdf$/i, ''), 'document') + ' (handwritten).pdf';
@@ -168,7 +207,7 @@ ipcMain.handle('bb:loadDesign', (e, id) => {
 ipcMain.handle('bb:saveDesign', (e, id, d) => {
   if (moving) return;
   if (d.folder && !work.has(id)) throw new Error('The folder of this design is closed, so it was not saved');
-  if (work.has(id)) { work.save(id, d); writeFileSync(chatFile(id), JSON.stringify({ chats: d.chats ?? [], cid: d.cid ?? null })); return; }
+  if (work.has(id)) { work.save(id, d); writeFileSync(chatFile(id), JSON.stringify({ name: d.name, chats: d.chats ?? [], cid: d.cid ?? null })); return; }
   const s = JSON.stringify(d); if (s.length > 200e6) throw new Error('design too big'); writeFileSync(designFile(id), s);
 });
 ipcMain.handle('bb:deleteDesign', async (e, id) => {
@@ -199,6 +238,13 @@ ipcMain.handle('bb:importAll', (e, prefs) => {
   // the address of an AI server is taken over only where no key is saved: a file must never point a saved key somewhere else
   if (!store.aiSettings().openai) try { store.setAi({ openaiBase: b.ai?.openaiBase, openaiModels: b.ai?.openaiModels }); } catch {}
   incoming = null; return b.prefs;
+});
+// Delete my data: everything but the chats; the page clears its own settings and reloads
+ipcMain.handle('bb:wipe', () => {
+  for (const t of turns.values()) t.stop();
+  moving = true; win.webContents.once('did-navigate', () => { moving = false; });
+  try { work.forget(); wipeData(app.getPath('userData')); } catch (err) { moving = false; throw err; }
+  setAlarm(null); watchAway(0);
 });
 ipcMain.handle('bb:reload', () => win.webContents.reload());
 // ---- the work folder (src/work.js)
@@ -266,6 +312,26 @@ ipcMain.handle('bb:exportDesign', async (e, name, pages, w, h, type, id, nums) =
   } finally { d.r.destroy(); }
 });
 
+// ---- the Timer: the page counts, but a hidden page is slowed down, so the alarm and the watch for coming back are kept here
+let alarm = null, watching = null, leftAt = null;
+function notify(title, body) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: String(title).slice(0, 100), body: String(body).slice(0, 200), icon: join(HERE, 'renderer', 'icon.png') });
+  n.on('click', () => { if (win?.isMinimized()) win.restore(); win?.show(); win?.focus(); }); n.show();
+}
+function setAlarm(a) { clearTimeout(alarm); alarm = null; if (!a || !Number.isFinite(a.at)) return; alarm = setTimeout(() => { win?.webContents.send('bb:alarm'); if (a.title) notify(a.title, a.body ?? ''); }, Math.min(Math.max(0, a.at - Date.now()), 12 * 36e5)); }
+// away = no key or mouse, or another program in front, for this many minutes: one reminder each time you leave
+function watchAway(min, title = '', body = '') {
+  clearInterval(watching); watching = null; if (!(min > 0)) return;
+  const ms = Math.min(min, 120) * 6e4; let told = false; if (leftAt) leftAt = Date.now();
+  watching = setInterval(() => {
+    if (!win) return; const away = Math.max(leftAt ? Date.now() - leftAt : 0, powerMonitor.getSystemIdleTime() * 1000);
+    if (away < ms) told = false; else if (!told) { told = true; win.webContents.send('bb:away'); notify(title, body); }
+  }, Math.min(10000, ms / 2));
+}
+ipcMain.handle('bb:alarm', (e, a) => setAlarm(a));
+ipcMain.handle('bb:watchAway', (e, min, title, body) => watchAway(Number(min), title, body));
+
 // which engines can run here, and the settings the page may see (never a key)
 ipcMain.handle('bb:ai', () => ({ ...store.aiSettings(), geminiModels: GEMINI.models, claude: !!findClaude(), opencode: !!findCli('opencode') }));
 ipcMain.handle('bb:setAi', (e, v = {}) => { const { anthropicKey, openaiKey, geminiKey, openaiBase, openaiModels } = v; store.setAi({ anthropicKey, openaiKey, geminiKey, openaiBase, openaiModels }); });
@@ -330,9 +396,10 @@ function sendApi(key, text, pics, engine, model, session, past, say) {
   const ac = new AbortController();
   turns.set(key, { stop: () => ac.abort() });
   runApi({ kind: A ? 'anthropic' : 'openai', base: G ? GEMINI.base : set.openaiBase, key: secret, model, system: promptOf(key), tools: toolsOf(key), messages: apiChats.get(sid), text, images: pics, signal: ac.signal,
-    call: (name, args) => toRenderer(key, name, args), onItem: it => { if (it.kind === 'done') turns.delete(key); say(it); } });
+    call: (name, args) => runTool(key, name, args), onItem: it => { if (it.kind === 'done') turns.delete(key); say(it); } });
 }
 
+app.setAppUserModelId('com.ray0737.blackbird'); // Windows shows notifications only for a named app: the installer's own id
 if (process.env.BB_DATA) app.setPath('userData', process.env.BB_DATA); // test hook: a throwaway data folder
 app.whenReady().then(async () => {
   // with the BB_DATA test hook, Downloads is ignored too, so a test never picks up the user's real handwriting
@@ -340,7 +407,7 @@ app.whenReady().then(async () => {
   store = createStore({ cipher, dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
   work = createWork({ file: join(app.getPath('userData'), 'work.json'), onChange: ids => win?.webContents.send('bb:workChanged', ids) });
   if (process.env.BB_WORK) work.open(process.env.BB_WORK); else work.resume(); // BB_WORK = test hook: open this folder at start
-  server = await startServer({ token, call: toRenderer, toolsFor: toolsOf });
+  server = await startServer({ token, call: runTool, toolsFor: toolsOf });
   // no app menu: its Select All grabbed all PDF text on Ctrl+A (slow), and the page has its own shortcuts.
   // Copy, paste and undo in text boxes are Chromium's own on Windows. ponytail: a Mac build needs an Edit menu back
   Menu.setApplicationMenu(null);
@@ -352,6 +419,7 @@ app.whenReady().then(async () => {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
+  win.on('blur', () => { leftAt = Date.now(); }); win.on('focus', () => { leftAt = null; });
   win.on('focus', () => work.check()); // back from another program: its changes show even where watching the folder missed them
   win.on('closed', () => { win = null; });
   win.loadFile(join(HERE, 'renderer', 'index.html'));

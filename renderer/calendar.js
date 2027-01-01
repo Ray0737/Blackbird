@@ -13,7 +13,7 @@ const dot = k => `<i class="kdot" style="${fill([k])}"></i>`;
 const LONG = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
 const away = n => n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n > 0 ? `in ${n} days` : n === -1 ? 'Yesterday' : `${-n} days ago`;
 
-export function createPlanner({ main, chatBox, settings, files }) {
+export function createPlanner({ main, chatBox, settings, files, notes }) {
   const plans = [];
   // nothing is written before the saved plans are read: a failed read must never end in an empty file
   const ready = bb.plans().then(l => { plans.push(...l.flatMap(p => { try { return [{ id: p.id, ...checkPlan(p) }]; } catch { return []; } })); paint(); });
@@ -164,6 +164,7 @@ export function createPlanner({ main, chatBox, settings, files }) {
   let saveT = 0; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => bb.saveState(PLAN_KEY, { lines: [], chats, cid }), 300); };
   const now = () => chats.find(c => c.cid === cid), open = id => { cid = id; chat.load(now()?.log ?? []); chat.setHist(chats, cid); };
   const chat = createChat(chatBox, {
+    notes,
     hint: 'Say what is coming, e.g. "Physics exam on 15 January at 9", or paste a picture of your timetable.',
     send: (text, opts) => {
       let c = now(); if (!c) { c = { cid: Date.now().toString(36), sid: null, title: text.replace(/\s+/g, ' ').slice(0, 48), at: Date.now(), log: [] }; chats.push(c); cid = c.cid; }
@@ -174,7 +175,7 @@ export function createPlanner({ main, chatBox, settings, files }) {
     more: () => [['New plan', () => edit()]],
   });
   open(null); chat.el.remove();
-  bb.loadState(PLAN_KEY).then(st => { chats = [...st.chats, ...chats]; if (!cid && chats.some(c => c.cid === st.cid)) open(st.cid); else chat.setHist(chats, cid); });
+  const loaded = bb.loadState(PLAN_KEY).then(st => { chats = [...st.chats, ...chats]; if (!cid && chats.some(c => c.cid === st.cid)) open(st.cid); else chat.setHist(chats, cid); });
 
   // a screenshot pasted anywhere in the Calendar goes to its chat
   addEventListener('paste', e => { if (!on || e.target.closest?.('input,textarea,dialog')) return; const f = [...e.clipboardData.files].filter(f => f.type.startsWith('image/')); if (f.length) { e.preventDefault(); chat.addPics(f); } });
@@ -185,6 +186,7 @@ export function createPlanner({ main, chatBox, settings, files }) {
   };
   return {
     chat,
+    async pick(id) { await loaded; if (turn) return turn.cid === id; open(id); save(); return true; }, // from History
     show(v) { if (v !== on) { on = v; if (v) { chatBox.append(chat.el); const l = chat.el.querySelector('.log'); l.scrollTop = l.scrollHeight; } else chat.el.remove(); } if (v) paint(); }, // in the page only while it shows,
     paint,
     async tool(name, args) { if (!Object.hasOwn(TOOLS, name)) throw new Error(`${name} is not a calendar tool`); await ready; return TOOLS[name](args ?? {}); },

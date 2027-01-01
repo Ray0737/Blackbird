@@ -6,6 +6,7 @@ An AI illustrator for anything you write or design: you chat, and it writes, dra
 
 - **Writing.** You draw your alphabet once. Then you open a PDF and ask, "answer all the questions on page 9". The AI reads the page, finds where each answer goes and writes it in your handwriting, with circles, ticks and simple graphs where they are needed. You can move, resize or change any line yourself, then save a normal PDF.
 - **Graphic design.** In Make, ask for slides, a poster, a post or a story and the AI designs the pages by your rules, on a page you can also edit by hand. Export as PDF or PNG.
+- **Studying.** Ask it to teach you something, from the PDF you have open or from nothing at all. It explains a small part, then quizzes you or makes flashcards, and what you miss comes back sooner.
 - **Automation.** The same handwriting engine runs without the window, as a command line tool and an MCP server, so Claude Code or another AI tool can fill PDFs (or a whole folder of them) for you.
 
 Blackbird is a desktop app (Electron) that runs on your own computer. Your handwriting and your documents stay on your machine.
@@ -15,6 +16,12 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 ## What it does
 
 - **Your handwriting.** In My handwriting you draw every letter: Thai (consonants, vowels, tone marks, digits), A–Z, a–z, bullets, symbols, Greek and math signs. You can draw several versions of a letter so the writing doesn't look stamped.
+- **Start by chatting.** Files opens as a chat: ask anything, with or without a PDF. Open or drop a PDF or a folder when you need one, and what you typed goes along.
+- **A tutor.** In every chat in Files. It explains one part at a time, then offers Quiz me, Flashcards, Explain more and Next part. With a PDF open it uses the PDF and what it knows, and each question links to its page.
+- **Exercises.** Every quiz and set of flashcards, with your scores. Questions you miss become cards. A card you forget comes back in ten minutes, one you know after 1, 3, 7, 14, then 30 days.
+- **Timer.** Pomodoro: 25 minutes of study, 5 of rest, a longer break after 4 rounds, all editable. It notifies you when to rest and when to come back, and reminds you when you stop using Blackbird in the middle of a round (with an off switch).
+- **History.** Every past chat in one list with a search: PDFs, designs, the Calendar and plain chats. If the PDF is gone you can still read the chat.
+- **AI notes.** What the AI keeps in mind, like a handoff file: about you (with your weak topics from quizzes) and about the PDF, design or chat you are in. The notebook icon over a chat opens them, and you can change anything.
 - **Chat that writes on the page.** Each PDF has its own chat and its own history. Past chats can be reopened from the history list.
 - **Math written properly.** `x^2`, `x_i` and `{top}/{bottom}` come out as raised and lowered letters and stacked fractions with a straight bar. Math, physics and chemistry answers follow a fixed layout: the given values, then one equation per line, then a one-line answer with its unit.
 - **Thai done right.** Vowels and tone marks are measured so they sit clear of the letter below them.
@@ -27,12 +34,13 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
   - Select several lines (Ctrl or Shift + click, a dragged box, or Ctrl+A), then move, resize or delete them together.
 - **Calendar.** The next year as squares, coloured by type (admission red, competition green, schoolwork yellow, the rest blue), with a countdown to the next plan and every plan below. Hover a day for its plans, click it to add one, or tell the chat beside it ("Physics exam on 15 January at 9"); it can also change and delete plans. A plan can come back every year, and can carry a checklist to tick off.
 - **Replies that read well.** Tables, nested lists, tick boxes, quotes, code and web links are drawn properly, and a button copies the reply.
-- **Move to another PC.** Settings, Your data: one file with your lines, handwriting, calendar, designs, rules and settings (see [Where your data lives](#where-your-data-lives)).
+- **Move to another PC.** Settings, Your data: one file with your lines, handwriting, calendar, designs, exercises, AI notes, rules and settings (see [Where your data lives](#where-your-data-lives)).
+- **Delete my data.** In the same place: deletes everything Blackbird keeps on this PC, API keys too. Only your chats stay.
 - **Pictures in the chat.** Paste a screenshot, drop a picture on the chat or add one from +, up to 5 a message, e.g. an exam timetable for the Calendar.
 - **Open a whole folder.** The folder button in the sidebar (or "Open a folder" on the start page) opens every PDF in a folder, listed in the sidebar by name (the first 50).
 - **Recent files.** The sidebar lists the last 12 PDFs you opened; hover one for its folder and line count. Click one to open it again.
 - **Make: slides, posters, posts and stories.** In the sidebar, under Files: a design canvas the AI works on and you touch up.
-  - **Start.** Pick slides (16:9), a poster (A4) or a post or story, say what it is for, choose a look and an opening layout (three cards, cover, one word, big number, dark photo, ruled rows, numbered list and more, or let the AI pick). "+ Page" asks the same for one page.
+  - **Start.** Say what it is for. The AI picks the size (slides 16:9, poster A4, post or story), one of your presets or a new look, and the layouts. "Start by hand" lets you pick the size and the first layout yourself (three cards, cover, one word, big number, dark photo, ruled rows, numbered list and more). "+ Page" adds one more page either way.
   - **Edit.** The panel beside the chat holds every colour, the font and a size for each text style, for this work only. Remove a colour you don't need, reset one thing or all of it, or save the look as your own preset. The page stays in view while you change it.
   - **Your rules.** Plain words the AI reads before it designs, e.g. "one idea per page, never use red". They live in Settings, under Design rules.
   - **Work in a folder.** Open a folder and it works like an editor: each design is a `.blackbird.json` file, your rules are `rules.md`, pictures come from `images/` and exports go to `output/`. Changes made by another program show up when you come back to the window. Nothing is uploaded or pushed anywhere.
@@ -128,6 +136,9 @@ Everything is in Electron's user-data folder (`%APPDATA%/blackbird` on Windows):
 
 - `handwriting.json`: your drawn letters.
 - `docs/<hash>.json`: the lines and chats for each PDF, keyed by a hash of the PDF's contents.
+- `docs/f11e5c4a.json`: the chats in Files that have no PDF.
+- `exercises.json`: quizzes and flashcards with scores.
+- `notes/about.md` and `notes/<key>.md`: the AI's notes.
 - `plans.json`: the Calendar's plans. Its chat is in `docs/ca1e0da5.json`.
 - `ai.json`: AI settings, with keys encrypted.
 - `designs/<id>.json`: Make designs that are not in a work folder, with their pages, images and chats.
@@ -160,7 +171,11 @@ renderer/
   hand.js          the handwriting engine (layout, math, Thai marks)
   hand-editor.js   the Hand panel
   calendar.js      the Calendar: the year, countdown, plans and its chat; plans.js its days and checks
-  make.js          the Make view: start, setup, the editor, the AI's tools
+  tutor.js         the chats in Files without a PDF; study.js the rules for quizzes and cards
+  exercises.js     the quiz and card player and the Exercises view
+  timer.js         the Timer; pomo.js its rules
+  history.js       every past chat; notes.js the AI's notes
+  make.js          the Make view: start, the editor, the AI's tools
   make-canvas.js   picking, dragging, typing and the bar over the page
   make-free.js     what can be on a page, the opening layouts, text styles; make-layouts.js formats and palettes; make.css the page style
   make-print.html  the hidden page that draws designs for export and for the AI's page_image
@@ -182,6 +197,7 @@ This writes `dist/Blackbird-Setup.exe` (electron-builder, NSIS), plus `latest.ym
 npm run check   # fast logic checks, no window: handwriting, math, documents, parsers, API loop, key storage
 npm run ui      # drives the real app with no AI: lines, selection, zoom, pages, Hand, chat history, AI settings
 npm run ui:make # the same for Make: a design in a folder, touch-ups, the AI's tools, exports, a small window
+npm run ui:study # the tutor, Exercises, Timer, History, notes and Delete my data, with a stand-in for Claude (not on Windows)
 npm run e2e     # one real Claude Code turn (uses your subscription)
 cd cli && npm run check   # the CLI and MCP server: page corners, text positions, writing, tools
 ```

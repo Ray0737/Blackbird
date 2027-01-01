@@ -3,6 +3,19 @@
 
 export const icon = (name, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
+// the sections of the sidebar fold: .sec[data-sec] with an h2 on top; what is folded is remembered
+const SHUT = 'bb-shut'; let shut; try { shut = new Set(JSON.parse(localStorage.getItem(SHUT)) ?? []); } catch { shut = new Set(); }
+export const foldBtn = k => `<button type="button" class="fold" data-fold="${k}" aria-expanded="${!shut.has(k)}" title="Fold or unfold" aria-label="Fold or unfold">${icon('down')}</button>`;
+export const isShut = k => shut.has(k);
+export function paintFolds() {
+  for (const s of document.querySelectorAll('.sec')) s.classList.toggle('shut', shut.has(s.dataset.sec));
+  for (const b of document.querySelectorAll('[data-fold]')) b.setAttribute('aria-expanded', !shut.has(b.dataset.fold));
+}
+addEventListener('click', e => {
+  const h = e.target.closest?.('.sec>h2,.shead'), k = e.target.closest?.('[data-fold]')?.dataset.fold ?? (h && !e.target.closest('button') ? h.querySelector('[data-fold]:not([hidden])')?.dataset.fold : null); if (!k) return;
+  if (!shut.delete(k)) shut.add(k); localStorage.setItem(SHUT, JSON.stringify([...shut])); paintFolds();
+});
+
 let openMenu = null;
 const closeMenu = () => { if (openMenu) { openMenu.menu.remove(); openMenu.btn.setAttribute('aria-expanded', 'false'); openMenu = null; } };
 addEventListener('pointerdown', e => { if (openMenu && !openMenu.menu.contains(e.target) && !openMenu.btn.contains(e.target)) closeMenu(); }, true);
@@ -156,7 +169,7 @@ export function exportPop({ title = 'Export', n, at = 1, types = null, folder = 
 const escT = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export function treeHTML(work, opened, { on = null, del = true } = {}) {
   const ICO = { dir: 'open', image: 'image', rules: 'rules', pdf: 'page', file: 'page' }, at = '<button data-a="mention" title="Mention in the chat" aria-label="Mention in the chat">@</button>';
-  return `<h2 class="wh"><span class="wl">Work folder</span><span title="${escT(work.path)}">${escT(work.name)}</span><button data-a="showdir" title="Show in File Explorer" aria-label="Show in File Explorer">${icon('export')}</button><button data-a="closedir" title="Close folder" aria-label="Close folder">${icon('x')}</button></h2>`
+  return `<h2 class="wh">${foldBtn('work')}<span class="wl">Work folder</span><span title="${escT(work.path)}">${escT(work.name)}</span><button data-a="showdir" title="Show in File Explorer" aria-label="Show in File Explorer">${icon('export')}</button><button data-a="closedir" title="Close folder" aria-label="Close folder">${icon('x')}</button></h2>`
     + (work.files.map(f => f.kind === 'design' ? `<div class="tab frow${f.id === on ? ' on' : ''}" style="--d:${f.depth}" data-id="${f.id}" data-rel="${escT(f.rel)}" data-kind="design" title="${escT(f.rel)}">${icon('design')}<span>${escT(f.title)}</span>${at}${del ? `<button data-a="del" title="Delete" aria-label="Delete ${escT(f.title)}">${icon('trash')}</button>` : ''}</div>`
       : `<div class="tab frow" style="--d:${f.depth}" data-rel="${escT(f.rel)}" data-kind="${f.kind}" title="${escT(f.rel)}"${f.kind === 'image' ? ' draggable="true"' : ''}>${icon(f.kind === 'dir' ? opened.has(f.rel) ? 'down' : 'next' : ICO[f.kind])}<span>${escT(f.name)}</span>${at}</div>`).join('') || '<p class="none">This folder is empty</p>');
 }

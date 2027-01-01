@@ -5,7 +5,7 @@
 @font-face{font-family:"LINE Seed";src:url(fonts/lineseedsansth_bd.woff2) format("woff2");font-weight:700}
 :root{
   --bg:#191918;--panel:#191918;--base:#191918;--side:#1f1f1e;--raise:#1f1f1e;--hover:#2b2b29;--box:#30302e;--pick:#3b3b39;
-  --line:#2c2c2a;--line2:#3b3b39;--fg:#f5f4ef;--dim:#a09e96;--mute:#8b8981;--blue:#8fb8e0;--red:#e5685f;
+  --line:#2c2c2a;--line2:#3b3b39;--fg:#f5f4ef;--dim:#a09e96;--mute:#8b8981;--blue:#8fb8e0;--red:#e5685f;--green:#7cc8a4;
   --chat:420px;--top:42px;
   --mono:Consolas,ui-monospace,monospace; /* code only */
   /* roles: --acc fills the one main button, --on is text on it, --hi its hover; --well is an inset (letter cards, code) */
@@ -20,8 +20,8 @@ b,strong,h1,h2,h3,h4{font-weight:400}
 button,select,textarea,input{font:inherit;color:inherit}
 :focus-visible{outline:0}
 /* keyboard focus: a lighter fill and an underline, never an outline */
-:is(.btn,.dd,.nrow,.key,.link,.toggle,.seg button,.tab button,.wh button,.way,.st,.pal):focus-visible{text-decoration:underline;text-underline-offset:4px}
-:is(.btn,.nrow,.key,.tab button,.wh button,.way):focus-visible{background-color:var(--pick)}
+:is(.btn,.dd,.nrow,.key,.link,.toggle,.seg button,.tab button,.wh button,.st,.pal):focus-visible{text-decoration:underline;text-underline-offset:4px}
+:is(.btn,.nrow,.key,.tab button,.wh button):focus-visible{background-color:var(--pick)}
 ::selection{background:#8fb8e04d}
 ::-webkit-scrollbar{width:8px;height:8px}
 ::-webkit-scrollbar-thumb{background:var(--line)}
@@ -141,12 +141,20 @@ dialog.pop .err{margin:0 0 12px}
 #aiBtn{margin:8px 0 0}
 #side{flex:1;min-height:0;display:flex;flex-direction:column;margin:0 -8px;overflow:hidden}
 #nav:has(#side[hidden]){width:53px}
-#nav:has(#side[hidden]) .nrow span{display:none}
+#nav:has(#side[hidden]) .nrow :is(span,small){display:none}
 #nav:has(#side[hidden]) #aiBtn{margin-top:auto}
 #side .panel{flex:1;min-height:0;overflow:auto}
 .shead{display:flex;align-items:center;flex:none;height:28px;margin-top:20px;padding:0 10px 0 18px;font-size:11px;color:var(--dim)}
-#side h2{display:flex;align-items:center;height:28px;margin:18px 0 0;padding:0 10px;font-size:11px;color:var(--dim)}
+#side h2{display:flex;align-items:center;gap:4px;height:28px;margin:18px 0 0;padding:0 10px;font-size:11px;color:var(--dim)}
 #files{padding:0 8px 16px}
+/* sections fold: the heading stays, its arrow turns */
+.fold{display:grid;place-items:center;flex:none;width:18px;height:18px;margin-left:-4px;padding:0;border:0;border-radius:5px;background:none;color:var(--mute);cursor:pointer}
+.fold .i{width:10px;height:10px;transition:transform .12s}.fold[aria-expanded=false] .i{transform:rotate(-90deg)}
+:is(.sec>h2,.shead):has(.fold:not([hidden])){cursor:pointer}:is(.sec>h2,.shead):hover .fold,.fold:focus-visible{color:var(--fg)}
+.sec.shut>:not(h2){display:none!important}
+.shead .fold:not([hidden])+span{margin-left:4px}
+.sec{display:flex;flex-direction:column;gap:2px}
+#tmLeft{margin-left:auto;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
 .none{margin:0;padding:4px 10px;font-size:12px;color:var(--mute)}
 :is(#openList,#recent,#wtree){display:flex;flex-direction:column;gap:1px}
 
@@ -157,10 +165,7 @@ dialog.pop .err{margin:0 0 12px}
 /* room at the right for Export and for the three window buttons Windows draws over the page */
 :root{--win:calc(100vw - env(titlebar-area-width,100vw) - env(titlebar-area-x,0px))}
 #tabbar{display:flex;align-items:center;gap:4px;flex:none;height:var(--top);padding:0 calc(var(--win) + 8px) 0 16px;border-bottom:1px solid var(--line);min-width:0}
-body.home #tabbar{border:0}
-body.home #hwStat{display:none} /* the start page already offers to draw it */
 .btn.send.primary{background:#c6613f;color:#fff}.btn.send.primary:is(:hover,:focus-visible){background:#d97757} /* Claude's orange: Send only */
-body.home #save{display:none}
 #docName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 :is(#tabbar,.mbar) .btn.ghost{flex:none}
 .tab{display:flex;align-items:center;gap:9px;height:30px;padding:0 5px 0 10px;border-radius:7px;color:var(--fg);cursor:pointer;flex:0 1 auto;min-width:0}
@@ -192,47 +197,34 @@ body.home #save{display:none}
 /* ---- document */
 #vc{position:absolute;inset:0;overflow:auto}
 .pdfViewer .page{border-image:none;margin:16px auto;border:0;box-shadow:none}
-#empty{position:absolute;inset:0;display:flex;justify-content:center;align-items:center;padding:24px;overflow:auto}
-/* start page, like a new chat: a question, one big box, two shortcuts */
-.start{width:min(640px,100%);margin:auto;padding-bottom:6vh;display:flex;flex-direction:column;align-items:center;gap:24px}
-.start h1{margin:0;font-size:26px;line-height:1.3}
-body.home :is(#grip,#right){display:none}
-body.home #docPane{grid-column:2/-1}
-body.making :is(#grip,#right){display:none}
-body.making #docPane{grid-column:2/-1}
-/* the drop box looks like the message box: drop PDFs or a folder anywhere in the window; it lights up while files are dragged over */
-.drop{width:100%;padding:16px;border:1px solid var(--pick);border-radius:18px;background:var(--box)}
-.drop{position:relative}
+/* solo: a chat with the whole window (Files with no PDF, a design with no pages yet). wide: a view with no chat */
+body.solo :is(#grip,#docPane),body.wide :is(#grip,#right){display:none}
+body.solo #right,body.wide #docPane{grid-column:2/-1}
+body.solo .chead{padding-right:calc(var(--win) + 8px)}
+/* its start page, like a new chat: a question, the message box, what you can begin with */
+.chatw{flex:1;min-height:0;display:flex;flex-direction:column}
+.ask,.hbtn,.chips,.hbird{display:none}
+body.solo .blank .log{display:none}
+body.solo .blank .ask{display:block;margin:auto 0 34px;padding:0 20px;font-size:26px;line-height:1.3;text-align:center}
+body.solo .blank :is(.box,.under,.chips){width:min(640px,calc(100% - 40px));margin-inline:auto}
+body.solo .blank .box{position:relative;padding:16px 10px 10px;border-radius:18px}
+body.solo .blank .box textarea{min-height:62px;font-size:14px}
+body.solo .blank .under{padding-inline:0}
+body.solo .blank .hbtn{display:flex;gap:6px}
+body.solo .blank .hbtn .btn{background:var(--pick)}body.solo .blank .hbtn .btn:hover{background:#4a4a47}
+body.solo .blank .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:14px;margin-bottom:auto;padding-bottom:10vh}
 /* the mascot stands on the box, left of the question (bird.js) */
 .bird{padding:0;border:0;background:none;cursor:pointer}
-#bird{position:absolute;left:22px;bottom:100%}
+body.solo .blank .hbird{display:block;position:absolute;left:22px;bottom:100%}
 .hint .bird{display:block;margin:0 auto 14px}
-.start #drop{margin-top:8px}
-.drop.over{border-color:var(--mute);background:var(--pick)}
-.drop p{margin:0 0 40px;padding:0 4px;font-size:14px;color:var(--dim)}
-.drop .row{gap:8px}
-.drop .row .btn{background:var(--pick)}.drop .row .btn:hover{background:#4a4a47}
-.drop kbd{padding-right:4px;font:inherit;font-size:11px;color:var(--mute)}
-.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:-10px}
+body.over .box{border-color:var(--mute);background:var(--pick)} /* files are over the window */
 .rrow .rname{flex:1}
 .rrow small{flex:none;font-size:11px;color:var(--mute)}
 .rrow.gone{cursor:default}.rrow.gone .rname{color:var(--dim)}
-#chatNone:not([hidden]),#lines:has(.nodoc),#lineList:has(.nodoc){flex:1;display:flex;flex-direction:column}
-#chatNone{padding-top:var(--top)}
-.nodoc{flex:1;justify-content:center;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px;text-align:center}
-.nodoc .drop{align-self:stretch}
-/* plain in the chat column: no box until files are dragged over */
-.drop.sm{display:flex;flex-direction:column;align-items:center;gap:4px;padding:28px 12px;border-color:transparent;background:none}
-.drop.sm.over{background:var(--hover)}
-.drop.sm p{margin:0;font-size:12px}
-.drop.sm>.i{display:none}
 /* words that open something: blue, underlined under the mouse */
 .link{border:0;padding:0;background:none;color:var(--blue);font-size:12px;cursor:pointer;text-underline-offset:3px}
 .link:hover{text-decoration:underline}
 .link.warn{color:var(--red)}
-/* no PDF: Lines drops its search bar and padding, so its line sits at the same height as Chat's */
-#lines:has(.nodoc){padding:0}
-#lines:has(.nodoc) .lbar{display:none}
 .emptybox{display:flex;flex-direction:column;align-items:center;gap:10px;padding:28px 36px;border:1px dashed var(--line2);border-radius:10px;background:var(--panel)}
 .emptybox p{margin:0;color:var(--dim)}
 .emptybox .i.big{color:var(--dim)}
@@ -463,16 +455,15 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
   #hwStat{max-width:22vw}
 }
 @media (max-width:760px){
-  .start #drop{margin-top:44px} /* the bird goes under the question */
+  body.solo .blank .ask{margin-bottom:64px} /* the bird goes under the question */
   #hwStat{display:none} /* no room; each line in Lines still says "Not drawn yet" */
-  .ways{grid-template-columns:1fr}.wpic{display:none}
   .starts{gap:8px}.spic{height:96px}.spic .tbox{width:min(100%,calc(96px * var(--ar)))}
   .thumbs{width:110px}.mbar{flex-wrap:wrap}
   /* the document on top, the chat under it */
   body{grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr) 40%}
   #nav{width:190px}
-  #docPane{grid-column:2;grid-row:1}body:is(.home,.making) #docPane{grid-row:1/-1}
-  #right{grid-column:2;grid-row:2;border-top:1px solid var(--line)}
+  #docPane{grid-column:2;grid-row:1}body.wide #docPane,body.solo #right{grid-row:1/-1;border:0}
+  body:not(.solo) #right{grid-column:2;grid-row:2;border-top:1px solid var(--line)}
   #grip{display:none}
   #hGrid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
   #handMain{padding:10px}
@@ -483,7 +474,7 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .upd span{margin-right:8px}
 
 /* ---- Calendar: a column for each week from this one, Sunday on top; the plans below */
-#calMain{position:absolute;inset:0;z-index:20;background:var(--base);display:flex;flex-direction:column}
+:is(#calMain,.wview){position:absolute;inset:0;z-index:20;background:var(--base);display:flex;flex-direction:column}
 .cal{container-type:inline-size;flex:1;min-height:0;overflow:auto;padding:36px 28px 40px}
 .cal>*{max-width:860px;margin-inline:auto}
 .cdown h1{margin:0;font-size:26px;line-height:1.3;font-variant-numeric:tabular-nums}
@@ -506,8 +497,8 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .plan:hover,.plan:focus-visible{background:var(--hover)}
 @container (max-width:520px){.plan{grid-template-columns:minmax(0,1fr) auto;gap:2px 14px}.pb{grid-area:2/1/3/3}}
 /* the page bar belongs to the PDF, and so does the filled row of the open one */
-#docBody:has(>:is(#calMain,#makeMain,#handMain):not([hidden])) #zoom{display:none}
-#nav:has([data-v=cal].on) .tab.on:not(:hover){background:none}
+#docBody:has(>:is(#calMain,.wview,#makeMain,#handMain):not([hidden])) #zoom{display:none}
+#nav:has(:is([data-v=cal],[data-v=ex],[data-v=time],[data-v=hist]).on) .tab.on:not(:hover){background:none}
 .pd,.pl{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
 .pb{overflow-wrap:anywhere}
 .pb small{display:flex;flex-wrap:wrap;gap:0 12px;font-size:12px;color:var(--mute)}
@@ -565,6 +556,49 @@ dialog.planpop textarea{margin:5px 0 16px;padding:10px 12px;border:0;border-radi
 .dgrid .has::after{content:'';position:absolute;left:50%;bottom:4px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--blue)}
 .dwide{width:100%;justify-content:center;margin-top:6px}
 
+/* ---- Exercises: what is due, then every set; the player runs here and in a chat */
+.exs>.btn{margin-top:16px}.cal.exs>*{max-width:none;margin-inline:max(0px,calc(50% - 430px))}
+:is(.exs,.hist,.tim,.notespop) h2{margin:32px 0 6px;font-size:12px;line-height:1.3;color:var(--dim)}
+.exrow{display:flex;align-items:center;gap:4px;margin:0 -10px 2px;border-radius:10px}.exrow:is(:hover,:focus-within){background:var(--hover)}
+.exrow>.btn{margin-right:6px;opacity:0}.exrow:is(:hover,:focus-within)>.btn{opacity:1}.exrow>.btn:hover{background:var(--pick)}
+.exgo{flex:1;min-width:0;display:flex;align-items:center;gap:14px;padding:9px 10px;border:0;background:none;text-align:left;cursor:pointer}
+.exgo>.i{width:16px;height:16px;color:var(--dim)}.exgo .pb{flex:1;min-width:0}.exgo .pb small{padding:0}.exgo:focus-visible .pb>span{text-decoration:underline;text-underline-offset:4px}
+.set{container-type:inline-size}.scard{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border:1px solid var(--pick);border-radius:14px}
+.scard>.i{width:18px;height:18px;color:var(--dim)}.scard>div{min-width:0;display:flex;flex-direction:column;line-height:1.5}.scard small{font-size:11px;color:var(--dim)}.scard b{overflow-wrap:anywhere}
+.play{width:100%;outline:0;display:flex;flex-direction:column;gap:14px;line-height:1.6}
+.set .play{scroll-margin-bottom:40px;padding:16px;border:1px solid var(--pick);border-radius:14px}.exs .play{margin-inline:auto!important;max-width:620px;padding-top:4vh}
+.pbar{display:block;height:2px;border-radius:2px;background:var(--line2)}.pbar i{display:block;height:100%;border-radius:2px;background:var(--dim);transition:width .2s}
+.pq{margin:0;font-size:15px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.opts{display:flex;flex-direction:column;gap:6px}
+.opt{display:flex;align-items:baseline;gap:12px;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;background:none;text-align:left;cursor:pointer}
+.opt span{flex:none;font-size:11px;color:var(--mute)}.opt b{min-width:0;overflow-wrap:anywhere}.opt:is(:hover,:focus-visible):not(:disabled){background:var(--hover)}.opt:disabled{cursor:default;color:var(--dim)}
+.opt.good{border-color:var(--green);color:var(--fg)}.opt.bad{border-color:var(--red);color:var(--fg)}
+.sin{width:100%;height:36px;padding:0 12px;border:0;border-radius:8px;outline:0;background:var(--hover)}.sin:is(:hover,:focus){background:var(--box)}.sin::placeholder{color:var(--mute)}
+.pwhy:empty{display:none}.pwhy p{margin:0 0 4px;color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere}.pwhy .good{color:var(--green)}.pwhy .bad{color:var(--red)}
+.pfoot{min-height:30px;flex-wrap:wrap}.pn{font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums;margin-right:6px}
+.fcard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:190px;padding:24px;border:0;border-radius:12px;background:var(--well);font-size:16px;line-height:1.6;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
+.fcard:hover{background:var(--hover)}.fcard span,.fcard small{max-width:100%}.fcard small{font-size:11px;color:var(--mute)}.fcard.back{font-size:14px}
+.pend{display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 0;text-align:center}.pend h2{margin:0;font-size:20px;color:var(--fg)}.pend p{margin:0 0 12px;color:var(--dim)}
+.next{display:flex;flex-wrap:wrap;gap:6px;margin-top:-4px}
+
+/* ---- Timer */
+.tim>*{max-width:560px!important}
+.clock{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:3vh}.clock .seg{width:min(340px,100%)}.clock h1{margin:26px 0 0;font-size:72px;line-height:1.1;font-variant-numeric:tabular-nums}
+.clock p{margin:0;font-size:12px;color:var(--dim)}.clock .row{margin:20px 0 6px}.clock .row .btn.primary{min-width:84px;justify-content:center}
+.tset{margin-top:36px!important}.tim .setlist{margin-top:0}.tim .sr{min-height:42px}.tim .st p{margin:0;font-size:11px;line-height:1.45;color:var(--dim)}
+.sr .val{font-size:12px;color:var(--fg)}.sr .unit{width:24px;font-size:11px;color:var(--mute)}
+
+/* ---- History */
+.hist .hsearch{margin-bottom:0}.hrow{display:flex;align-items:center;gap:14px;width:calc(100% + 20px);height:34px;margin:0 -10px;padding:0 10px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer}
+.hrow:is(:hover,:focus-visible){background:var(--hover)}.hrow .i{color:var(--dim)}.hrow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hrow small{flex:none;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--mute)}
+.hist h2{margin-top:24px}.hist .none{margin-top:20px;padding:0}
+.hread{flex:1;min-height:0;display:flex;flex-direction:column}.ro :is(.chead,.box,.under){display:none}.gone{margin:0;padding:12px 20px 18px;font-size:12px;color:var(--dim);text-align:center}
+
+/* ---- the AI's notes */
+dialog.notespop{width:min(600px,94vw)}.notespop form{padding:24px 26px 18px}.notespop h1{margin:0;font-size:20px;line-height:1.3}dialog.notespop .lead{margin:2px 0 0}
+.nh{display:flex;align-items:baseline;justify-content:space-between;margin-top:24px}.notespop .nh h2{margin:0;font-size:14px;color:var(--fg)}dialog.notespop .nh+p{margin:0 0 8px;font-size:12px}
+.notespop .row.end{margin-top:16px}.nsaved{font-size:11px;color:var(--dim)}
+
 /* ---- Make view: the designs list, the quick start, the editor (the pages themselves are in make.css) */
 #makeMain{position:absolute;inset:0;z-index:20;overflow:auto;background:var(--base);display:flex;flex-direction:column}
 .popmsg{margin:4px 0 14px;color:var(--dim)}
@@ -577,39 +611,20 @@ dialog.planpop textarea{margin:5px 0 16px;padding:10px 12px;border:0;border-radi
 .mrow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mrow small{font-size:11px;color:var(--mute)}
 .mrow>.i{justify-self:center;width:20px;height:20px;color:var(--mute)}
-/* a new design: three ways in, then what it is about, the look and the opening layout */
-.mhome,.msetup,.mpick{width:min(620px,100%);margin:0 auto;padding:24px 20px;display:flex;flex-direction:column;gap:16px}
 /* the bar on top of a new design or page: the same bar as in Hand, and it stays while you scroll */
 .mgbar{top:0;z-index:6;flex:none;margin:0;padding:6px 16px 6px 8px}
 #makeMain>.mgbar{height:var(--top);padding-right:calc(var(--win) + 12px)}.mgbar b{white-space:nowrap}.mgbar .lbl{font-size:12px;color:var(--dim);white-space:nowrap}.mgbar .zsep{margin:3px 2px}
 .stage>.mgbar{top:-20px;align-self:stretch;margin:-20px -20px 0}
-.mhome{margin:auto}
-/* the setup page grows with the window, so the look settings get room */
-.msetup{width:min(1080px,100%);padding:24px 32px 48px}
-.mpick{padding:12px 4px 32px}
-#makeMain h1{font-size:22px;line-height:1.3;margin:0}
-.mhome .lead{margin:-14px 0 4px;font-size:12px;color:var(--dim)}
-.msetup h2,.mpick h2{font-size:14px;line-height:1.3;margin:24px 0 0}.mpick h2{margin-top:8px}
-.msetup h2.sep{margin-top:16px;padding-top:32px;border-top:1px solid var(--line)}
-.ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.way{display:flex;flex-direction:column;gap:2px;padding:10px 12px 12px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--dim);font:inherit;text-align:left;cursor:pointer}
-.way:hover{background:var(--hover)}
-.way b{display:flex;align-items:center;gap:6px;color:var(--fg);font-size:12px}
-.way b .i{width:12px;height:12px;color:var(--dim)}
-.way small{font-size:11px;color:var(--mute)}
-.wpic{display:flex;align-items:center;justify-content:center;height:104px;margin-bottom:8px}
-.wpic .tbox{flex:none;display:block;height:92px;max-width:100%;outline:0;border-radius:3px}
-.mwork{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
-.mwork>span{flex:1}.mwork b{color:var(--fg);}
-.cbx textarea::placeholder,dialog.pop textarea#rulesT::placeholder,dialog.pop textarea#edText::placeholder{color:var(--mute)}
+.mpick{width:min(620px,100%);margin:0 auto;padding:12px 4px 32px;display:flex;flex-direction:column;gap:16px}
+.mpick h2{font-size:14px;line-height:1.3;margin:8px 0 0}
+.cbx textarea::placeholder,dialog.pop textarea#rulesT::placeholder,dialog.pop textarea#edText::placeholder,dialog.notespop textarea::placeholder{color:var(--mute)}
 .starts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;margin:0 -6px}
 .starts .st{display:flex;flex-direction:column;gap:8px;padding:6px 6px 10px;border:1px solid transparent;border-radius:8px;background:none;color:var(--dim);font:inherit;font-size:12px;cursor:pointer}
 .starts .st:hover{background:var(--hover);color:var(--fg)}
 .starts .st.on{border-color:var(--fg);color:var(--fg)}
 .spic{display:flex;align-items:center;justify-content:center;height:132px;border-radius:4px;overflow:hidden;outline:1px solid var(--line)}
 .spic .tbox{flex:none;display:block;width:min(100%,calc(132px * var(--ar)));outline:0;border-radius:0}
-.spic.wide{height:auto}.spic.wide .tbox{width:100%}.starts .st .spic.ai{flex:1}
-.spic.ai{color:var(--blue)}.spic.ai .i{width:18px;height:18px;stroke-width:1.2}
+.spic.wide{height:auto}.spic.wide .tbox{width:100%}
 /* the work folder in the sidebar: a plain file list, like an editor's */
 #side h2.wh{gap:2px;padding-right:2px}
 .wh span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -666,7 +681,7 @@ dialog.planpop textarea{margin:5px 0 16px;padding:10px 12px;border:0;border-radi
 /* design rules in Settings: one filled box, like Claude's Instructions; saved as you type */
 dialog.pop .setmain .rnote{margin:6px 0 12px;font-size:12px;color:var(--dim);line-height:1.5}
 /* a box for a paragraph (design rules, what a design is about, a line's text): filled, rounded, no outline, grows with the words */
-.cbx textarea,dialog.pop textarea#rulesT,dialog.pop textarea#edText{display:block;width:100%;min-height:96px;max-height:50vh;margin:0;padding:14px 16px;border:0;border-radius:12px;outline:0;background:var(--hover);color:var(--fg);font:inherit;font-size:13px;line-height:1.65;resize:vertical;field-sizing:content}
+.cbx textarea,dialog.pop textarea#rulesT,dialog.pop textarea#edText,dialog.notespop textarea{display:block;width:100%;min-height:96px;max-height:50vh;margin:0;padding:14px 16px;border:0;border-radius:12px;outline:0;background:var(--hover);color:var(--fg);font:inherit;font-size:13px;line-height:1.65;resize:vertical;field-sizing:content}
 dialog.pop textarea#rulesT{min-height:150px}dialog.pop textarea#edText{margin-bottom:14px}
 .cbx textarea:focus,dialog.pop textarea#rulesT:focus,dialog.pop textarea#edText:focus{background:color-mix(in srgb,var(--fg) 9%,var(--raise))}
 .rbar{display:flex;align-items:center;margin-top:8px;font-size:12px}.rbar .link{}#rulesSaved{color:var(--mute)}
@@ -707,8 +722,6 @@ dialog.pop textarea#rulesT{min-height:150px}dialog.pop textarea#edText{margin-bo
   .stage{padding:12px 12px 56px}.mpick{padding:12px 0 16px}.stage>.mgbar{top:-12px;margin:-12px -12px 0}
   .plook{gap:6px}
 }
-.mnone{margin:auto;text-align:center;color:var(--dim)}
-.mnone b{color:var(--fg);display:block;font-size:14px}
 .merr{color:var(--red);font-size:12px;margin:0}
 /* Style panel: presets, colour boxes, quick colours, text size */
 #makeEdit .mstyle{padding:4px 16px 24px}#makeEdit .chead{display:none}

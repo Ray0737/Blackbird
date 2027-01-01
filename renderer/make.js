@@ -1,5 +1,5 @@
-// Make view: slides, posters, posts and stories. Pick what it is for, say what it is about, set the look and an opening
-// layout, and the AI designs it by your rules; then touch up any piece by hand (make-canvas.js) or keep asking in the chat.
+// Make view: slides, posters, posts and stories. It starts as a chat: say what you need, and the AI picks the size, the look
+// and the layouts by your rules; then touch up any piece by hand (make-canvas.js) or keep asking in the chat.
 // Pages change only through src/design.js, so the AI's steps and yours never clash and every step can be undone.
 // With a work folder open, designs, rules, images and exports are files in it (src/work.js), like a folder in VS Code.
 import { FORMATS, PLAIN, LAYOUTS, pageHTML, pageList } from './make-layouts.js';
@@ -7,7 +7,7 @@ import { STARTS, STYLES, FONTS, SLOT, IMG_FILE, startEls, typeOf } from './make-
 import { createDesign } from '../src/design.js';
 import { createChat, setPlace } from './chat.js';
 import { createCanvas, describe } from './make-canvas.js';
-import { ask, dropdown, exportPop, icon, mentionIn, toast, toggleDir, treeHTML } from './ui.js';
+import { ask, dropdown, exportPop, foldBtn, icon, isShut, mentionIn, menu, toast, toggleDir, treeHTML } from './ui.js';
 import { pickColour, closeColour } from './colour-pick.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -19,6 +19,9 @@ const shape = (f, s = 26) => { const F = FORMATS[f] ?? FORMATS.slides, k = s / M
 const MINE = 'bb-make-presets';
 const mine = () => { try { const a = JSON.parse(localStorage.getItem(MINE)); return Array.isArray(a) ? a : []; } catch { return []; } };
 const saveMine = a => localStorage.setItem(MINE, JSON.stringify(a.slice(0, 20)));
+// a preset as a theme to set (what it does not have goes back to plain), and a theme as a preset to keep
+const lookOf = P => ({ paper: P.paper, backs: P.backs ?? [], ink: P.ink, inks: P.inks ?? [], accent: P.accent, accents: P.accents ?? [], dots: P.dots, font: P.font ?? null, type: { ...Object.fromEntries(STYLES.map(k => [k, null])), ...P.type } });
+const keepLook = (name, T) => ({ name, ...Object.fromEntries(['paper', 'backs', 'inks', 'accents', 'ink', 'accent', 'dots', 'font', 'type'].filter(k => T[k]).map(k => [k, T[k]])) });
 const presets = () => mine().map((p, i) => ({ k: 'c' + i, ...p })); // only yours: nothing built in
 const colours = p => JSON.stringify([p.paper, p.ink, p.accent, p.dots].map(c => String(c).toLowerCase()));
 const swatch = p => `<i class="sw" style="background:${p.paper}"><i style="background:${p.ink}"></i><i style="background:${p.accent}"></i>${p.dots.slice(0, 2).map(c => `<i style="background:${c}"></i>`).join('')}</i>`;
@@ -33,12 +36,8 @@ export const DEFAULT_RULES = `# Design rules
 - No small label above a heading.
 - Every page looks different, but clearly from the same set.
 `;
-// the three ways in; posts and stories share one
-const WAYS = [{ f: 'slides', name: 'Slides', note: 'For a talk or a class', start: 'cards' }, { f: 'poster', name: 'Poster', note: 'A4, to print or pin up', start: 'event' }, { f: 'post', name: 'Post or story', note: 'For Instagram, LINE and stories', start: 'statement' }];
-
-export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setPanel = () => {}, settings, onEmpty = () => {}, onOpen = () => {} }) {
+export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setPanel = () => {}, settings, notes = () => {}, onLayout = () => {}, onOpen = () => {} }) {
   let list = [], work = null, cur = null, on = false, styling = false, tgt = 'ink'; // styling: the Edit panel is showing; tgt: the colour being picked
-  let step = 'home', draft = null; // the new-design screens: home (what is it), setup (about, look, layout)
   let picking = null;              // the add-page screen in an open design: { start, brief }
   const opened = new Set();        // unfolded folders in the list: all start folded, like VS Code
   const open = new Map(); // id -> { id, design, chats, cid, chat, turn, sel, folder }
@@ -46,17 +45,18 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   const write = o => { clearTimeout(saveT.get(o.id)); saveT.delete(o.id); const { assets, ...d } = o.design.data; return bb.saveDesign(o.id, { ...d, ...(o.folder ? { folder: true } : { assets }), chats: o.chats, cid: o.cid, at: Date.now() }).then(refresh); };
   const save = o => { clearTimeout(saveT.get(o.id)); saveT.set(o.id, setTimeout(() => write(o), 300)); };
   const flush = () => Promise.all([...saveT.keys()].map(id => open.get(id)).filter(Boolean).map(write));
-  const refresh = async () => { [list, work] = await Promise.all([bb.designs(), bb.work([...opened])]); setPlace(work?.name); paintSide(); if (on && !cur) paintWork(); };
-  // a new design starts plain (black on white): you build the colours, or pick one of your presets at the bottom
-  const freshDraft = f => ({ format: f, start: 'auto', brief: '', theme: { ...PLAIN, dots: [...PLAIN.dots] } });
+  const refresh = async () => { [list, work] = await Promise.all([bb.designs(), bb.work([...opened])]); setPlace(work?.name); paintSide(); };
+  // a chat with the whole window: no design open, or one with no pages that is not being made by hand
+  const solo = () => !cur || !cur.design.data.pages.length && !cur.hand;
 
   // ---- sidebar: the work folder as files, then the designs kept inside the app
   tools.innerHTML = `<button class="btn ghost sm sq" data-a="new" title="New design" aria-label="New design">${icon('plus')}</button><button class="btn ghost sm sq" data-a="folder" title="Open a work folder" aria-label="Open a work folder">${icon('open')}</button>`;
-  tools.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'new') { cur = null; step = 'home'; paint(); paintSide(); } if (a === 'folder') pickFolder(); };
+  tools.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'new') goHome(); if (a === 'folder') pickFolder(); };
   const row = (id, name, format, pages, cls = '') => `<div class="tab mrow${id === cur?.id ? ' on' : ''}${cls}" data-id="${id}" title="${esc(name)}">${icon(FORMATS[format] ? 'f-' + format : 'f-slides')}<span><b>${esc(name)}</b><small>${FORMATS[format]?.name ?? ''} · ${pages} page${pages === 1 ? '' : 's'}</small></span><button data-a="del" aria-label="Delete ${esc(name)}" title="Delete">${icon('trash')}</button></div>`;
   function paintSide() {
-    side.innerHTML = (work ? treeHTML(work, opened, { on: cur?.id }) : '')
-      + (list.length || !work ? `<h2>${work ? 'Kept in Blackbird' : 'Designs'}</h2>` + (list.map(d => row(d.id, d.name, d.format, d.pages)).join('') || '<p class="none">Nothing made yet</p>') : '');
+    const sec = (k, html) => `<div class="sec${isShut(k) ? ' shut' : ''}" data-sec="${k}">${html}</div>`;
+    side.innerHTML = (work ? sec('work', treeHTML(work, opened, { on: cur?.id })) : '')
+      + (list.length || !work ? sec('designs', `<h2>${foldBtn('designs')}<span>Kept in Blackbird</span></h2>` + (list.map(d => row(d.id, d.name, d.format, d.pages)).join('') || '<p class="none">Nothing made yet</p>')) : '');
   }
   side.onclick = async e => {
     const a = e.target.closest('[data-a]')?.dataset.a, r = e.target.closest('.tab');
@@ -71,12 +71,12 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     bb.openFile(rel);
   };
   // @path into the open design's chat, so the AI reads that file (read_file)
-  function mention(rel) { if (!rel) return; if (!cur) return toast('Open or start a design first, then mention files in its chat'); setPanel('chat'); mentionIn(cur.chat.el.querySelector('textarea'), rel); }
+  function mention(rel) { if (!rel) return; setPanel('chat'); mentionIn((cur?.chat ?? lobby).box, rel); }
   side.addEventListener('dragstart', e => { const r = e.target.closest?.('[data-kind="image"]'); if (r) e.dataTransfer.setData('application/x-bb-image', r.dataset.rel); });
   // changing folder closes the designs that live in the old one, after their last changes are written
   async function setFolder(pick) {
     await flush(); const was = work?.path, w = await pick();
-    if (w?.path !== was) for (const o of [...open.values()]) if (o.folder) { if (o.turn) bb.stop(o.id); clearTimeout(saveT.get(o.id)); saveT.delete(o.id); o.chat.el.remove(); drop(o); open.delete(o.id); if (cur === o) { cur = null; step = 'home'; } }
+    if (w?.path !== was) for (const o of [...open.values()]) if (o.folder) { if (o.turn) bb.stop(o.id); clearTimeout(saveT.get(o.id)); saveT.delete(o.id); o.chat.el.remove(); drop(o); open.delete(o.id); if (cur === o) cur = null; }
     opened.clear(); await refresh(); paint();
   }
   const addPage = () => { picking = { start: 'cards', brief: '' }; canvas.clear(); paint(); main.querySelector('#mkBrief')?.focus(); };
@@ -92,17 +92,17 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     if (!await ask({ title: 'Delete this design', text: `<b>${esc(d.name)}</b> ${d.file ? 'goes to the recycle bin and its chats are erased.' : 'and its chats will be erased. This can\'t be undone.'}`, ok: 'Delete design', danger: true })) return;
     const o = open.get(d.id); if (o?.turn) bb.stop(d.id);
     clearTimeout(saveT.get(d.id)); saveT.delete(d.id);
-    if (o) { o.chat.el.remove(); drop(o); open.delete(d.id); } if (cur?.id === d.id) { cur = null; step = 'home'; }
+    if (o) { o.chat.el.remove(); drop(o); open.delete(d.id); } if (cur?.id === d.id) cur = null;
     await bb.deleteDesign(d.id); await refresh(); paint();
   }
   async function openDesign(id, data) {
     let o = open.get(id);
     if (!o) {
       let raw, design; try { raw = data ?? await bb.loadDesign(id); design = createDesign(raw); } catch (e) { return toast(`This design cannot be opened: ${why(e)}`, true); }
-      o = { id, design, chats: raw.chats ?? [], cid: raw.cid ?? null, sel: 0, turn: null, folder: !!work?.files.some(f => f.id === id), pics: {} };
+      o = { id, design, chats: raw.chats ?? [], cid: raw.cid ?? null, sel: 0, turn: null, hand: !!design.data.pages.length, folder: !!work?.files.some(f => f.id === id), pics: {} };
       o.design.onChange(() => { save(o); if (o === cur) paint(); });
       o.chat = createChat(chatBox, {
-        hint: 'Say what to make or change, e.g. "6 slides on climate change for my M.5 science class" or "make page 3 shorter".',
+        home, notes: () => notes(id), hint: 'Say what to make or change, e.g. "6 slides on climate change for my M.5 science class" or "make page 3 shorter".',
         send: (text, opts) => {
           let c = o.chats.find(c => c.cid === o.cid);
           if (!c) { c = { cid: Date.now().toString(36), sid: null, title: text.replace(/\s+/g, ' ').slice(0, 48), at: Date.now(), log: [] }; o.chats.push(c); o.cid = c.cid; }
@@ -111,10 +111,10 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
           return bb.send(id, note ? `${text}\n\n(${note})` : text, { ...opts, kind: 'design', session: (c.engine ?? 'claude') === opts.engine ? c.sid : null, past });
         },
         stop: () => bb.stop(id),
-        pick: cid => { o.cid = cid; o.chat.load(o.chats.find(c => c.cid === cid)?.log ?? []); o.chat.setHist(o.chats, o.cid); save(o); },
+        pick: cid => pickChat(o, cid),
         settings,
         more: () => [['Add a page', addPage], ['Change colours and text', () => setPanel('edit')]],
-        fresh: () => { o.cid = null; o.chat.load([]); o.chat.setHist(o.chats, null); save(o); },
+        fresh: () => pickChat(o, null),
       });
       o.chat.el.querySelector('.box').insertAdjacentHTML('afterbegin', '<div class="csel" hidden></div>');
       o.chat.load(o.chats.find(c => c.cid === o.cid)?.log ?? []); o.chat.setHist(o.chats, o.cid);
@@ -123,7 +123,8 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     if (cur !== o) { canvas.clear(); picking = null; }
     cur = o; onOpen(); paint(); paintSide(); return o;
   }
-  const where = o => { const d = o.design.data; if (!d.pages.length) return ''; const p = o === cur ? canvas.picked() : []; return `The user is on page ${o.sel + 1} of ${d.pages.length}${p.length ? `, with ${p.map(e => e.id).join(', ')} selected` : ''}.`; };
+  const pickChat = (o, cid) => { o.cid = cid; o.chat.load(o.chats.find(c => c.cid === cid)?.log ?? []); o.chat.setHist(o.chats, o.cid); save(o); };
+  const where = o => { const d = o.design.data; if (!d.pages.length) return 'The design is new and has no pages: you pick the size, the look and the layouts.'; const p = o === cur ? canvas.picked() : []; return `The user is on page ${o.sel + 1} of ${d.pages.length}${p.length ? `, with ${p.map(e => e.id).join(', ')} selected` : ''}.`; };
   // start an AI turn from a button: the brief shows in the chat, the note goes along unseen
   const tell = (o, text, note = '') => { setPanel('chat'); o.note = note; o.chat.el.querySelector('textarea').value = text; o.chat.el.querySelector('.send').click(); };
 
@@ -165,10 +166,10 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   // ---- the middle: the new-design screens, or the open design
   function paint() {
     if (canvas.busy) return; // drawn again when the drag or the typing ends
+    if (cur?.design.data.pages.length) cur.hand = true; // it has had pages: from now on it opens in the editor
     for (const o of open.values()) o.chat.el.hidden = !on || o !== cur;
-    document.body.classList.toggle('making', on && !cur); // no chat yet: the choices get the whole width
-    if (on) onEmpty(!cur); // no design open: the chat panel says to start one
-    if (!cur) return step === 'home' ? paintHome() : paintSetup();
+    lobby.el.hidden = !on || !!cur; onLayout();
+    if (solo()) { main.replaceChildren(); return; }
     const d = cur.design.data, F = FORMATS[d.format], n = d.pages.length, V = seen(cur); if (n && picking?.first) picking = null;
     cur.sel = Math.min(cur.sel, Math.max(0, n - 1));
     // live = a page was clicked: it is the one you edit, with its tools; until then every page is a picture and the view scrolls freely
@@ -182,7 +183,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
       ${isFree && live ? '<div class="ctx" role="toolbar" aria-label="Edit the page"></div>' : ''}
       <div class="mbody"><div class="thumbs">${d.pages.map((p, i) => `<div class="th${i === cur.sel && !picking ? ' on' : ''}" data-i="${i}"><span>${i + 1}</span><div class="tbox" style="aspect-ratio:${F.w}/${F.h}"><div class="tin" data-w="${F.w}">${pageHTML(p, V, { show: true })}</div></div></div>`).join('')}
         <div class="thadd"><button class="btn${pick ? ' on' : ''}" data-a="add">${icon('plus')}Page</button></div></div>
-        <div class="stage${pick ? '' : ' pages'}" data-d="${cur.id}">${pick && !n && cur.turn ? '<div class="mnone"><b>The AI is designing</b><p>Pages show up here as it makes them.</p></div>' : pick ? pickHTML(!n) : !live ? d.pages.map((p, i) => peek(i)).join('') : `${d.pages.slice(0, cur.sel).map((p, i) => peek(i)).join('')}<div class="frame edit${isFree ? ' free' : ''}" style="aspect-ratio:${F.w}/${F.h};--ar:${F.w / F.h};--z:${cur.zoom ?? 1}"><div class="fin" data-w="${F.w}">${pageHTML(pg, V, { edit: true })}</div></div>
+        <div class="stage${pick ? '' : ' pages'}" data-d="${cur.id}">${pick ? pickHTML(!n) : !live ? d.pages.map((p, i) => peek(i)).join('') : `${d.pages.slice(0, cur.sel).map((p, i) => peek(i)).join('')}<div class="frame edit${isFree ? ' free' : ''}" style="aspect-ratio:${F.w}/${F.h};--ar:${F.w / F.h};--z:${cur.zoom ?? 1}"><div class="fin" data-w="${F.w}">${pageHTML(pg, V, { edit: true })}</div></div>
           ${isFree ? '' : `<div class="plook">${lookHTML(pg)}<span class="look">${pageTools()}</span></div>`}${d.pages.slice(cur.sel + 1).map((p, i) => peek(cur.sel + 1 + i)).join('')}`}<p class="merr" hidden></p></div></div>
       ${pick ? '' : `<div id="mzoom"><button class="btn sq" data-a="undo" title="Undo (Ctrl+Z)" aria-label="Undo" ${cur.design.canUndo ? '' : 'disabled'}>${icon('undo')}</button><button class="btn sq" data-a="redo" title="Redo (Ctrl+Y)" aria-label="Redo" ${cur.design.canRedo ? '' : 'disabled'}>${icon('redo')}</button>
         <i class="zsep"></i><button class="btn sq" data-a="pprev" title="Previous page" aria-label="Previous page" ${cur.sel ? '' : 'disabled'}>${icon('prev')}</button><input class="num" id="mkPg" value="${cur.sel + 1}" inputmode="numeric" aria-label="Page number" title="Type a page and press Enter"><span class="unit">/ ${n}</span><button class="btn sq" data-a="pnext" title="Next page" aria-label="Next page" ${cur.sel < n - 1 ? '' : 'disabled'}>${icon('next')}</button>
@@ -242,7 +243,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     for (const s of panel.querySelectorAll('select')) dropdown(s);
     panel.scrollTop = top;
   }
-  const looks = () => cur ? panel : main; // where the style controls are: the Edit panel, or the setup page
+  const looks = () => panel;
   const both = (type, f) => { main.addEventListener(type, f); panel.addEventListener(type, f); };
   // a whole page's buttons, in the bar over it (the same place and icons as for a picked element)
   function pageTools() {
@@ -256,11 +257,9 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     for (const p of main.querySelectorAll('.frame,.pframe')) p.style.setProperty('--z', cur.zoom); s.scrollLeft = (s.scrollLeft + s.clientWidth / 2) * k - s.clientWidth / 2; s.scrollTop = (s.scrollTop + s.clientHeight / 2) * k - s.clientHeight / 2; fit(); canvas.draw(); drawn = f.clientWidth;
   };
   const tgtColour = t => { const m = listOf(tgt); if (!m) return t[tgt]; const [f, , first] = LIST[m[1]]; return t[f]?.[+m[2]] ?? t[first ?? 'ink'] ?? t.dots[0]; };
-  // the style controls work on the open design, or on the design being set up
-  const themeNow = () => cur ? cur.design.data.theme : draft?.theme;
+  const themeNow = () => cur?.design.data.theme;
   function setTheme(theme) {
-    if (cur) { try { cur.design.set({ theme }); } catch (err) { paint(); flash(err.message); } return; }
-    try { const probe = createDesign({ format: draft.format, theme: draft.theme }); probe.set({ theme }); draft.theme = probe.data.theme; paintSetup(); } catch (err) { paintSetup(); flash(err.message); }
+    try { cur?.design.set({ theme }); } catch (err) { paint(); flash(err.message); }
   }
   // a page's look, under the page: align, place, background, flip, size
   function lookHTML(pg) {
@@ -274,69 +273,48 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
       <span class="look"><small>Text</small><button class="btn ghost sm sq" data-look="size" data-v="-1" aria-label="Smaller text" title="Smaller text">${icon('minus')}</button><span class="lsz">${Math.round((lk.size ?? 1) * 100)}%</span><button class="btn ghost sm sq" data-look="size" data-v="1" aria-label="Bigger text" title="Bigger text">${icon('plus')}</button></span>`;
   }
 
-  // ---- a new design, first screen: what is it? Three cards in a row
+  // ---- one page of each opening layout, small
   const sample = (start, format, theme) => { const d = { format, theme, pages: [] }; return `<div class="tin" data-w="${FORMATS[format].w}">${pageHTML(startEls(start, FORMATS[format], d), d, { sample: true })}</div>`; };
-  function paintHome() {
-    const T = PLAIN;
-    main.innerHTML = `<div class="mhome"><h1>What are we making?</h1><p class="lead">Pick one. The AI designs it by your rules, then you touch it up.</p>
-      <div class="ways">${WAYS.map(w => `<button class="way" data-way="${w.f}"><span class="wpic"><span class="tbox" style="aspect-ratio:${FORMATS[w.f].w}/${FORMATS[w.f].h}">${sample(w.start, w.f, T)}</span></span><b>${icon('plus')}${w.name}</b><small>${w.note}</small></button>`).join('')}</div>
-      <div class="mwork"></div></div>`;
-    paintWork(); fit();
-  }
-  function paintWork() {
-    const el = main.querySelector('.mwork'); if (!el) return;
-    el.innerHTML = work ? `${icon('open')}<span>Working in <b title="${esc(work.path)}">${esc(work.name)}</b>. Designs, images and exports are saved there.</span><button class="btn" data-a="folder">Change</button>`
-      : `${icon('open')}<span>Work in a folder, and designs, images and exports are saved there as files.</span><button class="btn" data-a="folder">Open folder</button>`;
-  }
   // the opening layouts, three in a row
-  const startsHTML = (format, theme, picked, auto) => `<div class="starts" role="radiogroup" aria-label="Opening layout">${auto ? `<button class="st${picked === 'auto' ? ' on' : ''}" data-start="auto" role="radio" aria-checked="${picked === 'auto'}"><span class="spic ai">${icon('spark')}</span><b>AI picks</b></button>` : ''}${Object.entries(STARTS).filter(([k]) => !auto || k !== 'blank').map(([k, s]) => `<button class="st${picked === k ? ' on' : ''}" data-start="${k}" role="radio" aria-checked="${picked === k}" title="${esc(s.about)}"><span class="spic${FORMATS[format].w > FORMATS[format].h ? ' wide' : ''}"><span class="tbox" style="aspect-ratio:${FORMATS[format].w}/${FORMATS[format].h};--ar:${FORMATS[format].w / FORMATS[format].h}">${sample(k, format, theme)}</span></span><b>${s.name}</b></button>`).join('')}</div>`;
+  const startsHTML = (format, theme, picked) => `<div class="starts" role="radiogroup" aria-label="Opening layout">${Object.entries(STARTS).map(([k, s]) => `<button class="st${picked === k ? ' on' : ''}" data-start="${k}" role="radio" aria-checked="${picked === k}" title="${esc(s.about)}"><span class="spic${FORMATS[format].w > FORMATS[format].h ? ' wide' : ''}"><span class="tbox" style="aspect-ratio:${FORMATS[format].w}/${FORMATS[format].h};--ar:${FORMATS[format].w / FORMATS[format].h}">${sample(k, format, theme)}</span></span><b>${s.name}</b></button>`).join('')}</div>`;
   const composer = (brief, hint, rows = 2) => `<div class="cbx"><textarea id="mkBrief" rows="${rows}" spellcheck="false" placeholder="${esc(hint)}" aria-label="What is it about?">${esc(brief)}</textarea></div>`;
-  // second screen: say what it is for, set the look for this work, pick the opening layout
-  function paintSetup() {
-    const top = main.scrollTop, F = FORMATS[draft.format], social = draft.format === 'post' || draft.format === 'story', d = { format: draft.format, theme: draft.theme };
-    const HINT = { slides: 'What is it for? e.g. A 6-slide talk on plastic in the sea for my M.5 science class, ending with what students can do', poster: 'What is it for? e.g. A poster for our school science fair on 20 January in the main hall', post: 'What is it for? e.g. A post that invites people to join the robotics club', story: 'What is it for? e.g. A story that counts down to the open house on Friday' };
-    main.innerHTML = `<div class="gbar mgbar"><button class="btn ghost sq" data-a="home" title="Back" aria-label="Back">${icon('prev')}</button><b>New ${F.name.toLowerCase()}</b><span class="lbl">${F.w}×${F.h}</span><span class="grow"></span>
-        ${social ? `<div class="seg" role="radiogroup" aria-label="Size">${['post', 'story'].map(f => `<button class="${draft.format === f ? 'on' : ''}" data-fm="${f}" role="radio" aria-checked="${draft.format === f}">${FORMATS[f].name}</button>`).join('')}</div><i class="zsep"></i>` : ''}
-        <button class="btn" data-a="empty" title="Open the page empty and design it yourself">Start by hand</button><button class="btn primary" data-a="make" title="The AI designs it from your words, the look and the layout">${icon('spark')}Make it</button></div>
-      <div class="msetup"><p class="merr" hidden></p>
-      ${composer(draft.brief, HINT[draft.format], 3)}
-      <h2>Look</h2><div class="mstyle">${styleHTML(draft.theme, d)}</div>
-      <h2 class="sep">Opening layout</h2>${startsHTML(draft.format, draft.theme, draft.start, true)}</div>`;
-    for (const s of main.querySelectorAll('select')) dropdown(s);
-    main.scrollTop = top; fit();
-  }
   // + Page in an open design: the same choice for one page
   function pickHTML(first) {
     const d = cur.design.data; picking ??= { start: 'cards', brief: '', first };
     return `<div class="gbar mgbar">${first ? '' : `<button class="btn ghost sq" data-a="nopick" title="Back to page ${cur.sel + 1}" aria-label="Back to page ${cur.sel + 1}">${icon('prev')}</button>`}<b>${first ? 'Add the first page' : 'Add a page'}</b><span class="grow"></span><button class="btn" data-a="addempty" title="Add the layout with its sample words">Add empty</button><button class="btn primary" data-a="addai" title="The AI fills the layout in from your words">${icon('spark')}Make it</button></div>
       <div class="mpick">${composer(picking.brief, 'What is this page for? e.g. The three causes, one card each')}
       <h2>Opening layout</h2>
-      ${startsHTML(d.format, d.theme, picking.start, false)}</div>`;
+      ${startsHTML(d.format, d.theme, picking.start)}</div>`;
   }
-  async function create(ai) {
-    const { format, theme, start } = draft, brief = draft.brief.trim(), name = brief ? brief.replace(/\s+/g, ' ').split(' ').slice(0, 6).join(' ').slice(0, 60) : `New ${FORMATS[format].name.toLowerCase()}`;
-    const design = createDesign({ name, format, theme }); if (start !== 'auto') design.add({ start }); else if (!ai) design.add({ start: 'blank' });
-    const { assets, ...raw } = design.data; let id;
+  async function create(name, format = 'slides') {
+    const design = createDesign({ name, format, theme: { ...PLAIN, dots: [...PLAIN.dots] } }), { assets, ...raw } = design.data; let id;
     if (work) id = await bb.createDesign(name, raw); else { id = newId(); await bb.saveDesign(id, { ...raw, at: Date.now() }); }
-    await refresh(); draft = null; step = 'home';
-    const o = await openDesign(id, raw);
-    if (ai && o) tell(o, brief, start === 'auto' ? '' : `Page 1 already holds the opening layout "${start}", which the user picked: fill that page in with edit_page, then add the rest.`);
+    await refresh(); return openDesign(id, raw);
   }
+
+  // ---- the start page: a chat. The first message makes the design and goes on in the design's own chat
+  const begin = (en, th) => () => { const b = (cur?.chat ?? lobby).box; b.value = document.documentElement.lang === 'th' ? th : en; b.focus(); b.selectionStart = b.value.length; };
+  const home = { title: 'What are we making?', ask: 'Say what it is for, e.g. "6 slides on plastic in the sea for my M.5 class"',
+    buttons: [['edit', 'Start by hand', b => byHand(b)]],
+    chips: [['f-slides', 'Slides', begin('Make slides about ', 'ทำสไลด์เรื่อง ')], ['f-poster', 'Poster', begin('Make a poster for ', 'ทำโปสเตอร์สำหรับ ')], ['f-post', 'Post', begin('Make a post about ', 'ทำโพสต์เรื่อง ')], ['f-story', 'Story', begin('Make a story about ', 'ทำสตอรี่เรื่อง ')]] };
+  // by hand: pick the size, then the first page's layout
+  const byHand = b => menu(b, Object.entries(FORMATS).map(([k, F]) => ({ v: k, name: F.name, icon: 'f-' + k })), async f => {
+    const o = cur && !cur.design.data.pages.length ? cur : await create(`New ${FORMATS[f].name.toLowerCase()}`, f); if (!o) return;
+    if (o.design.data.format !== f) o.design.set({ format: f }); o.hand = true; picking = null; paint();
+  });
+  const lobby = createChat(chatBox, { home, settings, hint: home.ask, more: () => [['Open a folder', pickFolder]],
+    start: async (text, pics) => {
+      const o = await create(text.replace(/\s+/g, ' ').trim().split(' ').slice(0, 6).join(' ').replace(/[\\/:*?"<>|]+/g, '').slice(0, 60) || 'New design'); if (o) o.chat.say(text, pics);
+    }, send() {}, stop() {}, pick: id => openDesign(id), fresh: () => lobby.box.focus() });
+  lobby.el.querySelector('[data-a="hist"]').hidden = true; // a design's chats are in the design, and in History
+  const goHome = () => { cur = null; paint(); paintSide(); if (on) lobby.box.focus(); };
 
   // ---- clicks and typing in the middle
   both('click', async e => {
     const a = e.target.closest('[data-a]')?.dataset.a, brief = main.querySelector('#mkBrief');
-    if (a === 'folder') return pickFolder();
     const st = e.target.closest('[data-start]')?.dataset.start;
-    if (!cur) {
-      const way = e.target.closest('[data-way]')?.dataset.way; if (way) { draft = freshDraft(way); step = 'setup'; paint(); main.scrollTop = 0; return main.querySelector('#mkBrief').focus(); }
-      if (!draft) return;
-      const fm = e.target.closest('[data-fm]')?.dataset.fm; if (fm) { draft.format = fm; return paintSetup(); }
-      if (st) { draft.start = st; return paintSetup(); }
-      if (a === 'home') { step = 'home'; return paint(); }
-      if (a === 'make' && !draft.brief.trim()) return brief.focus();
-      if (a === 'make' || a === 'empty') return create(a === 'make');
-    } else if (picking) {
+    if (!cur) return;
+    if (picking) {
       if (st) { picking.start = st; const s = main.querySelector('.stage'), y = s.scrollTop; paint(); main.querySelector('.stage').scrollTop = y; return; }
       if (a === 'nopick') { picking = null; return paint(); }
       if (a === 'addai' && !picking.brief.trim()) return brief.focus();
@@ -348,12 +326,11 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
         return;
       }
     }
-    // style: the open design's, or the one being set up
     const T = themeNow();
     if (T) {
       if (a === 'unpreset') { const i = +e.target.closest('[data-pk]').dataset.pk.slice(1), m = mine(); m.splice(i, 1); saveMine(m); return paint(); }
       const pk = e.target.closest('[data-pk]')?.dataset.pk;
-      if (pk) { const P = presets().find(p => p.k === pk); return setTheme({ paper: P.paper, backs: P.backs ?? [], ink: P.ink, inks: P.inks ?? [], accent: P.accent, accents: P.accents ?? [], dots: P.dots, font: P.font ?? null, type: { ...Object.fromEntries(STYLES.map(k => [k, null])), ...P.type } }); }
+      if (pk) { const P = presets().find(p => p.k === pk); return setTheme(lookOf(P)); }
       const c = e.target.closest('[data-c]')?.dataset.c;
       if (c) { tgt = c; paint(); return openPicker(); }
       const pm = /^(back|inkx|accx|dot)\+$/.exec(a ?? '');
@@ -363,7 +340,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
       if (rs) return resetLook(rs);
       if (a === 'preset') {
         const nm = looks().querySelector('.pname').value.trim().slice(0, 30) || `My look ${mine().length + 1}`;
-        saveMine([...mine(), { name: nm, paper: T.paper, ...(T.backs ? { backs: T.backs } : {}), ...(T.inks ? { inks: T.inks } : {}), ...(T.accents ? { accents: T.accents } : {}), ink: T.ink, accent: T.accent, dots: T.dots, ...(T.font ? { font: T.font } : {}), ...(T.type ? { type: T.type } : {}) }]); return paint();
+        saveMine([...mine(), keepLook(nm, T)]); return paint();
       }
     }
     if (!cur) return;
@@ -405,8 +382,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   function dropColour() {
     const [r, i] = family(tgt); if (countOf(themeNow(), r) < 2) return;
     closeColour(); tgt = LIST[r][2] ?? 'dot0'; const kind = { inkx: 'ink', accx: 'accent' }[r] ?? r;
-    if (cur) return cur.design.dropColour(kind, i);
-    const probe = createDesign({ format: draft.format, theme: draft.theme }); probe.dropColour(kind, i); draft.theme = probe.data.theme; paintSetup();
+    cur.design.dropColour(kind, i);
   }
   const noType = () => Object.fromEntries(STYLES.map(k => [k, null]));
   function resetLook(what) {
@@ -477,13 +453,13 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     if (e.key === 'F5' && cur && !picking) { e.preventDefault(); return present(); }
     if (e.key === 'Escape' && e.target.closest('[data-f]')) e.target.blur();
     if (e.key === 'Enter' && e.target.matches('.mname,.val,.hex,.pname,.num') && !e.target.closest('.ctx')) e.target.blur();
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'mkBrief') { e.preventDefault(); main.querySelector('[data-a="make"],[data-a="addai"]')?.click(); }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'mkBrief') { e.preventDefault(); main.querySelector('[data-a="addai"]')?.click(); }
     if ((e.key === 'Delete' || e.key === 'Backspace') && e.target.matches('.ball[data-c]')) { e.preventDefault(); tgt = e.target.dataset.c; return dropColour(); }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-pk]')) { e.preventDefault(); e.target.click(); }
   });
   both('input', e => {
     if (e.target.id === 'mkSize') e.target.nextElementSibling.textContent = e.target.value + '%';
-    if (e.target.id === 'mkBrief') { if (cur && picking) picking.brief = e.target.value; else if (draft) draft.brief = e.target.value; }
+    if (e.target.id === 'mkBrief') { if (cur && picking) picking.brief = e.target.value; }
   });
 
   // ---- images: pick, drop or paste one (a drop stays here: it must not open as a PDF)
@@ -568,13 +544,17 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   const TOOLS = {
     design_info: async o => {
       const info = o.design.info(); for (const p of info.pages) if (p.layout === 'free') p.els = await heights(o, p.page);
-      return { rules: await bb.rules() ?? DEFAULT_RULES, ...info, images: await pictures(o), folder: o.folder ? work?.name : 'none open: the user saves exports with the Export button' };
+      return { rules: await bb.rules() ?? DEFAULT_RULES, ...info, presets: mine().map(({ name, ...look }) => ({ name, ...look })), images: await pictures(o), folder: o.folder ? work?.name : 'none open: the user saves exports with the Export button' };
     },
     add_page: async (o, a) => { await bring(o, a); return shown(o, o.design.add(a).page, true); },
     edit_page: async (o, a) => { await bring(o, a); const { page, ...ops } = a; return shown(o, o.design.edit(page, ops).page); },
     delete_page: (o, a) => o.design.remove(a.page),
     move_page: (o, a) => o.design.move(a.page, a.to),
-    set_design: (o, a) => o.design.set(a),
+    set_design: (o, a) => {
+      let look = a.theme; if (a.preset !== undefined) { const P = mine().find(p => p.name.toLowerCase() === String(a.preset).trim().toLowerCase()); if (!P) throw new Error(`There is no preset called ${a.preset}; design_info lists them`); look = { ...lookOf(P), ...a.theme }; }
+      const r = o.design.set({ name: a.name, format: a.format, theme: look }), keep = String(a.save_as ?? '').trim().slice(0, 30);
+      if (keep) saveMine([...mine().filter(p => p.name !== keep), keepLook(keep, o.design.data.theme)]); if (o === cur) paint(); return r;
+    },
     page_image: async (o, a) => { const d = o.design.data, F = FORMATS[d.format], p = d.pages[a.page - 1]; if (!p) throw new Error(`There is no page ${a.page}`); return { image: await bb.designImage(pageHTML(p, d, { show: true }), F.w, F.h) }; },
     list_images: async o => { const l = await pictures(o); return { images: l, ...(l.length ? {} : { note: 'No pictures yet: use src "slot" and tell the user what to put there, or draw it.' }) }; },
     see_image: async (o, a) => {
@@ -592,7 +572,13 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     show(v) { on = v; if (v) refresh(); paint(); },
     owns: key => open.has(key),
     // from the Files tree: open a design, or change the work folder (the designs of the old one close)
-    open: id => openDesign(id), folder: pick => setFolder(pick),
+    open: id => openDesign(id),
+    // from History: a past chat of a design -> true, 'busy', or false when the design is gone
+    async chatOf(id, cid) {
+      const o = open.get(id) ?? (list.some(d => d.id === id) || work?.files.some(f => f.id === id) || (await refresh(), list.some(d => d.id === id) || work?.files.some(f => f.id === id)) ? await openDesign(id) : null); if (!o) return false;
+      if (o.turn && o.turn.cid !== cid) return 'busy'; await openDesign(id); if (o.cid !== cid) pickChat(o, cid); return true;
+    },
+    folder: pick => setFolder(pick),
     // the Edit panel was shown or hidden
     editing(v) { styling = v; paintPanel(); },
     zoom: k => cur && zoomTo(k ? (cur.zoom ?? 1) * k : 1),
@@ -612,6 +598,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
       if ((k === 'pagedown' || k === 'pageup') && cur.design.data.pages.length) { e.preventDefault(); picking = null; canvas.clear(); cur.sel = Math.max(0, Math.min(cur.design.data.pages.length - 1, cur.sel + (k === 'pagedown' ? 1 : -1))); paint(); }
     },
     refresh, flush,
-    get state() { return { cur, work, step, draft }; }, // for the end-to-end check
+    get solo() { return solo(); },
+    get state() { return { cur, work }; }, // for the end-to-end check
   };
 }

@@ -1,4 +1,4 @@
-# Blackbird handoff (2027-01-01, updated for v1.1.0)
+# Blackbird handoff (2027-01-01, updated after v1.1.0)
 
 Written for the next session on Blackbird. Read this first, then `README.md`. Ray may be editing UI components at the same time: check `git status` and `git diff` before touching `renderer/`, and never overwrite his changes.
 
@@ -22,7 +22,7 @@ Electron app: a chat (Claude Code, OpenCode, or an API key) fills an open PDF in
 - `cli/blackbird-cli.mjs`: the same engine without the window, plus a stdio MCP server. Tools: `handwriting_status`, `pdf_info`, `pdf_text`, `pdf_image`, `pdf_list`, `pdf_write`, `handwriting_svg`. It ships inside the installer.
 
 The layout is Claude desktop style (since 2027-01-01; older notes below describe the VS Code layout it replaced):
-- One sidebar (`#nav`): Files, Make, My handwriting, Calendar, then open files, folder and recents, with Settings at the bottom. Ctrl+B folds it to icons.
+- One sidebar (`#nav`): New chat, Files, Make, My handwriting, Calendar, Exercises, Timer, History, then open files, folder and recents, with Settings at the bottom. Ctrl+B folds it to icons.
 - Chat in the middle (`#right`), switching between Chat and Lines (Edit in Make).
   The switch is hidden until the PDF has a line; + in the message box adds one by hand.
 - A row in Lines is only the words and the page. Page, size, spacing, ink, duplicate and delete are in the bar over the page (`#lctx`, `lineTools()` in app.js), for every picked line at once. It is not redrawn while you type in it.
@@ -34,6 +34,21 @@ The layout is Claude desktop style (since 2027-01-01; older notes below describe
 - The pixel bird on the start page and in empty chats is `renderer/bird.js`. It hops when clicked and flaps while files are dragged in.
 - The document on the right (`#docPane`), with its name and a grey Export icon next to it on top (and a white one in the page bar) (no tabs: the sidebar's Open list switches and closes PDFs). On Windows there is no title bar: `--win` in `style.css` keeps room for the window buttons.
 - The look follows the "UI repository" article on c0der.vercel.app. Nothing in the app is bold; `make.css` is the user's own slides and keeps bold.
+
+## Tutor and chat-first pages (2027-01-01, after v1.1.0, no version bump)
+
+- **Layouts** (`shape()` in app.js): `body.solo` = a chat with the whole window (Files with no PDF, Make with no design or one with no pages); `body.wide` = a view with no chat (Exercises, Timer, History). A chat made with `home` shows its start page while it is empty and solo.
+- **Files with no PDF** is `renderer/tutor.js`, chats kept under `TUTOR_KEY`. Every start is a new chat; old ones are in its history and in History.
+- **Prompts** (main.js): `TEACH` is shared by `TUTOR_PROMPT` and `PDF_PROMPT`. Tools `make_quiz` and `make_cards` check every value in `study.js`, and answer with an error the AI can fix.
+- **After an explanation** chat.js shows the `next()` buttons (a reply of 160+ characters with nothing written or made).
+- **Quiz result**: goes to the AI with the next message, unseen (`t.note`, `tutor.tell`). Missed questions go to the set `missed` and to "## Weak topics" in the notes; knowing a missed card twice takes its topic out again.
+- **Notes**: `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). They are put in the system prompt on every turn, so there is no tool to read them.
+- **Make**: the first message creates a design and goes on in its own chat (`lobby` in make.js). `set_design` takes `format` (only with no pages), `preset` and `save_as`. By hand: `o.hand`.
+- **Timer**: the page counts, main.js holds the alarm and watches for you leaving (`powerMonitor` idle time, or the window not in front). Settings in `bb-timer`.
+- **Delete my data**: `wipeData` in backup.js. A new data file is deleted only if it is listed there.
+- **Folding**: `.sec[data-sec]` with `foldBtn()` in its h2 (ui.js), remembered in `bb-shut`.
+- **Checks**: `npm run ui:study` with `check/fake-claude.mjs`, which talks to the real MCP server. On Linux `npm run ui` skips saving API keys.
+- **Not done**: a run with a real model, and anything on Windows (the notifications above all).
 
 ## Done (pushed)
 
@@ -78,7 +93,7 @@ Ray picked E, B, D, A and F, and not C. All of it goes through the existing path
 - Test hook: `BB_OPEN=<folder>` opens every PDF in it.
 - Not done: no notice when a folder has more than 50.
 
-### Drop box (start page, Chat and Lines)
+### Drop box (start page, Chat and Lines; replaced by the chat start page, see the next section but one)
 - Start page: one bordered box with a page icon, "Drop PDFs or a folder here", then "Or choose a PDF or open a folder" and Ctrl+O.
 - Chat and Lines with no PDF show the same words, small and plain, with no border until files are dragged over.
 - Drop works anywhere on the window. `preload.cjs` gives `bb.pathOf(file)` through `webUtils.getPathForFile`, and IPC `bb:openPaths` opens PDFs and folders (via `pdfsIn`), skips everything else, and caps at 50.
@@ -132,7 +147,8 @@ Second activity button (between Files and Hand). Slides 1920Ã—1080, poster 1240Ã
 ## Checks (run before saying anything works)
 
 - `npm run ui:make -- <shots dir>`: Make end to end, no AI, with a throwaway folder.
-- `npm run check`: 10 unit checks, each prints `ok` (`hand.check.mjs` prints several lines).
+- `npm run ui:study -- <shots dir>`: tutor, Exercises, Timer, History, notes, Delete my data (Linux and macOS).
+- `npm run check`: 14 unit checks (agent.check needs Windows), each prints `ok` (`hand.check.mjs` prints several lines).
 - `npm run ui -- <shots dir>`: Playwright Electron run with a throwaway `BB_DATA` folder. It is sometimes flaky ("box select missed"); rerun it once.
 - `cd cli && npm run check` prints `blackbird-cli ok`.
 - Real AI test: `claude -p "<task>" --strict-mcp-config --mcp-config <cfg.json> --tools "" --allowedTools mcp__blackbird --model sonnet`, with a config that runs `node cli/blackbird-cli.mjs mcp`. Make test PDFs with pdf-lib in a temp folder. An image-only "scan" is a `pdfImage` PNG embedded in a new PDF.

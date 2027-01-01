@@ -17,11 +17,11 @@ try {
   const el = async (id, p = 0) => (await data()).pages[p].els.find(e => e.id === id), tool = (n, a = {}) => w.evaluate(([n, a]) => { const m = window.__bb.maker; return m.tool(m.state.cur.id, n, a); }, [n, a]);
   const mid = async s => { const b = await w.locator(s).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2, b]; };
 
-  // three ways in, then the look and the opening layout
-  await w.waitForFunction(() => window.__bb); await w.click('#act [data-v="make"]'); await w.waitForSelector('.way'); assert.strictEqual(await w.locator('.way').count(), 3); await shot('home');
-  await w.click('[data-way="slides"]');
+  // Make opens as a chat; Start by hand picks the size, then the look and the first page's layout
+  await w.waitForFunction(() => window.__bb); await w.click('#act [data-v="make"]'); await w.waitForSelector('.ask:visible'); assert.ok(!await w.locator('#docPane').isVisible()); await shot('home');
+  await w.click('[data-hb="0"]:visible'); await w.click('.ddmenu [data-v="slides"]'); await w.waitForSelector('.mpick'); await w.click('.key[data-p="edit"]'); await w.waitForSelector('#makeEdit .ball');
   // the look starts plain with no preset picked; add a second background and colour it
-  assert.strictEqual(await w.locator('.mstyle .pal.on').count(), 0, 'a preset was picked before the user picked one');
+  assert.strictEqual(await w.locator('#makeEdit .pal.on').count(), 0, 'a preset was picked before the user picked one');
   // colours: a circle opens our own popup; a typed hex, a swatch and a drag on the square all change it
   await w.click('[data-a="back+"]'); await w.click('.ball[data-c="back0"]'); await w.waitForSelector('.cpick'); await w.fill('.cphex', 'ffb162');
   await w.click('.ball[data-c="ink"]'); await w.click('.cpick [data-pc="#5271ff"]');
@@ -33,8 +33,8 @@ try {
   await w.fill('[data-ty="title"]', '96'); await w.press('[data-ty="title"]', 'Enter'); await w.fill('#mkBrief', 'Plastic in the sea'); await w.click('[data-start="cards"]');
   await w.fill('[data-ty="body"]', '50'); await w.press('[data-ty="body"]', 'Enter'); await w.click('[data-r="type:body"]'); assert.strictEqual(await w.inputValue('[data-ty="body"]'), '30', 'a size does not reset');
   assert.strictEqual(await w.inputValue('#mkBrief'), 'Plastic in the sea', 'picking a layout lost the words'); await shot('setup');
-  await w.click('[data-a="empty"]'); await w.waitForSelector('.pframe'); assert.strictEqual(await w.locator('#makeMain .ctx').count(), 0, 'the tools show before a page is clicked');
-  await w.click('.pframe'); await w.waitForSelector('.frame.free [data-el="card2"]'); assert.strictEqual(await w.locator('#makeMain .ctx').count(), 1); assert.strictEqual((await data()).theme.type.title, 96); assert.deepStrictEqual([(await data()).theme.backs, (await data()).theme.ink, (await data()).theme.accents], [['#ffb162'], '#111111', ['#eb6132']]); assert.strictEqual((await data()).theme.inks.length, 1); assert.ok(readdirSync(wk).includes('Plastic in the sea.blackbird.json'));
+  await w.click('[data-a="addempty"]'); await w.click('.key[data-p="chat"]');
+  await w.waitForSelector('.frame.free [data-el="card2"]'); assert.strictEqual(await w.locator('#makeMain .ctx').count(), 1); assert.strictEqual((await data()).theme.type.title, 96); assert.deepStrictEqual([(await data()).theme.backs, (await data()).theme.ink, (await data()).theme.accents], [['#ffb162'], '#111111', ['#eb6132']]); assert.strictEqual((await data()).theme.inks.length, 1); assert.ok(readdirSync(wk).includes('New slides.blackbird.json'));
 
   // Edit sits beside the chat, never over the page; removing a colour keeps what used the others right, and undo brings it back
   const wide = (await w.locator('.frame').boundingBox()).width; await w.click('.key[data-p="edit"]'); await w.waitForSelector('#makeEdit .ball'); await shot('edit'); assert.strictEqual((await w.locator('.frame').boundingBox()).width, wide, 'Edit moved the page');
@@ -109,9 +109,9 @@ try {
   // the export popup: type, which pages, where; a page that is not there is refused in the popup
   await w.waitForSelector('.xpop'); await shot('export'); await w.click('.xpop .dd >> nth=-2'); await w.click('.ddmenu [data-v="some"]'); await w.fill('.xsome', '9'); await w.click('.xpop [value="ok"]'); assert.ok(await w.isVisible('.xerr'), 'page 9 of 3 was taken');
   await w.fill('.xsome', '1, 3'); await w.click('.xpop [value="ok"]'); await w.waitForSelector('.toast >> text=output/');
-  assert.strictEqual((readFileSync(join(wk, 'output', 'Plastic in the sea.pdf'), 'latin1').match(/\/Type\s*\/Page\b/g) ?? []).length, 2, 'pages 1 and 3 only');
-  const out = readdirSync(join(wk, 'output')).sort(); assert.deepStrictEqual(out, ['Plastic in the sea-1.png', 'Plastic in the sea-2.png', 'Plastic in the sea-3.png', 'Plastic in the sea.pdf']); assert.strictEqual(readFileSync(join(wk, 'output', out[0])).readUInt32BE(16), 1920, 'the PNG is not at full size');
-  await w.waitForTimeout(500); const f = join(wk, 'Plastic in the sea.blackbird.json'), j = JSON.parse(readFileSync(f, 'utf8')); assert.ok(!j.chats && !JSON.stringify(j).includes('base64')); j.pages[1].els.find(e => e.id === 'title').text = 'From VS Code'; writeFileSync(f, JSON.stringify(j, null, 2));
+  assert.strictEqual((readFileSync(join(wk, 'output', 'New slides.pdf'), 'latin1').match(/\/Type\s*\/Page\b/g) ?? []).length, 2, 'pages 1 and 3 only');
+  const out = readdirSync(join(wk, 'output')).sort(); assert.deepStrictEqual(out, ['New slides-1.png', 'New slides-2.png', 'New slides-3.png', 'New slides.pdf']); assert.strictEqual(readFileSync(join(wk, 'output', out[0])).readUInt32BE(16), 1920, 'the PNG is not at full size');
+  await w.waitForTimeout(500); const f = join(wk, 'New slides.blackbird.json'), j = JSON.parse(readFileSync(f, 'utf8')); assert.ok(!j.chats && !JSON.stringify(j).includes('base64')); j.pages[1].els.find(e => e.id === 'title').text = 'From VS Code'; writeFileSync(f, JSON.stringify(j, null, 2));
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].emit('focus')); await w.waitForFunction(() => window.__bb.maker.state.cur.design.data.pages[1].els.some(e => e.text === 'From VS Code'));
   // a small window: the file list folds away, the page keeps its room and nothing is cut off
   const size = (x, y) => app.evaluate(({ BrowserWindow }, [x, y]) => BrowserWindow.getAllWindows()[0].setContentSize(x, y), [x, y]), was = await w.evaluate(() => [innerWidth, innerHeight]);
@@ -119,7 +119,7 @@ try {
   assert.ok((await w.locator('.frame').boundingBox()).width > 250, 'no room for the page'); assert.strictEqual(await w.evaluate(() => { const m = document.querySelector('#makeMain'); return m.scrollWidth - m.clientWidth; }), 0, 'the bar runs off');
   await size(...was); await w.waitForSelector('#side', { state: 'visible' });
   // without a folder a design stays inside the app, pictures too
-  await w.click('#makeSide [data-a="closedir"]'); await w.waitForSelector('.way'); await w.click('[data-way="post"]'); await w.click('[data-fm="story"]'); await w.click('[data-a="empty"]'); await w.click('.pframe'); await w.waitForSelector('.frame.free'); assert.strictEqual((await data()).format, 'story'); await w.waitForSelector('.mrow.on');
+  await w.click('#makeSide [data-a="closedir"]'); await w.waitForSelector('.ask:visible'); await w.click('[data-hb="0"]:visible'); await w.click('.ddmenu [data-v="story"]'); await w.click('[data-start="blank"]'); await w.click('[data-a="addempty"]'); await w.waitForSelector('.frame.free'); assert.strictEqual((await data()).format, 'story'); await w.waitForSelector('.mrow.on');
   assert.deepStrictEqual(errs, []); console.log('make ui ok');
 } catch (e) { await (await app.firstWindow()).screenshot({ path: join(shots, 'blackbird-make-failed.png') }); throw e;
 } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }

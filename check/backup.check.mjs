@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { makeBackup, readBackup, writeBackup } from '../src/backup.js';
+import { makeBackup, readBackup, wipeData, writeBackup } from '../src/backup.js';
 
 const top = mkdtempSync(join(tmpdir(), 'bb-bk-')), a = join(top, 'a'), b = join(top, 'b'), id = 'a'.repeat(32);
 try {
@@ -12,6 +12,7 @@ try {
   put(a, 'docs/abcdef12.json', { lines: [{ id: 'L1', text: 'ตอบ' }], chats: [{ cid: 'c', sid: 'old-pc', log: [{ kind: 'you', text: 'hi' }] }], cid: 'c' });
   put(a, `designs/${id}.json`, { name: 'Deck', pages: [] }); put(a, `design-chats/${id}.json`, { chats: [{ cid: 'd', sid: 'x', log: [] }] });
   put(a, 'plans.json', [{ id: 'p', title: 'SAT', date: '2027-03-06' }]); put(a, 'rules.md', 'Keep it plain'); put(a, 'ai.json', { anthropic: 'SECRET' }); put(a, 'docs/notes.txt', 'PRIVATE');
+  put(a, 'exercises.json', [{ id: 'q', type: 'quiz', title: 'T', items: [] }]); mkdirSync(join(a, 'notes')); put(a, 'notes/about.md', 'Likes examples');
   const text = makeBackup(a, { prefs: { 'bb-lang': 'th', 'bb-last': '{}', other: 'x' }, ai: { openaiBase: 'http://127.0.0.1:11434/v1', openaiModels: ['llama3.2'], anthropic: true }, handwriting: '{"g":1}' });
   assert.ok(/old-pc/.test(text), 'the chats are in the file');
   assert.ok(!/SECRET|PRIVATE|bb-last|anthropic/.test(text), 'no keys, no stray files, no open tabs');
@@ -21,6 +22,11 @@ try {
   const d = get(b, 'docs/abcdef12.json'); assert.strictEqual(d.lines[0].text, 'ตอบ'); assert.deepStrictEqual([d.chats, d.cid], [[{ cid: 'here' }], 'here'], 'chats are not imported, and the ones here stay'); assert.ok(!existsSync(join(b, `design-chats/${id}.json`)));
   assert.strictEqual(get(b, 'plans.json')[0].title, 'SAT'); assert.strictEqual(readFileSync(join(b, 'rules.md'), 'utf8'), 'Keep it plain'); assert.deepStrictEqual(get(b, 'handwriting.json'), { g: 1 });
   assert.ok(existsSync(join(b, 'docs/ffffffff.json')), 'what the backup does not have stays');
+  assert.strictEqual(get(b, 'exercises.json')[0].id, 'q'); assert.strictEqual(readFileSync(join(b, 'notes', 'about.md'), 'utf8'), 'Likes examples');
+  // Delete my data: only the chats are left
+  put(a, 'handwriting.json', '{"g":1}'); put(a, 'settings.json', '{}'); wipeData(a);
+  for (const f of ['ai.json', 'exercises.json', 'notes/about.md', 'plans.json', 'rules.md', 'handwriting.json']) assert.ok(!existsSync(join(a, f)), f + ' is still there');
+  const kept = get(a, 'docs/abcdef12.json'); assert.strictEqual(kept.chats[0].log[0].text, 'hi'); assert.ok(!kept.lines?.length, 'the lines are still there'); assert.strictEqual(get(a, `design-chats/${id}.json`).chats[0].cid, 'd');
   const bad = (files, re, more) => assert.throws(() => readBackup(JSON.stringify({ app: 'blackbird', backup: 1, files, ...more })), re);
   bad({ '../evil.json': '{}' }, /does not belong/); bad({ 'docs/../../x.json': '{}' }, /does not belong/); bad({ 'ai.json': '{}' }, /does not belong/); bad({ 'plans.json': '{}' }, /damaged/); bad({ 'docs/abcdef12.json': '{' }, /damaged/); bad({}, /newer/, { backup: 2 });
   assert.throws(() => readBackup('hello'), /not a Blackbird backup/); assert.throws(() => readBackup('{"glyphs":{}}'), /not a Blackbird backup/);

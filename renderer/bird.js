@@ -1,4 +1,4 @@
-// The mascot, on the start page and in every empty chat: a small pixel blackbird with a pen in its beak, drawn in cells like the jet on c0der.vercel.app.
+// The mascot, on the start pages and in every empty chat: a small pixel blackbird with a pen in its beak, drawn in cells like the jet on c0der.vercel.app.
 // It blinks, looks towards the mouse, hops when clicked and flaps while files are dragged over the window.
 const INK = { a: '#6b6a64', b: '#55544f', c: '#454440', d: '#34332f', e: '#f5f4ef', k: '#191918', g: '#a09e96', p: '#8fb8e0', q: '#4f7396' };
 const SIT = `
@@ -41,7 +41,7 @@ dd......bbbbbbb...........
 ..........................`.trim().split('\n');
 const CELL = 3, W = SIT[0].length, H = SIT.length;
 
-export function createBird(btn, box = document.getElementById('drop')) { // box: gets .over while files are dragged in
+export function createBird(btn, box = document.body) { // box: gets .over while files are dragged over the window
   const cv = btn.appendChild(document.createElement('canvas')), cx = cv.getContext('2d');
   cv.width = W; cv.height = H; cv.style.cssText = `display:block;width:${W * CELL}px;height:${H * CELL}px;image-rendering:pixelated`;
   const still = matchMedia('(prefers-reduced-motion: reduce)');

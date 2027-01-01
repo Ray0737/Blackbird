@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('bb', {
   exportAll: prefs => call('exportAll', prefs),
   pickBackup: () => call('pickBackup'),
   importAll: prefs => call('importAll', prefs),
+  wipe: () => call('wipe'), // deletes everything but the chats; reload after it
   reload: () => call('reload'),
   initialFiles: () => call('initialFiles'),
   recent: () => call('recent'),
@@ -42,6 +43,19 @@ contextBridge.exposeInMainWorld('bb', {
   saveState: (key, state) => call('saveState', key, state),
   plans: () => call('plans'), // the Calendar
   savePlans: list => call('savePlans', list),
+  sets: () => call('sets'), // quizzes and flashcards
+  saveSets: list => call('saveSets', list),
+  notes: key => call('notes', key), // the AI's notes: { about, here }
+  setNotes: (key, text) => call('setNotes', key, text), // key = 'about' or a chat's key
+  weak: (add, drop) => call('weak', add, drop),
+  onNotes: f => ipcRenderer.on('bb:notes', (e, key) => f(key)),
+  history: () => call('history'), // every past chat, and opening one again
+  chatLog: (kind, key, cid) => call('chatLog', kind, key, cid),
+  openDoc: key => call('openDoc', key),
+  alarm: a => call('alarm', a), // the Timer: { at, title, body } or null
+  onAlarm: f => ipcRenderer.on('bb:alarm', () => f()),
+  watchAway: (min, title, body) => call('watchAway', min, title, body),
+  onAway: f => ipcRenderer.on('bb:away', () => f()),
   savePdf: (name, bytes, out) => call('savePdf', name, bytes, out), // out = into the work folder's output folder
   findHandwriting: () => call('findHandwriting'),
   pickHandwriting: () => call('pickHandwriting'),

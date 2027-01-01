@@ -12,14 +12,18 @@ export const setEngines = list => { AI = list; all.forEach(c => c.fill()); };
 // the work folder, shown under every message box; onPlace('open' | 'close') changes it
 let place = '', placeDo = () => {};
 export const setPlace = (name, go) => { place = name || ''; if (go) placeDo = go; all.forEach(c => c.where()); };
+// a quiz or a set of cards in the chat: exercises.js draws it, set(el, item)
+let drawSet = () => {};
+export const onSet = f => { drawSet = f; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const NICE = { doc_info: 'Looked at the document', page_text: 'Read page', page_image: 'Looked at page', write_line: 'Wrote on page', edit_line: 'Changed a line', delete_line: 'Removed a line', draw: 'Drew on page',
   list_plans: 'Looked at your plans', add_plan: 'Added a plan', edit_plan: 'Changed a plan', delete_plan: 'Deleted a plan',
   design_info: 'Looked at the design', add_page: 'Added page', edit_page: 'Changed page', delete_page: 'Removed page', move_page: 'Moved page', set_design: 'Changed the design',
-  list_images: 'Looked for images', see_image: 'Looked at an image', find_files: 'Looked for files', read_file: 'Read a file', export_design: 'Saved the files' };
+  list_images: 'Looked for images', see_image: 'Looked at an image', find_files: 'Looked for files', read_file: 'Read a file', export_design: 'Saved the files',
+  make_quiz: 'Made a quiz', make_cards: 'Made flashcards', save_notes: 'Updated its notes' };
 const stepText = (name, a = {}) => {
   const n = name.replace(/^(mcp__doc__|bb_)/, ''), base = NICE[n] || n;
-  if (n === 'add_plan' && a.title) return `${base}: ${String(a.title).slice(0, 40)}`;
+  if (['add_plan', 'make_quiz', 'make_cards'].includes(n) && a.title) return `${base}: ${String(a.title).slice(0, 40)}`;
   return a.page ? `${base} ${a.page}${a.text ? ': ' + String(a.text).slice(0, 40) : ''}` : base;
 };
 
@@ -34,8 +38,11 @@ const picsHTML = (list, del) => list?.length ? `<div class="pics">${list.map((p,
 // send(text, { engine, model, effort, images, pics }) starts a turn (images = base64 JPEGs for the AI, pics = small ones to keep in the log); stop() ends it. pick(cid) / fresh() switch chats from the history list;
 // settings() opens the AI settings.
 // more() lists what the + button offers: [[label, run], ...].
-// Returns { el, add(item), load(items), setHist(chats, cid) }. add() takes parse.js items plus { kind: 'you', text }.
-const PDF_HINT = '<p class="hint">Tell Claude what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."</p>';
+// home = the start page this chat is while it is empty and has the window to itself: { title, ask, buttons, chips: [[icon, label, run(button)], ...] }.
+// start(text, pics) takes the first message instead of send (Make: it has no design yet). next() lists what to press after an explanation: [[label, message], ...].
+// notes() opens the AI's notes.
+// Returns { el, add(item), load(items), setHist(chats, cid), say(text, pics) }. add() takes parse.js items plus { kind: 'you', text }.
+const PDF_HINT = '<p class="hint">Ask about this PDF, or say what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."</p>';
 // how long ago, short like the Claude Code history: now, 5m, 3h, 6d, then the date
 const ago = at => { const m = (Date.now() - at) / 60000; return m < 1 ? 'now' : m < 60 ? Math.floor(m) + 'm' : m < 1440 ? Math.floor(m / 60) + 'h' : m < 43200 ? Math.floor(m / 1440) + 'd' : new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' }); };
 // an engine's error -> [plain words, fix]: fix 'settings' opens AI settings, 'retry' sends the last message again
@@ -55,18 +62,17 @@ export function friendly(e = '') {
   for (const [re, msg, fix] of R) if (re.test(e)) return [msg, fix];
   return [e, 'retry'];
 }
-export function createChat(parent, { send, stop, pick: pickChat, fresh, settings, hint, more = () => [] }) {
+export function createChat(parent, { send, stop, pick: pickChat, fresh, settings, hint, more = () => [], home, start, next, notes }) {
   const HINT = hint ? `<p class="hint">${esc(hint)}</p>` : PDF_HINT; // what to ask, shown in an empty chat
   const el = document.createElement('div');
-  el.style.cssText = 'display:flex;flex-direction:column;min-height:0;flex:1';
   const pick = (id, list, key, def) => `<select data-k="${key}" aria-label="${id}">${list.map(([v, t]) => `<option value="${v}"${(localStorage.getItem(key) || def) === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
-  el.innerHTML = `<div class="chead"><b class="ctitle">New chat</b><button class="btn ghost sq" data-a="hist" title="Chat history" aria-label="Chat history" aria-expanded="false">${icon('clock')}</button><button class="btn ghost sq" data-a="new" title="New chat" aria-label="New chat">${icon('plus')}</button><button class="btn ghost sq" data-a="ai" title="AI settings: engines and API keys" aria-label="AI settings">${icon('gear')}</button>
+  el.innerHTML = `<div class="chead"><b class="ctitle">New chat</b><button class="btn ghost sq" data-a="hist" title="Chat history" aria-label="Chat history" aria-expanded="false">${icon('clock')}</button><button class="btn ghost sq" data-a="new" title="New chat" aria-label="New chat">${icon('plus')}</button><button class="btn ghost sq" data-a="notes" title="Notes: what the AI keeps in mind" aria-label="Notes">${icon('notes')}</button><button class="btn ghost sq" data-a="ai" title="AI settings: engines and API keys" aria-label="AI settings">${icon('gear')}</button>
     <div class="hpop" hidden><div class="hsearch">${icon('search')}<input type="search" placeholder="Search chats…" aria-label="Search chats" spellcheck="false"></div><div class="hlist" role="listbox" aria-label="Chats"></div></div></div>
     <div class="log">${HINT}</div>
-    <div class="box"><div class="tray"></div><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
-    <div class="row"><select class="more" aria-label="Add"></select><span class="grow"></span><button class="btn primary sq send" title="Send (Enter)">${icon('send')}</button></div></div>
-    <div class="under"><select class="place" aria-label="Folder"></select><span class="grow"></span><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}</div>`;
-  parent.append(el);
+    ${home ? `<h1 class="ask">${esc(home.title)}</h1>` : ''}<div class="box"><div class="tray"></div><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
+    <div class="row"><select class="more" aria-label="Add"></select>${home ? `<span class="hbtn">${(home.buttons ?? []).map(([ico, t], i) => `<button type="button" class="btn" data-hb="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</span>` : ''}<span class="grow"></span><button class="btn primary sq send" title="Send (Enter)">${icon('send')}</button></div></div>
+    <div class="under"><select class="place" aria-label="Folder"></select><span class="grow"></span><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}</div>${home ? `<div class="chips">${(home.chips ?? []).map(([ico, t], i) => `<button type="button" class="btn ghost" data-hc="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</div>` : ''}`;
+  el.className = 'chatw'; parent.append(el);
   const log = el.querySelector('.log'), ta = el.querySelector('textarea'), btn = el.querySelector('.send');
   const histBtn = el.querySelector('[data-a="hist"]'), newBtn = el.querySelector('[data-a="new"]'), pop = el.querySelector('.hpop'), hq = pop.querySelector('input');
   let chats = [], cur = null;
@@ -82,6 +88,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   pop.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); openHist(false); histBtn.focus(); } };
   addEventListener('click', () => { if (!pop.hidden) openHist(false); });
   newBtn.onclick = () => fresh();
+  const noteBtn = el.querySelector('[data-a="notes"]'); noteBtn.hidden = !notes; noteBtn.onclick = () => notes();
   el.querySelector('[data-a="ai"]').onclick = () => settings();
   const aiSel = el.querySelector('[data-k="bb-ai"]'); dropdown(aiSel);
   // a dropdown used as a menu: picking runs something and the button keeps its face. After the menu's own focus, so what runs can take it
@@ -118,10 +125,17 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   // the mascot stands over the hint while the chat is empty: one bird per chat, put back each time the hint is
   const bird = document.createElement('button'); bird.type = 'button'; bird.className = 'bird'; bird.setAttribute('aria-label', 'Blackbird'); createBird(bird);
   const greet = () => log.querySelector('.hint')?.prepend(bird); greet();
+  // the start page: a question over the box, and what you can begin with under it. style.css shows it only while .blank has the window to itself
+  const blank = () => { if (!home) return; const b = !!log.querySelector('.hint'); el.classList.toggle('blank', b); ta.placeholder = b ? home.ask : 'Message Claude…'; };
+  if (home) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'bird hbird' }); b.setAttribute('aria-label', 'Blackbird'); el.querySelector('.box').prepend(b); createBird(b);
+    el.addEventListener('click', e => { const h = e.target.closest('[data-hb],[data-hc]'); if (h) ('hb' in h.dataset ? home.buttons[h.dataset.hb] : home.chips[h.dataset.hc])[2](h); });
+    blank();
+  }
   let busy = false, block = null, steps = null, lastText = '', lastPics = []; // block = the reply being written; steps = the open steps group; lastText = for Try again
 
   const scroll = () => { log.scrollTop = log.scrollHeight; };
-  const put = (cls, html) => { log.querySelector('.hint')?.remove(); const d = document.createElement('div'); d.className = cls; d.innerHTML = html; log.append(d); scroll(); return d; };
+  const put = (cls, html) => { if (log.querySelector('.hint')) { log.querySelector('.hint').remove(); blank(); } const d = document.createElement('div'); d.className = cls; d.innerHTML = html; log.append(d); scroll(); return d; };
   const setBusy = b => {
     busy = b; btn.innerHTML = icon(b ? 'stop' : 'send'); btn.className = b ? 'btn danger solid sq send' : 'btn primary sq send'; btn.title = b ? 'Stop Claude' : 'Send (Enter)';
     log.querySelector('.busy')?.remove();
@@ -134,12 +148,18 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
     if (busy) return stop();
     const typed = ta.value.trim(), text = typed || (pics.length ? 'Here is a picture.' : ''); if (!text) return;
     ta.value = '';
-    if (!aiSel.value) { ta.value = typed; return fail('No AI is set up yet.', 'settings'); }
+    if (!aiSel.value) { ta.value = typed; if (start) { toast('No AI is set up yet.', true); return settings(); } return fail('No AI is set up yet.', 'settings'); }
+    if (start) { const p = pics; pics = []; paintPics(); return start(text, p); }
+    log.querySelector('.next')?.remove(); said = 0; did = false;
     const [engine, ...m] = aiSel.value.split(':');
     send(text, { engine, model: m.join(':'), effort: el.querySelector('[data-k="bb-effort"]').value, ...(pics.length && { images: pics.map(p => p.data), pics: pics.map(p => p.small) }) });
     add({ kind: 'you', text, pics: pics.map(p => p.small) }); lastPics = pics; pics = []; paintPics(); setBusy(true);
   }
   btn.onclick = go;
+  const say = (text, p = []) => { if (busy) return false; ta.value = text; pics = p; paintPics(); go(); return true; };
+  // after an explanation (words, and nothing written or made): what to do next, as buttons under it
+  let said = 0, did = false;
+  const offer = () => { log.querySelector('.next')?.remove(); if (!next || did || said < 160) return; const d = put('next', next().map(([t], i) => `<button type="button" class="btn sm" data-n="${i}">${esc(t)}</button>`).join('')); d.onclick = e => { const n = e.target.closest('[data-n]')?.dataset.n; if (n) say(next()[n][1]); }; };
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } });
   el.querySelectorAll('select[data-k]').forEach(s => s.onchange = () => { localStorage.setItem(s.dataset.k, s.value); if (s === aiSel) effortBtn().hidden = !s.value.startsWith('claude:'); });
   fill();
@@ -148,11 +168,13 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
     const w = log.querySelector('.busy'); // a free API's per-minute limit: say why nothing happens
     if (it.kind === 'wait') { if (w) w.textContent = `Waiting ${it.seconds} s for the API's limit…`; return; }
     if (w) w.textContent = 'Working…';
-    if (it.kind === 'you') { put('you', picsHTML(it.pics) + esc(it.text)); block = steps = null; lastText = it.text; lastPics = []; }
+    if (it.kind === 'you') { said = 0; did = false; log.querySelector('.next')?.remove(); put('you', picsHTML(it.pics) + esc(it.text)); block = steps = null; lastText = it.text; lastPics = []; }
     else if (it.kind === 'text') {
-      if (!block) { block = put('ai', ''); block.src = ''; steps = null; }
+      said += it.text.length; if (!block) { block = put('ai', ''); block.src = ''; steps = null; }
       block.src += (block.src ? '\n\n' : '') + it.text; block.innerHTML = md(block.src) + `<button type="button" class="btn ghost sq copy" title="Copy" aria-label="Copy">${icon('copy')}</button>`;
+    } else if (it.kind === 'set') { did = true; drawSet(put('set', ''), it); block = steps = null;
     } else if (it.kind === 'tool') {
+      if (/write_line|edit_line|delete_line|draw$/.test(it.name)) did = true;
       if (!steps) { steps = put('steps', '<details><summary></summary><ul></ul></details>'); steps.n = 0; block = null; }
       steps.querySelector('ul').insertAdjacentHTML('beforeend', `<li data-id="${esc(it.id)}">${icon('check')}${esc(stepText(it.name, it.input))}</li>`);
       steps.querySelector('summary').innerHTML = `${icon('next')}${++steps.n} step${steps.n > 1 ? 's' : ''}`;
@@ -161,7 +183,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
       if (li) { li.classList.add('bad'); li.querySelector('use')?.setAttribute('href', '#i-x'); }
     } else if (it.kind === 'done') {
       if (!it.ok) { const [msg, fix] = friendly(it.error); msg === 'Stopped.' ? put('stopped', 'Stopped.') : fail(msg, fix, msg === it.error ? '' : it.error); }
-      setBusy(false); block = steps = null; return;
+      setBusy(false); block = steps = null; if (it.ok) offer(); return;
     }
     keepBusyLast();
   }
@@ -171,11 +193,11 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
     const d = put('err', `${icon('alert')}<div><span>${esc(msg)}</span>${raw ? `<small>${esc(raw)}</small>` : ''}${fix ? `<button class="btn sm soft">${fix === 'settings' ? 'Open AI settings' : 'Try again'}</button>` : ''}</div>`);
     const b = d.querySelector('button'); if (b) b.onclick = () => { if (fix === 'settings') settings(); else if (!busy && lastText) { ta.value = lastText; pics = lastPics; go(); } };
   }
-  const load = items => { log.innerHTML = HINT; greet(); block = steps = null; items.forEach(add); scroll(); };
+  const load = items => { log.innerHTML = HINT; greet(); blank(); block = steps = null; items.forEach(add); scroll(); };
   const setHist = (list, cid) => {
     chats = list; cur = cid;
     const t = el.querySelector('.ctitle'); t.textContent = chats.find(c => c.cid === cid)?.title || 'New chat'; t.title = t.textContent;
     if (!pop.hidden) paintHist();
   };
-  return { el, add, load, setHist, addPics };
+  return { el, add, load, setHist, addPics, say, get blank() { return !!log.querySelector('.hint'); }, get box() { return ta; } };
 }

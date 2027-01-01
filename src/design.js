@@ -15,11 +15,11 @@ export function createDesign({ name = 'Untitled', format = 'slides', palette = '
   const subs = [], undos = [], redos = [];
   let quiet = 0, dirty = false, inStep = false;
   const changed = () => { if (quiet) dirty = true; else subs.forEach(f => f()); };
-  const snap = () => JSON.stringify({ name: d.name, palette: d.palette, theme: d.theme, pages: d.pages });
+  const snap = () => JSON.stringify({ name: d.name, format: d.format, palette: d.palette, theme: d.theme, pages: d.pages });
   const rec = () => { if (inStep) return; undos.push(snap()); if (undos.length > 100) undos.shift(); redos.length = 0; if (quiet) inStep = true; };
-  const swap = (from, to) => { if (!from.length) return false; to.push(snap()); Object.assign(d, JSON.parse(from.pop())); changed(); return true; };
+  const swap = (from, to) => { if (!from.length) return false; to.push(snap()); Object.assign(d, JSON.parse(from.pop())); F = FORMATS[d.format]; changed(); return true; };
   const at = n => { if (!Number.isInteger(n) || n < 1 || n > d.pages.length) throw new Error(`There is no page ${n}: the design has ${d.pages.length} page${d.pages.length === 1 ? '' : 's'}`); return n - 1; };
-  const F = FORMATS[d.format], free = p => p.layout === 'free';
+  let F = FORMATS[d.format]; const free = p => p.layout === 'free';
   const picture = e => { if (e.t === 'image' && e.src !== 'slot' && !d.assets[e.src]) throw new Error(`${e.id}: there is no image ${e.src}; call list_images for the ones you can use, or use "slot"`); };
   // a free page's elements after one set of changes; throws before anything is touched
   function touched(els, { add = [], change = [], remove = [], front = [], back = [] }) {
@@ -95,13 +95,15 @@ export function createDesign({ name = 'Untitled', format = 'slides', palette = '
       const pages = JSON.parse(JSON.stringify(d.pages)); for (const p of pages) { paint(p); if (p.look) paint(p.look); for (const e of p.els ?? []) { paint(e); e.shapes?.forEach(paint); } }
       rec(); d.theme = theme; d.pages = pages; changed(); return { theme };
     },
-    // theme changes any of paper, backs, ink, accent, dots, size, font, type
-    set({ name, theme } = {}) {
+    // theme changes any of paper, backs, ink, accent, dots, size, font, type; format only before the first page, since every place on a page is in its px
+    set({ name, theme, format } = {}) {
+      if (format !== undefined && !FORMATS[format]) throw new Error(`format must be one of ${Object.keys(FORMATS).join(', ')}`);
+      if (format !== undefined && format !== d.format && d.pages.length) throw new Error('The size cannot change once there are pages');
       if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 80)) throw new Error('name must be 1 to 80 characters');
       let t = d.theme;
       if (theme !== undefined) { if (!theme || typeof theme !== 'object') throw new Error('theme must be an object'); t = checkTheme({ ...t, ...theme, ...(theme.type ? { type: { ...t.type, ...theme.type } } : {}) }); }
-      rec(); if (name !== undefined) d.name = name.trim();
-      d.theme = t; changed(); return { name: d.name, theme: d.theme };
+      rec(); if (name !== undefined) d.name = name.trim(); if (format !== undefined) { d.format = format; F = FORMATS[format]; }
+      d.theme = t; changed(); return { name: d.name, format: d.format, size: [F.w, F.h], theme: d.theme };
     },
   };
 }
