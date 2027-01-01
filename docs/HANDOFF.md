@@ -1,4 +1,4 @@
-# Blackbird handoff (2026-12-25, updated for v1.0.7)
+# Blackbird handoff (2027-01-01, updated for v1.1.0)
 
 Written for the next session on Blackbird. Read this first, then `README.md`. Ray may be editing UI components at the same time: check `git status` and `git diff` before touching `renderer/`, and never overwrite his changes.
 
@@ -7,7 +7,7 @@ Written for the next session on Blackbird. Read this first, then `README.md`. Ra
 - **Repo:** https://github.com/Ray0737/Blackbird. Local branch `master`; push with `git push origin HEAD:main`.
 - **Pushed:** `5413264` = **v1.0.6** (Settings page, themes, Thai, the engine fix), tagged and released on GitHub with all three files.
 - **v1.0.7** (2026-12-25): tagged; Ray uploads Blackbird-Setup.exe, latest.yml and the .blockmap to the GitHub release by hand. Holds everything below: Make, folder tree + @ mention, find_files/read_file, export popup, stacked pages, rules and engines in Settings (Claude API now sits above OpenAI-style on the right; left = found on this PC).
-- **Version:** **1.0.8**. Do not bump it or move a tag without asking Ray. Ray makes releases by hand: there is no `gh` CLI.
+- **Version:** **1.1.0** (2027-01-01: the Claude desktop look, Calendar, pictures in chat, export and import). Do not bump it or move a tag without asking Ray. Ray makes releases by hand: there is no `gh` CLI.
 - **After v1.0.6 (pushed, no new version or tag):** features A, B+D, E and F below, a GitHub-style drop box, and Ray's UI edits: the theme picker is gone, so Settings is Language plus AI engines.
 - **Website:** a separate repo, `Website - Coder/`, deployed by Vercel to learnc0de.vercel.app. Its Blackbird page is `solution/blackbird.html` + `blackbird.css`, last commit `f78b950`. Its `hand.js` is an older copy that has drifted from the app's: it does not get engine fixes by itself.
 
@@ -21,10 +21,19 @@ Electron app: a chat (Claude Code, OpenCode, or an API key) fills an open PDF in
 - `renderer/hand.js`: the handwriting engine. `layout(text, glyphs, opts)` gives `{ strokes, width, height, missing }`. The app, its export and the CLI all use it.
 - `cli/blackbird-cli.mjs`: the same engine without the window, plus a stdio MCP server. Tools: `handwriting_status`, `pdf_info`, `pdf_text`, `pdf_image`, `pdf_list`, `pdf_write`, `handwriting_svg`. It ships inside the installer.
 
-The layout is VS Code style:
-- Activity bar on the left: Files, Hand, and the gear.
-- Sidebar, then document tabs with the PDF.
-- Right pane switching between Chat and Lines, with Export at the top right.
+The layout is Claude desktop style (since 2027-01-01; older notes below describe the VS Code layout it replaced):
+- One sidebar (`#nav`): Files, Make, My handwriting, Calendar, then open files, folder and recents, with Settings at the bottom. Ctrl+B folds it to icons.
+- Chat in the middle (`#right`), switching between Chat and Lines (Edit in Make).
+  The switch is hidden until the PDF has a line; + in the message box adds one by hand.
+- A row in Lines is only the words and the page. Page, size, spacing, ink, duplicate and delete are in the bar over the page (`#lctx`, `lineTools()` in app.js), for every picked line at once. It is not redrawn while you type in it.
+- Move to another PC (`src/backup.js`, Settings, Your data): one JSON with a fixed list of file names. Import leaves chat history out (Ray's choice) and keeps the chats already on the PC. A new data file must be added to `JSONS` there, or it stays behind.
+- Calendar (`renderer/calendar.js`, days and checks in `renderer/plans.js`): plans change only through `put` and `drop`, saved to `plans.json` on every change. A plan's `kind` gives its colour (`KINDS` in plans.js). Its checklist is its `tasks` (`{ text, done }`); `edit_plan` replaces the whole list. Its chat has the fixed key `PLAN_KEY`, its own prompt and `PLAN_TOOLS`, and is in the page only while the Calendar shows. Its day and time popups are our own (`popup()` in ui.js). Not done: reminders (nothing pops up when a plan is due).
+- Replies are drawn by `renderer/md.js` (own small markdown, checked in `check/md.check.mjs`): tables, nested lists, tasks, quotes, lines, code, links. Everything is escaped; only http(s) links are clickable and open through `bb:openLink`. Not done: LaTeX math.
+- Settings, AI engines: the left column lists every engine and whether it is ready; the right one holds the keys.
+- Pictures in any chat (chat.js `addPics`): shrunk to 1568 px JPEG in the page, sent as `images`; only a small copy stays in the chat's log. Claude Code and the API engines get them as content blocks, OpenCode as `--file` (never run for real). After a restart an API chat remembers the words, not the pictures.
+- The pixel bird on the start page and in empty chats is `renderer/bird.js`. It hops when clicked and flaps while files are dragged in.
+- The document on the right (`#docPane`), with its name and a grey Export icon next to it on top (and a white one in the page bar) (no tabs: the sidebar's Open list switches and closes PDFs). On Windows there is no title bar: `--win` in `style.css` keeps room for the window buttons.
+- The look follows the "UI repository" article on c0der.vercel.app. Nothing in the app is bold; `make.css` is the user's own slides and keeps bold.
 
 ## Done (pushed)
 
@@ -132,7 +141,7 @@ Second activity button (between Files and Hand). Slides 1920Ã—1080, poster 1240Ã
 ## Ray's UI rules
 
 **Fonts and text**
-- LINE Seed font. Minimal, small fonts. Body text regular weight; bold for titles and names only.
+- LINE Seed font. Minimal, small fonts. Nothing bold in the app, titles included (bold only inside the user's own slides).
 - Title and subtitle sit tight together; put space between groups instead.
 - No eyebrow labels: no small label above a heading.
 
@@ -203,6 +212,11 @@ Ray works by screenshot: change something, take a Playwright screenshot, show it
 - `runApi` waits out a 429 that says when to retry (up to 65 s, 3 times per step, item kind `wait`, never saved in the log); the daily limit fails at once with its own message.
 - Tool calls go back to Gemini exactly as they came: `extra_content` holds the thought signature it requires.
 - Not done: a run with a real Gemini key.
+
+## Building on this PC
+
+- If `npm run dist` stops with `EBUSY ... win-unpacked.tmp`, a program watching this folder (most likely VS Code) holds the file. Build outside the workspace: `npx electron-builder --win nsis --publish never --config.directories.output=<a folder in %TEMP%>`.
+- The UI checks open real windows: a mouse moving over them can make a hover check fail. Run it again before looking for a bug.
 
 ## Open items
 

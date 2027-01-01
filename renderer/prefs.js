@@ -10,7 +10,8 @@
 
   const TH = {
     // shell
-    'Files': 'ไฟล์', 'Hand': 'ลายมือ', 'Chat': 'แชท', 'Lines': 'บรรทัด', 'Export': 'ส่งออก', 'Open': 'เปิดอยู่', 'Recent': 'ล่าสุด',
+    'Letters': 'ตัวอักษร', 'What are we writing?': 'วันนี้จะเขียนอะไรดี', 'Make slides or a poster': 'ทำสไลด์หรือโปสเตอร์', 'Draw my handwriting': 'วาดลายมือของฉัน', 'Hide or show the sidebar (Ctrl+B)': 'ซ่อนหรือแสดงแถบข้าง (Ctrl+B)', 'Hide or show the sidebar': 'ซ่อนหรือแสดงแถบข้าง',
+    'Files': 'ไฟล์', 'Hand': 'ลายมือ', 'Chat': 'แชท', 'Lines': 'บรรทัด', 'Export': 'ส่งออก', 'Open': 'เปิดอยู่', 'Notes open': 'โน้ตที่เปิดอยู่', 'Work folder': 'โฟลเดอร์งาน', 'Recent': 'ล่าสุด',
     'Open a PDF': 'เปิด PDF', 'Open a folder': 'เปิดโฟลเดอร์', 'Drop PDFs or a folder here': 'ลาก PDF หรือโฟลเดอร์มาวางที่นี่', 'Or': 'หรือ', 'or': 'หรือ', 'choose a PDF': 'เลือก PDF', 'Drop PDFs or a folder here, or': 'ลาก PDF หรือโฟลเดอร์มาวางที่นี่ หรือ', 'open a folder': 'เปิดโฟลเดอร์', 'Open a folder of PDFs': 'เปิดโฟลเดอร์ PDF', 'Open a PDF (Ctrl+O)': 'เปิด PDF (Ctrl+O)', 'Settings': 'การตั้งค่า', 'Views': 'มุมมอง', 'Panels': 'แผง',
     'Document': 'เอกสาร', 'Open PDFs': 'PDF ที่เปิดอยู่', 'My handwriting': 'ลายมือของฉัน', 'Drag to resize': 'ลากเพื่อปรับขนาด',
     'Files (Ctrl+E)': 'ไฟล์ (Ctrl+E)', 'Hand: draw your handwriting (Ctrl+3)': 'ลายมือ: วาดลายมือของคุณ (Ctrl+3)',
@@ -21,8 +22,12 @@
     'No PDFs yet': 'ยังไม่มี PDF', 'Nothing open': 'ยังไม่ได้เปิดอะไร', 'Not found': 'ไม่พบไฟล์', 'Remove from Recent': 'เอาออกจากล่าสุด',
     'Open a PDF to start a chat.': 'เปิด PDF เพื่อเริ่มแชท', 'Open a PDF to see and edit its lines.': 'เปิด PDF เพื่อดูและแก้บรรทัด',
     'No handwriting yet: draw it first.': 'ยังไม่มีลายมือ: วาดก่อน', 'Go to Hand': 'ไปที่ลายมือ',
-    'No handwriting yet: draw it in Hand': 'ยังไม่มีลายมือ: วาดในหน้าลายมือ', 'That file is not a handwriting export': 'ไฟล์นี้ไม่ใช่ไฟล์ลายมือที่ส่งออก',
+    'No handwriting yet': 'ยังไม่มีลายมือ', 'That file is not a handwriting export': 'ไฟล์นี้ไม่ใช่ไฟล์ลายมือที่ส่งออก',
     'That document is no longer open': 'เอกสารนั้นปิดไปแล้ว', 'Later': 'ภายหลัง', 'Restart': 'รีสตาร์ต',
+    // calendar
+    'Calendar': 'ปฏิทิน', 'Calendar: your plans and a countdown': 'ปฏิทิน: แผนของคุณและนับถอยหลัง', 'New plan': 'แผนใหม่', 'Edit plan': 'แก้ไขแผน', 'until': 'ก่อนถึง', 'Nothing planned yet': 'ยังไม่มีแผน', 'Click a day, or ask in the chat': 'คลิกวันที่ต้องการ หรือบอกในแชท',
+    'Past': 'ผ่านไปแล้ว', 'Today': 'วันนี้', 'Tomorrow': 'พรุ่งนี้', 'Yesterday': 'เมื่อวาน', 'Every year': 'ทุกปี', 'What is it?': 'เรื่องอะไร', 'Title': 'ชื่อ', 'Date': 'วันที่', 'Time': 'เวลา', 'All day': 'ทั้งวัน', 'Hour': 'ชั่วโมง', 'Minute': 'นาที', 'Previous month': 'เดือนก่อน', 'Next month': 'เดือนถัดไป', 'Note': 'โน้ต', 'Add a note': 'เพิ่มโน้ต', 'Checklist': 'เช็กลิสต์', 'When': 'เมื่อไร', 'Type': 'ประเภท', 'Admission': 'เข้ามหาวิทยาลัย', 'Competition': 'การแข่งขัน', 'Schoolwork': 'เรื่องเรียน', 'Other': 'อื่นๆ', 'Task': 'งานย่อย', 'Add a task': 'เพิ่มงานย่อย', 'Remove task': 'ลบงานย่อย', 'Add a picture': 'เพิ่มรูป', 'Remove picture': 'เอารูปออก', 'That picture cannot be read': 'อ่านรูปนี้ไม่ได้',
+    'Delete this plan': 'ลบแผนนี้', 'Delete plan': 'ลบแผน', "will be deleted. This can't be undone.": 'จะถูกลบ ย้อนกลับไม่ได้', 'Say what is coming, e.g. "Physics exam on 15 January at 9", or paste a picture of your timetable.': 'บอกว่ามีอะไรบ้าง เช่น "สอบฟิสิกส์ 15 มกราคม 9 โมง" หรือวางรูปตารางเรียน',
     // make
     'Yours': 'ของคุณ', 'Save': 'บันทึก', 'None yet': 'ยังไม่มี', 'Hex': 'รหัสสี', 'Click a circle to pick from colours, or type a hex': 'คลิกวงกลมเพื่อเลือกสี หรือพิมพ์รหัสสี',
     'The AI designs it from this, the look and the opening layout below.': 'AI จะออกแบบจากข้อความนี้ หน้าตา และเลย์เอาต์เริ่มต้นด้านล่าง',
@@ -53,6 +58,7 @@
     // lines
     'Search lines': 'ค้นหาบรรทัด', 'Page': 'หน้า', 'all': 'ทั้งหมด', 'Show page (empty = all)': 'แสดงหน้า (ว่าง = ทั้งหมด)',
     'Type a page to show only its lines; empty shows all': 'พิมพ์เลขหน้าเพื่อแสดงเฉพาะบรรทัดของหน้านั้น ว่างไว้แสดงทั้งหมด',
+    'Add a line by hand': 'เพิ่มบรรทัดเอง', 'Change colours and text': 'เปลี่ยนสีและข้อความ', 'No folder': 'ไม่มีโฟลเดอร์', 'Open another folder': 'เปิดโฟลเดอร์อื่น', 
     'New line': 'บรรทัดใหม่', 'Adds it to the page in view; drag it to any page': 'เพิ่มลงหน้าที่เห็นอยู่ ลากไปหน้าไหนก็ได้',
     'Ink': 'หมึก', 'Size': 'ขนาด', 'Spacing': 'ระยะห่าง', 'Delete': 'ลบ', 'Duplicate': 'ทำซ้ำ', 'Edit line': 'แก้บรรทัด', 'Line text': 'ข้อความบรรทัด',
     'Type a page to move this line there': 'พิมพ์เลขหน้าเพื่อย้ายบรรทัดนี้ไป', 'Delete selected lines': 'ลบบรรทัดที่เลือก',
@@ -79,6 +85,9 @@
     'Bullet & ตัวเลข': 'สัญลักษณ์หัวข้อ & ตัวเลข', 'Greek': 'กรีก', 'Math': 'คณิตศาสตร์',
     // settings
     'Close': 'ปิด', 'Close (Esc)': 'ปิด (Esc)', 'Settings pages': 'หน้าการตั้งค่า', 'Appearance': 'รูปลักษณ์', 'AI engines': 'เอนจิน AI',
+    'Available': 'ใช้ได้', 'Key saved': 'บันทึกคีย์แล้ว', 'No key yet': 'ยังไม่มีคีย์', 'Your own': 'ของคุณเอง', 'No models yet': 'ยังไม่มีโมเดล',
+    'Your data': 'ข้อมูลของคุณ', 'Moving to another PC: export here, import there. Your API keys, PDFs and work folder are not in the file, so bring those yourself.': 'ย้ายเครื่อง: ส่งออกที่นี่ แล้วนำเข้าที่เครื่องใหม่ ไฟล์นี้ไม่มีคีย์ API, PDF และโฟลเดอร์งาน ต้องย้ายเอง',
+    'Export everything': 'ส่งออกทั้งหมด', 'Lines, chats, handwriting, calendar, designs, rules and settings in one file.': 'บรรทัด แชท ลายมือ ปฏิทิน งานออกแบบ กฎ และการตั้งค่า ในไฟล์เดียว', 'Import a backup': 'นำเข้าข้อมูลสำรอง', 'Replaces what is here, except your chats. A copy is kept first.': 'แทนที่ข้อมูลในเครื่องนี้ ยกเว้นแชท โดยเก็บสำเนาไว้ก่อน', 'Import': 'นำเข้า', 'Import this backup': 'นำเข้าข้อมูลสำรองนี้',
     'Claude Code (MCP)': 'Claude Code (MCP)', 'Open a PDF first': 'เปิด PDF ก่อน', 'Update Info': 'อัปเดตข้อมูล',
     'Undo (Ctrl+Z)': 'เลิกทำ (Ctrl+Z)', 'Redo (Ctrl+Y)': 'ทำซ้ำ (Ctrl+Y)', 'Undo': 'เลิกทำ', 'Redo': 'ทำซ้ำ',
     'Open AI settings': 'เปิดการตั้งค่า AI', 'Try again': 'ลองอีกครั้ง', 'Stopped.': 'หยุดแล้ว', 'No AI is set up yet.': 'ยังไม่ได้ตั้งค่า AI',
@@ -107,12 +116,14 @@
   };
   // strings with a number or name inside
   const RX = [
-    [/^(\d+) lines? · (.+)$/, (n, t) => `${n} บรรทัด · ${t}`],
+    [/^in (\d+) days$/, n => `อีก ${n} วัน`], [/^(\d+) days ago$/, n => `${n} วันก่อน`], [/^(\d+) of (\d+) done$/, (a, b) => `เสร็จ ${a} จาก ${b}`], [/^(\d+) days? (\d\d:\d\d:\d\d)$/, (n, t) => `${n} วัน ${t}`],
+    [/^(.+ · )?(\d+) lines? · (.+)$/, (p = '', n, t) => `${p}${n} บรรทัด · ${t}`],
     [/^(\d+) steps?$/, n => `${n} ขั้นตอน`],
     [/^Drawing: (.+)$/, s => `ภาพวาด: ${s}`],
     [/^Background (\d)$/, n => `พื้นหลัง ${n}`], [/^Text (\d)$/, n => `ตัวอักษร ${n}`], [/^Accent (\d)$/, n => `สีเน้น ${n}`], [/^Dot (\d)$/, n => `จุด ${n}`],
     [/^Page (\d+) of (\d+)$/, (a, b) => `หน้า ${a} จาก ${b}`],
     [/^Waiting (\d+) s for the API's limit…$/, n => `รอ ${n} วินาทีตามขีดจำกัดของ API…`],
+    [/^(\d+) models?$/, n => `${n} โมเดล`],
     [/^Found on this PC · (\d+) models$/, n => `พบในเครื่องนี้ · ${n} โมเดล`],
     [/^Blackbird (.+) is ready$/, v => `Blackbird ${v} พร้อมแล้ว`],
     [/^Delete these (\d+) lines \(Del\)$/, n => `ลบ ${n} บรรทัดนี้ (Del)`],
@@ -133,7 +144,7 @@
   };
 
   // never touch the PDF, its text layer, file and chat names, or what the AI and you wrote
-  const SKIP = '#vc,.mk,.csel,.wh span,.mwork b,.you,.ai,.hlist span,.rname,.tab span,script,style,title';
+  const SKIP = '#vc,.pt,.pd,.year,.mk,.csel,.wh span,.mwork b,.you,.ai,.hlist span,.rname,.tab span,script,style,title';
   const ATTRS = ['title', 'placeholder', 'aria-label'];
   let th = false;
   const orig = new WeakMap(); // node -> its English: the text of a text node, { attr: text } for an element

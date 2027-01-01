@@ -14,20 +14,24 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 
 ## What it does
 
-- **Your handwriting.** In the Hand panel you draw every letter: Thai (consonants, vowels, tone marks, digits), A–Z, a–z, bullets, symbols, Greek and math signs. You can draw several versions of a letter so the writing doesn't look stamped.
+- **Your handwriting.** In My handwriting you draw every letter: Thai (consonants, vowels, tone marks, digits), A–Z, a–z, bullets, symbols, Greek and math signs. You can draw several versions of a letter so the writing doesn't look stamped.
 - **Chat that writes on the page.** Each PDF has its own chat and its own history. Past chats can be reopened from the history list.
 - **Math written properly.** `x^2`, `x_i` and `{top}/{bottom}` come out as raised and lowered letters and stacked fractions with a straight bar. Math, physics and chemistry answers follow a fixed layout: the given values, then one equation per line, then a one-line answer with its unit.
 - **Thai done right.** Vowels and tone marks are measured so they sit clear of the letter below them.
-- **Natural writing.** Each copy of a letter bends a little its own way, so even a letter drawn once never repeats exactly. The Hand panel's messy slider sets how much; at 0 every copy is identical. A letter drawn in several versions never uses the same version twice in a row, and an `x` between two numbers ("12 x 3") is written as your `×`.
+- **Natural writing.** Each copy of a letter bends a little its own way, so even a letter drawn once never repeats exactly. The messy slider in My handwriting sets how much; at 0 every copy is identical. A letter drawn in several versions never uses the same version twice in a row, and an `x` between two numbers ("12 x 3") is written as your `×`.
 - **Marks and graphs.** The AI can circle a multiple-choice answer, tick or cross a box, underline, and draw simple graphs and diagrams (axes with arrows, labels in your handwriting, plotted points, curves). They show in Lines as drawings and can be moved, resized, recoloured, duplicated or deleted like lines.
 - **Edit by hand.**
-  - The Lines panel lists every line, with search and a page filter.
-  - Drag a line anywhere on any page, or change its page from the list.
+  - The Lines panel lists every line and its page, with search and a page filter.
+  - The bar over the page adds a line, and sets the page, size, spacing and ink of the lines you picked.
+  - Drag a line anywhere on any page.
   - Select several lines (Ctrl or Shift + click, a dragged box, or Ctrl+A), then move, resize or delete them together.
-  - Size, spacing and pen width can be typed or dragged.
-- **Open a whole folder.** The folder button next to + in Files (or "Open a folder" on the start page) opens every PDF in a folder, one tab each, by name (the first 50).
-- **Recent files.** With no PDF open, the start page lists the last 12 PDFs you opened, with their folder and line count. Click one to open it again.
-- **Make: slides, posters, posts and stories.** The second button in the left bar: a design canvas the AI works on and you touch up.
+- **Calendar.** The next year as squares, coloured by type (admission red, competition green, schoolwork yellow, the rest blue), with a countdown to the next plan and every plan below. Hover a day for its plans, click it to add one, or tell the chat beside it ("Physics exam on 15 January at 9"); it can also change and delete plans. A plan can come back every year, and can carry a checklist to tick off.
+- **Replies that read well.** Tables, nested lists, tick boxes, quotes, code and web links are drawn properly, and a button copies the reply.
+- **Move to another PC.** Settings, Your data: one file with your lines, handwriting, calendar, designs, rules and settings (see [Where your data lives](#where-your-data-lives)).
+- **Pictures in the chat.** Paste a screenshot, drop a picture on the chat or add one from +, up to 5 a message, e.g. an exam timetable for the Calendar.
+- **Open a whole folder.** The folder button in the sidebar (or "Open a folder" on the start page) opens every PDF in a folder, listed in the sidebar by name (the first 50).
+- **Recent files.** The sidebar lists the last 12 PDFs you opened; hover one for its folder and line count. Click one to open it again.
+- **Make: slides, posters, posts and stories.** In the sidebar, under Files: a design canvas the AI works on and you touch up.
   - **Start.** Pick slides (16:9), a poster (A4) or a post or story, say what it is for, choose a look and an opening layout (three cards, cover, one word, big number, dark photo, ruled rows, numbered list and more, or let the AI pick). "+ Page" asks the same for one page.
   - **Edit.** The panel beside the chat holds every colour, the font and a size for each text style, for this work only. Remove a colour you don't need, reset one thing or all of it, or save the look as your own preset. The page stays in view while you change it.
   - **Your rules.** Plain words the AI reads before it designs, e.g. "one idea per page, never use red". They live in Settings, under Design rules.
@@ -35,7 +39,7 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
   - **Folder tree.** Make and Files show the work folder as a tree like VS Code's. The @ button next to a file puts `@path` in the chat, and the AI can look up and read text files in the folder (notes, code, a brief), also from a path you paste.
   - **Touch up by hand.** Click to pick, drag to move (it snaps), pull the corners, turn, double-click to type. Add text, boxes, circles, lines, arrows and images. Photos have looks (vivid, warm, soft, mono, film), brightness, contrast, blur and crop. "Ask AI" sends what you picked to the chat.
   - **Pages.** All pages sit one under another, like a PDF viewer. Scroll freely; the editing tools show once you click a page.
-  - **Export.** The button at the top right, as in Files and Hand. Pick PDF or PNG, all pages, this page or some ("1-3, 5"), and whether to save into the folder's `output/` or choose a place. Saving a handwritten PDF in Files asks the same.
+  - **Export.** The icon next to the name, as in Files. Pick PDF or PNG, all pages, this page or some ("1-3, 5"), and whether to save into the folder's `output/` or choose a place. Saving a handwritten PDF in Files asks the same.
   - **Line up, lock, present.** Position lines things up (left, centre, right, top, middle, bottom) on the page or with each other, and spaces 3 or more out evenly. While dragging, pink lines show edges, middles and equal gaps. A group gets one box: its corners scale everything, text too. Lock keeps a thing from moving. Present (F5) shows the pages full screen; arrows, space or a click go on, Esc leaves.
 - **Viewer.** Zoom (buttons, a typed percent or Ctrl+scroll), fit to width, and jump to a page.
 - **Save.** Gives the original PDF with your handwriting added as vector strokes.
@@ -45,8 +49,9 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 | Keys | Does |
 |---|---|
 | Ctrl+O / Ctrl+S | Open a PDF / export it with your handwriting (in Make: export the design) |
-| Ctrl+1 / 2 / 3 | Chat / Lines / Hand |
-| Ctrl+E | Files: the open PDFs in the sidebar (click its icon again to fold the sidebar) |
+| Ctrl+1 / 2 / 3 | Chat / Lines / My handwriting |
+| Ctrl+E | Files: the open PDFs in the sidebar |
+| Ctrl+B | Fold or open the sidebar |
 | Ctrl+F | Search the lines |
 | Ctrl+N | New chat |
 | Ctrl+Tab, Ctrl+Shift+Tab / Ctrl+W | Next, previous PDF / close it |
@@ -58,13 +63,13 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 | Ctrl+D | Duplicate the selected lines |
 | Delete / Esc | Delete the selected lines / clear the selection |
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | Undo / redo line changes, yours or the AI's (100 steps) |
-| Ctrl+Z (in Hand) | Undo the last stroke |
+| Ctrl+Z (in My handwriting) | Undo the last stroke |
 
 The selection keys work when you are not typing in a box.
 
 ## The AI engines
 
-Pick the engine and model in the chat's picker. The ⚙ button opens Settings: language, design rules and AI engines (found on this PC on the left, keys you paste on the right).
+Pick the engine and model in the chat's picker. The ⚙ button opens Settings: language, design rules, AI engines (what you can use now on the left, keys you paste on the right) and your data (export and import).
 
 | Engine | Needs | Billing |
 |---|---|---|
@@ -95,12 +100,12 @@ npm start
 
 Then:
 
-1. Open **Hand** and draw your letters. The counter shows how many are left.
+1. Open **My handwriting** and draw your letters. The counter shows how many are left.
 2. Click **Open** and pick a PDF.
 3. In **Chat**, choose an engine and model, then say what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."
 4. Fix anything you like in **Lines** or straight on the page, then click **Export** (top right).
 
-If you already have a handwriting export from the web version (`my-handwriting.json`), Blackbird picks it up from your Downloads folder. You can also import it from Hand.
+If you already have a handwriting export from the web version (`my-handwriting.json`), Blackbird picks it up from your Downloads folder. You can also import it from My handwriting.
 
 ## Use it from an AI (CLI and MCP)
 
@@ -123,10 +128,14 @@ Everything is in Electron's user-data folder (`%APPDATA%/blackbird` on Windows):
 
 - `handwriting.json`: your drawn letters.
 - `docs/<hash>.json`: the lines and chats for each PDF, keyed by a hash of the PDF's contents.
+- `plans.json`: the Calendar's plans. Its chat is in `docs/ca1e0da5.json`.
 - `ai.json`: AI settings, with keys encrypted.
 - `designs/<id>.json`: Make designs that are not in a work folder, with their pages, images and chats.
 - `design-chats/<id>.json`: the chats of designs in a work folder. The folder itself holds the design, rules, images and exports.
+- `before-import.json`: what was here before the last import.
 - `recent.json`: the paths of the last 12 PDFs you opened. Only these paths can be reopened from the start page.
+
+To move to another PC, use Settings, Your data: Export everything writes all of this to one file, and Import a backup reads it there. API keys are left out (Windows encrypts them for one PC), and so are your PDFs and the work folder, which you copy yourself. Chats are in the file as a record, but an import leaves them out. A PDF finds its lines again when you open it, wherever it is.
 
 PDFs are never changed in place. Save always writes a new file.
 
@@ -143,12 +152,14 @@ src/
   doc.js           the handwritten lines; every change goes through here
   design.js        a Make design's pages, with undo; every change goes through here
   work.js          the work folder: designs, rules.md, images/ and output/ as files
+  backup.js        everything in one file for another PC, and back in
   store.js         saved state, handwriting and encrypted keys
 renderer/
   app.js           tabs, viewer, lines on the page, the Lines panel, save
-  chat.js          the chat panel
+  chat.js          the chat panel; md.js draws the replies
   hand.js          the handwriting engine (layout, math, Thai marks)
   hand-editor.js   the Hand panel
+  calendar.js      the Calendar: the year, countdown, plans and its chat; plans.js its days and checks
   make.js          the Make view: start, setup, the editor, the AI's tools
   make-canvas.js   picking, dragging, typing and the bar over the page
   make-free.js     what can be on a page, the opening layouts, text styles; make-layouts.js formats and palettes; make.css the page style

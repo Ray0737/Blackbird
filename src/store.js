@@ -16,7 +16,7 @@ export function createStore({ dataDir, downloads, cipher }) {
   };
   const settings = () => readJson(settingsFile, {});
   const aiFile = join(dataDir, 'ai.json'), ai = () => readJson(aiFile, {});
-  const recentFile = join(dataDir, 'recent.json'), recentRaw = () => [].concat(readJson(recentFile, []));
+  const recentFile = join(dataDir, 'recent.json'), plansFile = join(dataDir, 'plans.json'), recentRaw = () => [].concat(readJson(recentFile, []));
 
   return {
     // what the page may know: which keys are set, never the keys
@@ -43,6 +43,13 @@ export function createStore({ dataDir, downloads, cipher }) {
     loadState: key => ({ lines: [], chats: [], cid: null, ...readJson(docFile(key), {}) }),
     // chats: every conversation on the PDF with its log; an older file's lone "session" is read once by the page
     saveState: (key, state) => writeJson(docFile(key), { lines: state.lines, chats: Array.isArray(state.chats) ? state.chats : [], cid: state.cid ?? null }),
+    // the Calendar's plans. A file that cannot be read is set aside, never written over
+    plans() {
+      if (!existsSync(plansFile)) return [];
+      const a = readJson(plansFile, null); if (Array.isArray(a)) return a;
+      renameSync(plansFile, `${plansFile}.${Date.now()}.bad`); return [];
+    },
+    savePlans(list) { if (!Array.isArray(list)) throw new Error('bad plans'); writeJson(plansFile, list); },
     // recent PDFs for the start page: path, name, key (its saved lines), when; newest first, 12 kept
     recent: () => recentRaw().map(r => ({ ...r, gone: !existsSync(r.path), lines: readJson(join(docs, r.key + '.json'), {}).lines?.length || 0 })),
     addRecent: (path, key) => writeJson(recentFile, [{ path, name: basename(path), key, at: Date.now() }, ...recentRaw().filter(r => r.path !== path)].slice(0, 12)),

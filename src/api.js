@@ -25,7 +25,7 @@ const pause = (s, signal) => new Promise((res, rej) => {
   if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, { once: true });
 });
 
-export async function runApi({ kind, base, key, model, system, messages, text, call, onItem, fetchFn = fetch, signal, tools = TOOLS, sleep = pause }) {
+export async function runApi({ kind, base, key, model, system, messages, text, images = [], call, onItem, fetchFn = fetch, signal, tools = TOOLS, sleep = pause }) {
   const start = messages.length, A = kind === 'anthropic';
   const post = async (body, waits = 0) => {
     const url = A ? 'https://api.anthropic.com/v1/messages' : base.replace(/\/+$/, '') + '/chat/completions';
@@ -57,7 +57,10 @@ export async function runApi({ kind, base, key, model, system, messages, text, c
 
   // the new message; a turn that failed before an answer leaves a user message last, so join onto it
   const last = messages.at(-1);
-  if (last?.role === 'user' && typeof last.content === 'string') last.content += '\n\n' + text; else messages.push({ role: 'user', content: text });
+  // images: base64 JPEGs that come before the words
+  const pic = d => A ? { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d } } : { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + d } };
+  const joined = last?.role === 'user' && typeof last.content === 'string', words = joined ? last.content + '\n\n' + text : text, content = images.length ? [...images.map(pic), { type: 'text', text: words }] : words;
+  if (joined) last.content = content; else messages.push({ role: 'user', content });
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
       if (A) {

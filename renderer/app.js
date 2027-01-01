@@ -2,10 +2,13 @@
 // Lines change only through each tab's doc (src/doc.js), so the AI's writes and the user's drags never clash.
 import { layout, sketch, pathD, readExport, fixThai, CELL, STYLE } from './hand.js';
 import { createDoc } from '../src/doc.js';
-import { createChat, setEngines } from './chat.js';
+import { createBird } from './bird.js';
+import { createChat, setEngines, setPlace } from './chat.js';
 import { createHandEditor } from './hand-editor.js';
 import { createMaker, DEFAULT_RULES } from './make.js';
-import { dropdown, exportPop, icon, mentionIn, shapeLines, toast, toggleDir, treeHTML } from './ui.js';
+import { createPlanner } from './calendar.js';
+import { PLAN_KEY } from './plans.js';
+import { ask, dropdown, exportPop, icon, mentionIn, shapeLines, toast, toggleDir, treeHTML } from './ui.js';
 import { pageList } from './make-layouts.js';
 
 const PDFJS = '../node_modules/pdfjs-dist/';
@@ -26,7 +29,7 @@ const joinV = () => localStorage.getItem('bb-join') || 'en';
 const readFile = f => { try { return f && readExport(JSON.parse(f.text)); } catch { return null; } };
 function hwStatus() {
   const keys = Object.keys(G);
-  $('hwStat').textContent = 'No handwriting yet: draw it in Hand'; $('hwStat').hidden = !!keys.length; // only a warning, never a count
+  $('hwStat').textContent = 'No handwriting yet'; $('hwStat').hidden = !!keys.length; // only a warning, never a count
 }
 function useHandwriting(x) {
   if (x) { Object.assign(G, x.glyphs); if (x.pen) penR = x.pen; styleV = x.style; }
@@ -70,6 +73,7 @@ const tabs = []; let active = -1;
 const cur = () => tabs[active];
 const tabOf = key => tabs.find(t => t.key === key);
 async function openFiles(files) {
+  if (files.length && (view === 'make' || view === 'cal')) setView('files');
   for (const f of files) {
     const have = tabOf(f.key); if (have) { show(tabs.indexOf(have)); continue; }
     const pdf = await pdfjsLib.getDocument({ data: f.bytes.slice(), ...LOAD }).promise;
@@ -86,17 +90,18 @@ async function openFiles(files) {
         let c = chatOf(t);
         if (!c) { c = { cid: Date.now().toString(36), sid: null, title: text.replace(/\s+/g, ' ').slice(0, 48), at: Date.now(), log: [] }; t.chats.push(c); t.cid = c.cid; }
         const past = c.log.slice(); // the words so far, for an API engine that has not seen this chat yet
-        c.log.push({ kind: 'you', text }); c.at = Date.now(); t.turn = c; t.turnEngine = opts.engine; save(t); t.chat.setHist(t.chats, t.cid);
+        c.log.push({ kind: 'you', text, pics: opts.pics }); c.at = Date.now(); t.turn = c; t.turnEngine = opts.engine; save(t); t.chat.setHist(t.chats, t.cid);
         // a session belongs to one engine: switching engines mid-chat starts a new session that is given the words so far
         return bb.send(t.key, text, { ...opts, session: (c.engine ?? 'claude') === opts.engine ? c.sid : null, past });
       },
       stop: () => bb.stop(t.key),
       pick: cid => { t.cid = cid; t.chat.load(chatOf(t)?.log ?? []); t.chat.setHist(t.chats, t.cid); save(t); },
       settings: () => openAiSettings(),
+      more: () => [['Add a line by hand', addLine], ['Open a PDF', () => $('open2').click()]],
       fresh: () => { t.cid = null; t.chat.load([]); t.chat.setHist(t.chats, null); save(t); },
     });
     t.chat.load(chatOf(t)?.log ?? []); t.chat.setHist(t.chats, t.cid);
-    tabs.push(t); if (view === 'make') setView('files'); show(tabs.length - 1);
+    tabs.push(t); show(tabs.length - 1);
   }
 }
 let saveT = new Map();
@@ -105,8 +110,9 @@ const chatOf = t => t.chats.find(c => c.cid === t.cid);
 function show(i) {
   active = i; select(null);
   const t = cur();
-  $('empty').hidden = !!t; $('save').disabled = !t; $('zoom').hidden = !t; renderRecent(); home();
+  $('empty').hidden = !!t; $('save').disabled = !t; $('zoom').hidden = !t; home();
   viewer.setDocument(t?.pdf ?? null); link.setDocument(t?.pdf ?? null, null);
+  if (panel === 'lines' && !t?.doc.lines.length) setPanel('chat');
   renderTabs(); renderLines(); rightPanel(); undoUI(); remember();
 }
 // undo / redo buttons on the page bar: the same steps as Ctrl+Z / Ctrl+Y
@@ -127,8 +133,8 @@ async function restore() {
       try { await openFiles(await bb.openRecent(r.path)); } catch { lost.push(r.name); }
     }
     const on = tabs.findIndex(t => t.key === last.on); if (on >= 0) show(on);
-    if (['files', 'hand', 'make'].includes(last.view)) setView(last.view);
-    if (['chat', 'lines'].includes(last.panel)) setPanel(last.panel);
+    if (['files', 'hand', 'make', 'cal'].includes(last.view)) setView(last.view);
+    if (last.panel === 'lines' && cur()?.doc.lines.length) setPanel('lines');
     if (lost.length) toast(`Could not reopen ${lost.join(', ')}: moved or deleted.`, true);
   }
   restored = true; remember();
@@ -140,12 +146,13 @@ addEventListener('unhandledrejection', e => toast(why(e.reason), true));
 addEventListener('error', e => /^ResizeObserver loop/.test(e.message) || toast(why(e.error || e.message), true));
 // the right panel: the open PDF's chat and Lines, or in Make the open design's chat and Edit
 function rightPanel() {
-  const mk = view === 'make';
-  for (const x of tabs) x.chat.el.hidden = mk || x !== cur();
-  $('chatNone').hidden = mk || !!cur(); if (!mk && !cur()) $('chatNone').innerHTML = noDocHTML();
+  const mk = view === 'make', cal = view === 'cal';
+  for (const x of tabs) x.chat.el.hidden = mk || cal || x !== cur();
+  planner.show(cal); if (cal) setPanel('chat');
+  $('chatNone').hidden = mk || cal || !!cur(); if (!mk && !cur()) $('chatNone').innerHTML = noDocHTML();
   document.querySelector('.key[data-p="lines"]').hidden = $('save').hidden = mk;
-  document.querySelector('.key[data-p="edit"]').hidden = $('mkExport').hidden = !mk;
-  if (panel === (mk ? 'lines' : 'edit')) setPanel('chat');
+  document.querySelector('.key[data-p="edit"]').hidden = !mk;
+  if (panel === (mk ? 'lines' : 'edit')) setPanel('chat'); keysUI();
   maker.show(mk); if (!mk) document.body.classList.remove('making');
 }
 function close(i) {
@@ -153,26 +160,27 @@ function close(i) {
   tabs.splice(i, 1);
   show(Math.min(active === i ? i : active > i ? active - 1 : active, tabs.length - 1));
 }
-// the open PDFs twice, like VS Code: tabs over the page and the Open list in Files
+// the open PDFs: the Open list in the sidebar; over the page only the name of the one in view
 function renderTabs() {
   const html = tabs.map((t, i) => `<div class="tab${i === active ? ' on' : ''}" data-i="${i}" title="${esc(t.name)}">${icon('page')}<span>${esc(t.name)}</span><button aria-label="Close ${esc(t.name)}">${icon('x')}</button></div>`).join('');
-  $('tabs').innerHTML = html; $('openList').innerHTML = html || '<p class="none">Nothing open</p>';
+  $('docName').textContent = $('docName').title = cur()?.name ?? ''; $('openList').innerHTML = html || '<p class="none">Nothing open</p>'; renderRecent();
 }
-$('tabs').onclick = $('openList').onclick = e => { const tab = e.target.closest('.tab'); if (!tab) return; if (e.target.closest('button')) return close(+tab.dataset.i); setView('files'); show(+tab.dataset.i); };
-$('open').onclick = $('open2').onclick = async () => openFiles(await bb.openPdf());
+$('openList').onclick = e => { const tab = e.target.closest('.tab'); if (!tab) return; if (e.target.closest('button')) return close(+tab.dataset.i); setView('files'); show(+tab.dataset.i); };
+$('open2').onclick = async () => openFiles(await bb.openPdf());
 $('openDir').onclick = $('openDir2').onclick = () => maker.folder(() => bb.pickWork()).then(renderTree);
 // the work folder, the same tree as in Make (one folder for both): a PDF opens here, a design in Make, @ mentions a file in this PDF's chat
-const wOpen = new Set(); let hasWork = false;
+const wOpen = new Set();
 async function renderTree() {
-  const w = await bb.work([...wOpen]); hasWork = !!w; home();
-  $('wtree').innerHTML = w ? treeHTML(w, wOpen, { del: false }) : `<h2>Folder</h2><p class="none">Open a folder, like in VS Code, to see its files here. <button class="link" data-a="pick">Open folder</button></p>`;
+  const w = await bb.work([...wOpen]); setPlace(w?.name, v => v === 'open' ? $('openDir').click() : closeWork());
+  $('wtree').innerHTML = w ? treeHTML(w, wOpen, { del: false }) : `<h2>Work folder</h2><p class="none">Open a folder, like in VS Code, to see its files here. <button class="link" data-a="pick">Open folder</button></p>`;
 }
+const closeWork = () => maker.folder(async () => { await bb.closeWork(); return null; }).then(renderTree);
 $('wtree').onclick = async e => {
   const a = e.target.closest('[data-a]')?.dataset.a, r = e.target.closest('.frow');
   if (a === 'pick') return $('openDir').click(); if (a === 'showdir') return bb.showFile();
-  if (a === 'closedir') return maker.folder(async () => { await bb.closeWork(); return null; }).then(renderTree);
+  if (a === 'closedir') return closeWork();
   if (!r) return; const { rel, kind, id } = r.dataset;
-  if (a === 'mention') { const t = cur(); if (!t) return toast('Open a PDF first, then mention files in its chat'); setPanel('chat'); return mentionIn(t.chat.el.querySelector('textarea'), rel); }
+  if (a === 'mention') { const t = view === 'cal' ? planner : cur(); if (!t) return toast('Open a PDF first, then mention files in its chat'); setPanel('chat'); return mentionIn(t.chat.el.querySelector('textarea'), rel); }
   if (kind === 'dir') { toggleDir(wOpen, rel); return renderTree(); }
   if (kind === 'design') { setView('make'); return maker.open(id); }
   try { if (kind === 'pdf') return openFiles(await bb.openWorkPdf(rel)); bb.openFile(rel); } catch (err) { toast(String(err?.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); }
@@ -189,13 +197,11 @@ addEventListener('drop', async e => {
   const paths = [...e.dataTransfer.files].map(f => bb.pathOf(f)).filter(Boolean);
   if (paths.length) openFiles(await bb.openPaths(paths));
 });
-// start page: the PDFs opened before, newest first; a moved or deleted one says so and can be removed
+// Recents in the sidebar: the PDFs opened before and not open now, newest first; a moved or deleted one says so and can be removed
 async function renderRecent() {
-  const list = await bb.recent(), ago = at => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  $('recent').innerHTML = list.map(r => `<div class="rrow${r.gone ? ' gone' : ''}" data-path="${esc(r.path)}" title="${esc(r.path)}">
-    <span class="rname"><b>${esc(r.name)}</b><span class="rmeta">${r.gone ? 'Not found' : `${r.lines} line${r.lines === 1 ? '' : 's'} · ${ago(r.at)}`}</span></span>
-    <button class="btn ghost sm sq" data-a="forget" title="Remove from Recent" aria-label="Remove ${esc(r.name)} from Recent">${icon('x')}</button></div>`).join('') || '<p class="none">No PDFs yet</p>';
-  $('recent').insertAdjacentHTML('afterbegin', list.length ? '<h2>Recent</h2>' : '');
+  const ago = at => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const list = (await bb.recent()).filter(r => !tabOf(r.key));
+  $('recent').innerHTML = (list.length ? '<h2>Recent</h2>' : '') + list.map(r => `<div class="tab rrow${r.gone ? ' gone' : ''}" data-path="${esc(r.path)}" title="${esc(r.path)}${r.gone ? '' : ` · ${r.lines} line${r.lines === 1 ? '' : 's'} · ${ago(r.at)}`}">${icon('page')}<span class="rname">${esc(r.name)}</span>${r.gone ? '<small>Not found</small>' : ''}<button data-a="forget" title="Remove from Recent" aria-label="Remove ${esc(r.name)} from Recent">${icon('x')}</button></div>`).join('');
 }
 $('recent').onclick = async e => {
   const row = e.target.closest('.rrow'); if (!row) return;
@@ -251,7 +257,7 @@ function mark() { // show the selection on the page and in Lines
   document.querySelectorAll('.note').forEach(x => x.classList.toggle('sel', picked.has(x.dataset.id)));
   document.querySelectorAll('.lrow').forEach(x => x.classList.toggle('on', picked.has(x.dataset.id)));
   if (sel) document.querySelector(`.lrow[data-id="${sel}"]`)?.scrollIntoView({ block: 'nearest' });
-  groupBox();
+  groupBox(); lineTools();
 }
 // two or more picked: one box around them on each page (dragging inside it moves them all, its corner scales them all)
 function groupBox() {
@@ -342,11 +348,14 @@ vc.addEventListener('dblclick', e => { const el = e.target.closest('.note'); if 
 addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), t = cur(), stop = () => e.preventDefault();
   if (mod && !e.altKey) {
-    if (k === 'o') return stop(), $('open').click();
-    if (k === 's') return stop(), $(view === 'make' ? 'mkExport' : 'save').click();
+    if (view === 'cal' && k === 'n') return stop(), planner.chat.el.querySelector('[data-a="new"]').click();
+    if (view === 'cal' && ['s', 'f', 'w', 'tab', '2', '=', '+', '-', '0'].includes(k)) return stop(); // these act on the PDF behind the Calendar
+    if (k === 'o') return stop(), $('open2').click();
+    if (k === 's') return stop(), $(view === 'make' ? 'mkExport' : 'save')?.click();
     if (view === 'make' && '=+-0'.includes(k)) return stop(), maker.zoom(k === '0' ? 0 : k === '-' ? 1 / 1.2 : 1.2);
     if (['1', '2', '3'].includes(k)) return stop(), setPanel(['chat', 'lines', 'hand'][k - 1]);
     if (k === 'e') return stop(), setView('files');
+    if (k === 'b') return stop(), toggleSide();
     if (k === 'f' && t) return stop(), setPanel('lines'), $('lq').focus();
     if (k === 'tab' && tabs.length > 1) return stop(), show((active + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length);
     if (k === 'w' && t) return stop(), close(active);
@@ -356,7 +365,7 @@ addEventListener('keydown', e => {
     if (k === '0') return stop(), $('zFit').click();
   }
   if (view === 'make') return maker.key(e); // Make has its own undo; the keys below are for PDF lines
-  if (e.target.closest('textarea,input,dialog,select') || !t) return;
+  if (view === 'cal' || e.target.closest('textarea,input,dialog,select') || !t) return;
   if (k === 'escape') return select(null);
   if (mod && k === 'a') { stop(); picked.clear(); t.doc.lines.forEach(l => picked.add(l.id)); sel = [...picked].at(-1) ?? null; return mark(); }
   if (mod && view !== 'hand' && (k === 'z' || k === 'y')) { stop(); const redo = k === 'y' || e.shiftKey; select(null); return redo ? t.doc.redo() : t.doc.undo(); } // Hand has its own Ctrl+Z for strokes
@@ -364,13 +373,14 @@ addEventListener('keydown', e => {
   if (k === 'home' || k === 'end') return stop(), jump(k === 'home' ? 1 : t.pdf.numPages);
   if (!picked.size) return;
   if (k === 'delete' || k === 'backspace') return stop(), delPicked();
-  if (mod && k === 'd') { stop(); const ids = t.doc.batch(() => [...picked].map(id => copyOf(t, lineOf(id)).id)); picked.clear(); ids.forEach(id => picked.add(id)); sel = ids.at(-1); return mark(); }
+  if (mod && k === 'd') return stop(), dupPicked();
   const arrow = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
   if (arrow) { // nudge: 1 point, Shift = 10
     stop(); const s = e.shiftKey ? 10 : 1;
     t.doc.batch(() => [...picked].forEach(id => { const n = lineOf(id), pg = t.doc.info().pages[n.page - 1]; t.doc.edit(id, { x: Math.min(Math.max(0, n.x + arrow[0] * s), pg.w - 10), y: Math.min(Math.max(0, n.y + arrow[1] * s), pg.h - 10) }); }));
   }
 });
+function dupPicked() { const t = cur(), ids = t.doc.batch(() => [...picked].map(id => copyOf(t, lineOf(id)).id)); picked.clear(); ids.forEach(id => picked.add(id)); sel = ids.at(-1); mark(); }
 function delPicked() { const ids = [...picked]; select(null); cur().doc.batch(() => ids.forEach(id => cur().doc.remove(id))); }
 function editLine(id) {
   const n = lineOf(id); if (!n || n.kind) return; // a drawing has no text to type
@@ -386,29 +396,65 @@ function editLine(id) {
 // pen inks: black, blue, red, green, grey (Windows / Edge Fluent tones), then soft pastels: pink, peach, butter, mint, sky, lavender
 const INKS = ['#111111', '#0063b1', '#d13438', '#107c10', '#6b6b6b'], PASTELS = ['#e8a0bf', '#f0b27a', '#e3c565', '#7cc8a4', '#7fb8e6', '#b39ddb'];
 const inkHTML = (c, n) => `<button class="ink${c === n.color ? ' on' : ''}" data-c="${c}" style="background:${c}" title="${c}" aria-label="Ink ${c}"></button>`;
-const missHTML = miss => `${icon('alert')}<span>Not drawn yet: ${esc(miss.join(' '))}</span>`;
+const missTip = miss => `Not drawn yet: ${miss.join(' ')}`;
 let linesSig = '';
 const shapeName = n => [...new Set(n.shapes.map(s => s.mark ?? Object.keys(s)[0]))].join(', ');
-function rowHTML(n, i, np) {
+// one short row: the words and the page they are on; everything else about a line is in the bar over the page
+function rowHTML(n, i) {
   const miss = strokesOf(n).missing;
-  return `<div class="lrow${picked.has(n.id) ? ' on' : ''}" data-id="${n.id}">
-    <div class="lhead"><span class="num">${String(i + 1).padStart(2, '0')}</span><span class="tag">${n.by === 'ai' ? 'AI' : 'You'}</span><span class="grow"></span>${np > 1 ? `<label class="pg" title="Type a page to move this line there">p.<input data-k="page" inputmode="numeric" value="${n.page}" aria-label="Page (1 to ${np})"></label>` : ''}
-      <button class="btn ghost sm sq" data-a="dup" title="Duplicate" aria-label="Duplicate">${icon('copy')}</button><button class="btn ghost sm sq danger" data-a="del" title="Delete" aria-label="Delete">${icon('trash')}</button></div>
-    ${n.kind ? `<p class="dname">Drawing: ${esc(shapeName(n))}</p>` : `<textarea rows="1" spellcheck="false" aria-label="Line ${i + 1}">${esc(n.text)}</textarea>`}
-    <p class="miss"${miss.length ? '' : ' hidden'}>${missHTML(miss)}</p>
-    <div class="lctl"><span class="lbl">Size</span><input type="range" data-k="size" min="6" max="120" step="1" value="${n.size}" aria-label="Size"><input class="val" type="number" data-k="size" min="6" max="120" step="1" value="${fmtK('size', n.size)}" aria-label="Size value">
-      ${n.kind ? '' : `<span class="lbl">Spacing</span><input type="range" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${n.ls || 0}" aria-label="Spacing"><input class="val" type="number" data-k="spacing" min="-0.2" max="0.6" step="0.02" value="${fmtK('spacing', n.ls || 0)}" aria-label="Spacing value">`}
-      <span class="lbl">Ink</span><span class="inks">${INKS.map(c => inkHTML(c, n)).join('')}<i class="isep"></i>${PASTELS.map(c => inkHTML(c, n)).join('')}</span></div></div>`;
+  return `<div class="lrow${picked.has(n.id) ? ' on' : ''}" data-id="${n.id}">${n.kind ? `<p class="dname">Drawing: ${esc(shapeName(n))}</p>` : `<textarea rows="1" spellcheck="false" aria-label="Line ${i + 1}">${esc(n.text)}</textarea>`}<span class="miss" title="${esc(missTip(miss))}"${miss.length ? '' : ' hidden'}>${icon('alert')}</span><span class="lp">Page ${n.page}</span></div>`;
+}
+// the bar over the page, in the same place as in Make: New line, then what is picked (one line or many, all change together)
+function lineTools() {
+  const t = cur(), box = $('lctx'); box.hidden = !t || view !== 'files'; if (box.hidden) return;
+  if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && picked.size) return; // being typed in
+  const n = lineOf(sel), ink = box.contains(document.activeElement) && document.activeElement.dataset.c;
+  const val = (k, label, v, lo, hi, step) => `<label class="cxn" title="${label} (${lo} to ${hi})"><span>${label}</span><input class="val" type="number" data-k="${k}" min="${lo}" max="${hi}" step="${step}" value="${v}" aria-label="${label}"></label>`;
+  box.innerHTML = `<button class="btn ghost" id="addLine" title="Adds it to the page in view; drag it to any page">${icon('plus')}New line</button>` + (!n ? '' : `<i class="zsep"></i>${val('page', 'Page', n.page, 1, t.pdf.numPages, 1)}${val('size', 'Size', fmtK('size', n.size), 6, 120, 1)}${n.kind ? '' : val('spacing', 'Spacing', fmtK('spacing', n.ls || 0), -0.2, 0.6, 0.02)}
+    <i class="zsep"></i><span class="inks">${INKS.map(c => inkHTML(c, n)).join('')}<i class="isep"></i>${PASTELS.map(c => inkHTML(c, n)).join('')}</span>
+    <span class="grow"></span><button class="btn ghost sq" data-a="dup" title="Duplicate (Ctrl+D)" aria-label="Duplicate">${icon('copy')}</button><button class="btn ghost sq" data-a="del" title="Delete (Del)" aria-label="Delete">${icon('trash')}</button>`);
+  if (ink) box.querySelector(`[data-c="${ink}"]`)?.focus();
+}
+// one change to every picked line, as one undo step
+const editPicked = f => { const t = cur(); t.doc.batch(() => [...picked].forEach(id => { const n = lineOf(id), c = n && f(n, t); if (c) t.doc.edit(id, c); })); };
+$('lctx').addEventListener('input', e => {
+  const k = e.target.dataset.k; if (!k || k === 'page') return;
+  const v = clampK(e.target); if (v !== null) editPicked(n => k === 'spacing' && n.kind ? null : { [k]: v });
+});
+$('lctx').addEventListener('change', e => {
+  const k = e.target.dataset.k, t = cur(), n = lineOf(sel); if (!k || !t || !n) return;
+  if (k === 'page') { const p = pageIn(e.target.value, t.pdf.numPages); if (p) movePicked(p); e.target.value = lineOf(sel).page; } // no such page: back to where it is
+  else e.target.value = fmtK(k, (k === 'spacing' ? n.ls : n.size) || 0); // tidy what was typed
+});
+$('lctx').addEventListener('click', e => {
+  if (e.target.closest('#addLine')) return addLine();
+  const a = e.target.closest('[data-a]')?.dataset.a, c = e.target.closest('.ink')?.dataset.c;
+  if (a === 'del') delPicked(); else if (a === 'dup') dupPicked(); else if (c) editPicked(() => ({ color: c }));
+});
+function movePicked(p) { // keep x/y, pulled inside the new page if it is smaller
+  editPicked((n, t) => { const pg = t.doc.info().pages[p - 1]; return n.page === p ? null : { page: p, x: Math.min(n.x, pg.w - 10), y: Math.min(n.y, pg.h - 10) }; });
+  viewer.currentPageNumber = p;
+}
+function addLine() {
+  const t = cur(); if (!t) return;
+  setPanel('lines'); lq = $('lq').value = ''; // a search could hide the new line
+  const p = lpg || viewer.currentPageNumber || 1, pg = t.doc.info().pages[p - 1], div = viewer.getPageView(p - 1)?.div;
+  let y = pg.h * 0.4;
+  if (div) { const r = div.getBoundingClientRect(), v = vc.getBoundingClientRect(); y = (v.top + v.height / 2 - r.top) / sfOf(div); }
+  const { id } = t.doc.write({ page: p, x: Math.round(pg.w * 0.1), y: Math.round(Math.min(Math.max(y, 0), pg.h - 20)), text: 'New line' });
+  select(id); const ta = document.querySelector(`.lrow[data-id="${id}"] textarea`); ta?.focus(); ta?.select();
 }
 // an empty side panel says what to do first: open a PDF, and draw handwriting if there is none yet
 // the start page's drop box, smaller
 const noDocHTML = () => `<div class="nodoc"><div class="drop sm"><svg class="i"><use href="#i-page"/></svg><b>Drop PDFs or a folder here</b><p>Or <button class="link" data-go="open">choose a PDF</button> or <button class="link" data-go="dir">open a folder</button></p></div>${Object.keys(G).length ? '' : '<button class="link warn" data-go="hand">No handwriting yet: draw it in Hand</button>'}</div>`;
-document.addEventListener('click', e => { const g = e.target.closest('[data-go]')?.dataset.go; if (g === 'open') $('open').click(); else if (g === 'dir') $('openDir').click(); else if (g === 'hand') setPanel('hand'); });
+document.addEventListener('click', e => { const g = e.target.closest('[data-go]')?.dataset.go; if (g === 'open') $('open2').click(); else if (g === 'dir') $('openDir').click(); else if (g === 'hand' || g === 'make') setView(g); });
 let lq = '', lpg = 0; // Lines search text and page filter (0 = all pages)
+// Chat / Lines: no switch until this PDF has a line (it stays while you are in Lines, so there is a way back)
+const keysUI = () => { document.querySelector('.keys').hidden = view === 'cal' || view !== 'make' && panel === 'chat' && !cur()?.doc.lines.length; };
 function renderLines() {
-  const t = cur(), box = $('lineList');
+  const t = cur(), box = $('lineList'); keysUI(); lineTools();
   $('lines').querySelector('.lbar').hidden = !t;
-  $('chatNone').hidden = !!t || view === 'make'; $('lines').querySelector('.lbar').hidden = !t;
+  $('chatNone').hidden = !!t || view === 'make' || view === 'cal'; $('lines').querySelector('.lbar').hidden = !t;
   if (!t) { $('chatNone').innerHTML = box.innerHTML = noDocHTML(); linesSig = ''; return; }
   const np = t.pdf.numPages;
   $('lpgN').textContent = '/ ' + np; if (lpg > np) { lpg = 0; $('lpg').value = ''; } // another PDF may have fewer pages
@@ -419,17 +465,15 @@ function renderLines() {
       const r = box.querySelector(`.lrow[data-id="${n.id}"]`); if (!r || n.kind) continue;
       const ta = r.querySelector('textarea'); if (ta !== document.activeElement) ta.value = n.text;
       const miss = layout(n.text, G, { size: n.size, width: n.w, spacing: n.ls || 0 }).missing, m = r.querySelector('.miss');
-      m.hidden = !miss.length; m.innerHTML = missHTML(miss);
+      m.hidden = !miss.length; m.title = missTip(miss);
     }
     return;
   }
   linesSig = sig;
   const all = [...t.doc.lines].sort((a, b) => a.page - b.page), q = lq.trim().toLowerCase(); // numbers stay the same while filtering
-  const byPage = new Map();
-  all.forEach((n, i) => { if ((!lpg || n.page === lpg) && (!q || (n.kind ? 'drawing ' + shapeName(n) : n.text).toLowerCase().includes(q))) byPage.set(n.page, [...(byPage.get(n.page) || []), [n, i]]); });
-  box.innerHTML = `<button class="btn" id="addLine" title="Adds it to the page in view; drag it to any page">${icon('plus')}New line</button>`
-    + (all.length && !byPage.size ? `<div class="emptybox sm">${icon('search')}<p>No line matches${q ? ` "${esc(lq.trim())}"` : ''}${lpg ? ` on page ${lpg}` : ''}.</p></div>` : '')
-    + [...byPage.keys()].sort((a, b) => a - b).map(p => `<div class="sec"><span class="lbl">Page ${p}</span><span class="n">${byPage.get(p).length}</span></div>` + byPage.get(p).map(([n, i]) => rowHTML(n, i, np)).join('')).join('');
+  const rows = all.map((n, i) => [n, i]).filter(([n]) => (!lpg || n.page === lpg) && (!q || (n.kind ? 'drawing ' + shapeName(n) : n.text).toLowerCase().includes(q)));
+  box.innerHTML = rows.map(([n, i]) => rowHTML(n, i)).join('')
+    || `<div class="emptybox sm">${icon('search')}<p>${all.length ? `No line matches${q ? ` "${esc(lq.trim())}"` : ''}${lpg ? ` on page ${lpg}` : ''}.` : 'No lines yet.'}</p></div>`;
   box.querySelectorAll('textarea').forEach(grow);
 }
 $('lq').oninput = e => { lq = e.target.value; renderLines(); };
@@ -442,42 +486,14 @@ const clampK = el => { const v = parseFloat(el.value); return Number.isFinite(v)
 const grow = ta => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
 const rowId = e => e.target.closest('.lrow')?.dataset.id;
 $('lines').addEventListener('input', e => {
-  const id = rowId(e), t = cur(); if (!id || !t) return;
-  if (e.target.tagName === 'TEXTAREA') { grow(e.target); if (e.target.value.trim()) t.doc.edit(id, { text: e.target.value }); }
-  else if (e.target.dataset.k && e.target.dataset.k !== 'page') { // a slider or the number typed beside it: each keeps the other in step
-    const el = e.target, k = el.dataset.k, v = clampK(el); if (v === null) return;
-    t.doc.edit(id, { [k]: v });
-    const twin = el.closest('.lctl').querySelector(`input[data-k="${k}"]:not([type="${el.type}"])`);
-    if (twin) twin.value = el.type === 'range' ? fmtK(k, v) : v;
-  }
+  const id = rowId(e), t = cur(); if (!id || !t || e.target.tagName !== 'TEXTAREA') return;
+  grow(e.target); if (e.target.value.trim()) t.doc.edit(id, { text: e.target.value });
 });
-$('lines').addEventListener('change', e => {
-  const id = rowId(e), t = cur(); if (!id || !t) return;
-  if (e.target.dataset.k === 'page') { const p = pageIn(e.target.value, t.pdf.numPages); if (p) movePage(t, id, p); e.target.value = lineOf(id)?.page ?? ''; } // no such page: back to where it is
-  else if (e.target.classList.contains('val')) e.target.value = fmtK(e.target.dataset.k, lineOf(id)?.[e.target.dataset.k === 'spacing' ? 'ls' : 'size'] ?? 0); // tidy what was typed
-});
-function movePage(t, id, p) { // keep x/y, pulled inside the new page if it is smaller
-  const n = lineOf(id), pg = t.doc.info().pages[p - 1]; if (!n || n.page === p) return;
-  t.doc.edit(id, { page: p, x: Math.min(n.x, pg.w - 10), y: Math.min(n.y, pg.h - 10) });
-  viewer.currentPageNumber = p;
-}
+$('lines').addEventListener('keyup', e => { const id = e.key === 'Tab' && rowId(e); if (id) select(id); }); // reached with the keyboard: picked too
 let anchor = null; // the row a Shift+click range starts from
 $('lines').addEventListener('mousedown', e => { if (e.shiftKey && !e.target.closest('textarea,input')) e.preventDefault(); }); // no text highlight on Shift+click
 $('lines').addEventListener('click', e => {
-  const t = cur(); if (!t) return;
-  if (e.target.closest('#addLine')) {
-    lq = $('lq').value = ''; // a search could hide the new line
-    const p = lpg || viewer.currentPageNumber || 1, pg = t.doc.info().pages[p - 1], div = viewer.getPageView(p - 1)?.div;
-    let y = pg.h * 0.4;
-    if (div) { const r = div.getBoundingClientRect(), v = vc.getBoundingClientRect(); y = (v.top + v.height / 2 - r.top) / sfOf(div); }
-    const { id } = t.doc.write({ page: p, x: Math.round(pg.w * 0.1), y: Math.round(Math.min(Math.max(y, 0), pg.h - 20)), text: 'New line' });
-    select(id); const ta = document.querySelector(`.lrow[data-id="${id}"] textarea`); ta?.focus(); ta?.select(); return;
-  }
   const id = rowId(e); if (!id) return;
-  const a = e.target.closest('[data-a]')?.dataset.a, c = e.target.closest('.ink')?.dataset.c;
-  if (a === 'del') { picked.delete(id); if (sel === id) sel = null; return t.doc.remove(id); }
-  if (a === 'dup') return select(copyOf(t, lineOf(id)).id);
-  if (c) return t.doc.edit(id, { color: c }), renderLines();
   if (e.shiftKey && anchor) { // Shift: every row from the last one clicked to this one, as listed
     const ids = [...document.querySelectorAll('.lrow')].map(r => r.dataset.id), a = ids.indexOf(anchor), b = ids.indexOf(id);
     if (a >= 0 && b >= 0) { if (!e.ctrlKey && !e.metaKey) picked.clear(); ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => picked.add(x)); sel = id; return mark(); }
@@ -487,19 +503,20 @@ $('lines').addEventListener('click', e => {
   if (sel !== id || picked.size > 1) { select(id); const n = lineOf(id); viewer.currentPageNumber = n.page; setTimeout(() => document.querySelector(`.note[data-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200); }
 });
 
-// ---- the switches, VS Code style: the activity bar picks the view (FILES · HAND: sidebar + middle), the right panel is CHAT · LINES
+// ---- the switches, laid out like Claude desktop: the sidebar picks the view (Files, Make, My handwriting), then chat, then the document
+createBird($('bird'));
 let view = 'files', panel = 'chat';
 // start page: nothing open in Files, so only the middle shows (open a PDF + Recent)
-const home = () => document.body.classList.toggle('home', !tabs.length && view === 'files' && !hasWork); // nothing open and no folder: only the start page
+const home = () => document.body.classList.toggle('home', !tabs.length && view === 'files'); // nothing open: the sidebar and the start page
 function setView(v) {
-  if (v === view && !$('side').hidden) return;
-  view = v; $('side').hidden = false;
+  if (v === view) return;
+  view = v;
   document.querySelectorAll('#act [data-v]').forEach(b => { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-selected', b.dataset.v === v); });
-  $('files').hidden = $('open').hidden = $('openDir').hidden = v !== 'files'; $('handTools').hidden = v !== 'hand'; $('handSide').hidden = $('handMain').hidden = v !== 'hand';
-  $('makeTools').hidden = $('makeSide').hidden = $('makeMain').hidden = v !== 'make'; $('tabbar').hidden = v === 'make';
-  $('sideT').textContent = v === 'hand' ? 'My handwriting' : v === 'make' ? 'Make' : 'Files';
+  $('files').hidden = $('openDir').hidden = v !== 'files' && v !== 'cal'; $('handTools').hidden = v !== 'hand'; $('handSide').hidden = $('handMain').hidden = v !== 'hand';
+  $('makeTools').hidden = $('makeSide').hidden = $('makeMain').hidden = v !== 'make'; $('tabbar').hidden = v === 'make' || v === 'cal'; $('calMain').hidden = v !== 'cal';
+  $('sideT').textContent = v === 'hand' ? 'Letters' : v === 'make' ? 'Designs' : 'Notes open';
   if (v === 'hand') editor.render();
-  home(); rightPanel(); remember();
+  home(); rightPanel(); lineTools(); remember();
 }
 function setPanel(p) {
   if (p === 'hand') return setView('hand');
@@ -507,21 +524,25 @@ function setPanel(p) {
   panel = p;
   document.querySelectorAll('.key').forEach(k => { k.classList.toggle('on', k.dataset.p === p); k.setAttribute('aria-selected', k.dataset.p === p); });
   $('chat').hidden = p !== 'chat'; $('lines').hidden = p !== 'lines'; $('makeEdit').hidden = p !== 'edit'; maker?.editing(p === 'edit');
-  if (p === 'lines') renderLines();
+  if (p === 'lines') renderLines(); keysUI();
   remember();
 }
 document.querySelector('.keys').onclick = e => { const k = e.target.closest('.key'); if (k) setPanel(k.dataset.p); };
-$('act').onclick = e => { // clicking the view that is on folds the sidebar away, like VS Code
-  const b = e.target.closest('[data-v]'); if (!b) return;
-  if (b.dataset.v === view && view !== 'hand') { $('side').hidden = !$('side').hidden; b.classList.toggle('on', !$('side').hidden); } else setView(b.dataset.v);
-};
+// the sidebar folds to a strip of icons (its button, Ctrl+B) and stays that way; a click on the icon that is on opens it again
+const foldSide = on => { $('side').hidden = on; $('fold').setAttribute('aria-expanded', !on); };
+const toggleSide = () => { foldSide(!$('side').hidden); folded = false; localStorage.setItem('bb-fold', $('side').hidden ? '1' : ''); };
+$('fold').onclick = toggleSide;
+$('act').onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (!v) return; if (v === view && $('side').hidden) toggleSide(); else setView(v); };
 // Make: slides, posters and posts, with their own chats in the right panel
 const maker = createMaker({ side: $('makeSide'), main: $('makeMain'), tools: $('makeTools'), chatBox: $('chat'), panel: $('makeEdit'), exportBtn: $('mkExport'), setPanel: p => setPanel(p), settings: to => openAiSettings(to),
   onEmpty: none => { $('chatNone').hidden = !none; if (none) $('chatNone').innerHTML = `<div class="nodoc"><p>Start a design or open one on the left, then ask for changes here.</p></div>`; }, onOpen: () => roomy() });
 // a design in a narrow window: the file list folds away so the page has room (its icon brings it back)
-const NARROW = 1000, roomy = () => { if (view !== 'make' || !maker.state.cur || innerWidth > NARROW || innerWidth <= 760 || $('side').hidden) return; folded = $('side').hidden = true; document.querySelector('#act [data-v=make]').classList.remove('on'); };
+const NARROW = 1000, roomy = () => { if (view !== 'make' || !maker.state.cur || innerWidth > NARROW || innerWidth <= 760 || $('side').hidden) return; foldSide(folded = true); };
+if (localStorage.getItem('bb-fold')) foldSide(true);
 let folded = false; // by us, not by you: a wide window opens it again
-let wasWide = innerWidth > NARROW; addEventListener('resize', () => { const wide = innerWidth > NARROW; if (wasWide && !wide) roomy(); if (wide && !wasWide && folded && view === 'make') { $('side').hidden = false; document.querySelector('#act [data-v=make]').classList.add('on'); } if (wide) folded = false; wasWide = wide; });
+let wasWide = innerWidth > NARROW; addEventListener('resize', () => { const wide = innerWidth > NARROW; if (wasWide && !wide) roomy(); if (wide && !wasWide && folded && view === 'make') foldSide(false); if (wide) folded = false; wasWide = wide; });
+// Calendar: the year, a countdown and the plans, with its own chat; the sidebar keeps the files
+const planner = createPlanner({ main: $('calMain'), chatBox: $('chat'), settings: () => openAiSettings(), files: { find_files: (a) => TOOLS.find_files(null, a), read_file: (a) => TOOLS.read_file(null, a) } });
 const editor = createHandEditor($('handSide'), $('handMain'), $('handTools'), {
   G, pen: () => penR, setPen: r => { penR = r; }, changed: hwChanged, join: joinV, setJoin: v => { localStorage.setItem('bb-join', v); paintAll(); renderLines(); },
   style: () => styleV, setStyle: s => { styleV = s; hwChanged(); },
@@ -571,11 +592,13 @@ const TOOLS = {
 };
 bb.onTool(async (id, key, name, args) => {
   const t = tabOf(key);
+  if (key === PLAN_KEY) { try { bb.toolReply(id, { result: await planner.tool(name, args) }); } catch (e) { bb.toolReply(id, { error: e.message || String(e) }); } return; }
   if (!t && maker.owns(key)) { try { bb.toolReply(id, { result: await maker.tool(key, name, args) }); } catch (e) { bb.toolReply(id, { error: e.message || String(e) }); } return; }
   if (!t) return bb.toolReply(id, { error: 'That document is no longer open' });
   try { bb.toolReply(id, { result: await TOOLS[name](t, args ?? {}) }); } catch (e) { bb.toolReply(id, { error: e.message || String(e) }); }
 });
 bb.onItem((key, item) => {
+  if (key === PLAN_KEY) return planner.item(item);
   const t = tabOf(key); if (!t) return maker.item(key, item);
   const c = t.turn; // the chat this turn was sent from (switching chats waits until it is done)
   if (item.kind === 'init') { if (c && item.session) { c.sid = item.session; c.engine = t.turnEngine; } }
@@ -601,6 +624,7 @@ async function outBytes(t, nums) {
   const part = await PDFDocument.create(); for (const p of await part.copyPages(out, nums.map(n => n - 1))) part.addPage(p);
   return part.save();
 }
+$('save2').onclick = () => $('save').click(); // the same button again in the page bar
 $('save').onclick = async () => {
   const t = cur(); if (!t) return; const w = await bb.work();
   const how = await exportPop({ title: `Export ${esc(t.name)}`, n: t.pdf.numPages, at: viewer.currentPageNumber, folder: w ? esc(w.name) : null, pageList });
@@ -608,10 +632,10 @@ $('save').onclick = async () => {
   try { const at = await bb.savePdf(t.name, await outBytes(t, how.pages), !how.ask); if (at) toast(`Saved ${how.ask ? at.split(/[\\/]/).pop() : at}.`); } catch (e) { toast(String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); }
 };
 
-// right panel (chat, lines) width: drag the grip, remembered
+// the chat's width: drag the grip, remembered
 $('grip').onpointerdown = e => {
   $('grip').setPointerCapture(e.pointerId);
-  const move = ev => { const w = Math.min(Math.max(innerWidth - ev.clientX, 300), innerWidth * 0.5); document.body.style.setProperty('--chat', w + 'px'); localStorage.setItem('bb-chat', w); };
+  const move = ev => { const w = Math.min(Math.max(ev.clientX - $('right').getBoundingClientRect().left, 300), innerWidth * 0.5); document.body.style.setProperty('--chat', w + 'px'); localStorage.setItem('bb-chat', w); };
   $('grip').onpointermove = move; $('grip').onpointerup = () => { $('grip').onpointermove = null; };
 };
 if (localStorage.getItem('bb-chat')) document.body.style.setProperty('--chat', localStorage.getItem('bb-chat') + 'px');
@@ -633,7 +657,7 @@ function paintPrefs() {
   const { lang } = bbPrefs.now;
   $('langSel').value = lang; dropdown($('langSel'), 'globe').paint();
 }
-$('langSel').onchange = () => { bbPrefs.lang($('langSel').value); paintPrefs(); requestAnimationFrame(shapeSet); };
+$('langSel').onchange = () => { bbPrefs.lang($('langSel').value); planner.paint(); paintPrefs(); requestAnimationFrame(shapeSet); };
 const shapeSet = () => shapeLines($('aiSet').querySelectorAll('.lead,.rnote,.sr .st p'));
 // to = a section to show (rules), else the top
 async function openAiSettings(to) {
@@ -644,8 +668,10 @@ async function openAiSettings(to) {
   $('kG').placeholder = a.gemini ? 'Saved: type a new key to replace it' : 'AIza…';
   $('kO').placeholder = a.openai ? 'Saved: type a new key to replace it' : 'sk-…, blank for Ollama';
   $('kBase').value = a.openaiBase; $('kM').value = a.openaiModels.join(', ');
-  $('kCC').textContent = a.claude ? 'Found on this PC' : 'Not installed';
-  $('kOC').textContent = a.opencode ? `Found on this PC · ${ocList.length} models` : 'Not installed';
+  // ready = bright, not set up = grey
+  const state = (id, ok, yes, no) => { $(id).textContent = ok ? yes : no; $(id).classList.toggle('ready', !!ok); };
+  state('kCC', a.claude, 'Found on this PC', 'Not installed'); state('kOC', a.opencode, 'Found on this PC' + (ocList.length ? ` · ${ocList.length} models` : ''), 'Not installed');
+  state('vA', a.anthropic, 'Key saved', 'No key yet'); state('vG', a.gemini, 'Key saved', 'No key yet'); state('vO', a.openaiModels.length, `${a.openaiModels.length} model${a.openaiModels.length > 1 ? 's' : ''}`, 'No models yet');
   $('kMcp').value = await bb.mcpCommand(); $('kMcpCopy').innerHTML = icon('copy'); $('kMcpCopy').title = 'Copy';
   $('kErr').hidden = true; if (!d.open) d.showModal();
   shapeSet(); const m = d.querySelector('.setmain'); m.scrollTop = 0; if (to) { $('set-' + to)?.scrollIntoView({ block: 'start' }); if (to === 'rules') $('rulesT').focus(); }
@@ -670,13 +696,27 @@ $('kSave').onclick = async () => {
     $('aiSet').close(); refreshAI();
   } catch (e) { $('kErr').textContent = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); $('kErr').hidden = false; }
 };
+// everything in one file for another PC, and back in; the page's own settings (bb-*) travel with it
+const prefsNow = () => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('bb-')));
+$('bkOut').onclick = async () => { try { const at = await bb.exportAll(prefsNow()); if (at) toast(`Saved ${at.split(/[\\/]/).pop()}.`); } catch (e) { toast(why(e), true); } };
+$('bkIn').onclick = async () => {
+  try {
+    const c = await bb.pickBackup(); if (!c) return;
+    const th = bbPrefs.now.lang === 'th', day = new Date(c.at).toLocaleDateString(th ? 'th-TH' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const text = th ? `จาก ${day}: บรรทัดใน ${c.docs} PDF, ${c.plans} แผน, ${c.designs} งานออกแบบ${c.handwriting ? ' และลายมือของคุณ' : ''} จะแทนที่ข้อมูลในเครื่องนี้ แล้ว Blackbird จะโหลดใหม่`
+      : `From ${day}: lines on ${c.docs} PDFs, ${c.plans} plans, ${c.designs} designs${c.handwriting ? ' and your handwriting' : ''}. They replace what is here (your chats stay), then Blackbird reloads.`;
+    if (!await ask({ title: 'Import this backup', text, ok: 'Import' })) return;
+    for (const [k, v] of Object.entries(await bb.importAll(prefsNow()))) localStorage.setItem(k, v);
+    await bb.reload();
+  } catch (e) { toast(why(e), true); }
+};
 // a new version finished downloading: restart now, or it installs by itself when Blackbird closes
 bb.onUpdate(v => { $('updT').textContent = `Blackbird ${v} is ready`; $('upd').hidden = false; });
 $('updGo').onclick = () => bb.installUpdate();
 $('updLater').onclick = () => { $('upd').hidden = true; };
-refreshAI(); bb.ocModels().then(l => { ocList = l; refreshAI(); });
+refreshAI(); bb.ocModels().then(l => { ocList = l; if (l.length) $('kOC').textContent = `Found on this PC · ${l.length} models`; refreshAI(); });
 
 useHandwriting(readFile(await bb.findHandwriting()));
 show(-1);
-await openFiles(await bb.initialFiles()); await restore(); if (!tabs.length) renderRecent(); renderTree();
-window.__bb = { tabs, cur, outBytes: async () => [...await outBytes(cur())], tool: (name, args) => TOOLS[name](cur(), args), maker }; // for the end-to-end check
+await openFiles(await bb.initialFiles()); await restore(); renderTree();
+window.__bb = { tabs, cur, planner, outBytes: async () => [...await outBytes(cur())], tool: (name, args) => TOOLS[name](cur(), args), maker }; // for the end-to-end check

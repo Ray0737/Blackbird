@@ -65,12 +65,21 @@ export const DESIGN_TOOLS = [
   ...FILE_TOOLS,
   { name: 'export_design', description: 'Write the design to the work folder\'s output folder as a PDF, or as one PNG per page. Only when the user asks for the files.', inputSchema: obj({ type: { type: 'string', enum: ['pdf', 'png'] } }, ['type']) },
 ];
-const NAMES = new Set([...TOOLS, ...DESIGN_TOOLS].map(t => t.name));
+// Calendar: the user's plans (renderer/plans.js checks every value)
+const PLAN = { title: { type: 'string', description: 'Short name, in the user\'s language' }, date: { type: 'string', description: 'YYYY-MM-DD, common era' }, time: { type: 'string', description: 'HH:MM in 24 hours; empty = all day' }, note: { type: 'string', description: 'Anything worth keeping: place, what to bring' }, yearly: { type: 'boolean', description: 'Comes back every year, like a birthday' }, kind: { type: 'string', enum: ['admission', 'competition', 'school', 'other'], description: 'Its colour. admission = applying to a university and the tests for it (SAT, IELTS, TCAS); competition = contests and hackathons; school = lessons, homework and school exams; other = the rest' }, tasks: { type: 'array', description: 'Its checklist, in order. Replaces the whole list: to tick or add one, send every task again', items: { type: 'object', properties: { text: { type: 'string' }, done: { type: 'boolean' } }, required: ['text'] } } };
+export const PLAN_TOOLS = [
+  { name: 'list_plans', description: 'Today\'s date, weekday and time, and every plan with its id, its next day and how many days are left. Call it first.', inputSchema: obj({}) },
+  { name: 'add_plan', description: 'Add one plan to the calendar.', inputSchema: obj(PLAN, ['title', 'date']) },
+  { name: 'edit_plan', description: 'Change a plan: only the values that change; an empty time or note clears it.', inputSchema: obj({ id: { type: 'string' }, ...PLAN }, ['id']) },
+  { name: 'delete_plan', description: 'Delete a plan. Only when the user asks for it.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
+  ...FILE_TOOLS,
+];
+const NAMES = new Set([...TOOLS, ...DESIGN_TOOLS, ...PLAN_TOOLS].map(t => t.name));
 
 const ok = (id, result) => ({ jsonrpc: '2.0', id, result });
 const fail = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 
-// tools = the list this chat may use (TOOLS for a PDF, DESIGN_TOOLS for a design)
+// tools = the list this chat may use (TOOLS for a PDF, DESIGN_TOOLS for a design, PLAN_TOOLS for the Calendar)
 export async function handleRpc(msg, call, tools = TOOLS) {
   const { id, method, params = {} } = msg ?? {};
   if (id === undefined || id === null) return null; // a notification: nothing to answer

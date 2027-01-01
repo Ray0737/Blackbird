@@ -27,43 +27,49 @@ try {
   await w.waitForSelector('#wtree .frow[data-rel="forms"]'); assert.strictEqual(await w.locator('#wtree [data-kind="pdf"]').count(), 0, 'folders start folded');
   await w.click('#wtree [data-rel="forms"]'); await w.hover('#wtree [data-kind="pdf"]'); await w.click('#wtree [data-kind="pdf"] [data-a="mention"]');
   assert.match(await w.evaluate(() => { const t = window.__bb.cur().chat.el.querySelector('textarea'), v = t.value; t.value = ''; return v; }), /^@"forms\/two copy\.pdf" $/);
-  await w.click('#wtree [data-kind="pdf"]'); await w.waitForFunction(() => document.querySelectorAll('#tabs .tab').length === 2); await w.click('#tabs .tab[data-i="0"]');
+  await w.click('#wtree [data-kind="pdf"]'); await w.waitForFunction(() => document.querySelectorAll('#openList .tab').length === 2); await w.click('#openList .tab[data-i="0"]');
   // EXPORT: the popup picks the pages and the place; into the folder's output, page 2 only
-  await w.click('#save'); await w.waitForSelector('.xpop'); await w.click('.xpop .dd >> nth=0'); await w.click('.ddmenu [data-v="some"]'); await w.fill('.xsome', '2'); await w.click('.xpop [value="ok"]'); await w.waitForSelector('.toast >> text=output/');
+  await w.click('#save2'); await w.waitForSelector('.xpop'); await w.click('.xpop .dd >> nth=0'); await w.click('.ddmenu [data-v="some"]'); await w.fill('.xsome', '2'); await w.click('.xpop [value="ok"]'); await w.waitForSelector('.toast >> text=output/');
   assert.strictEqual((await PDFDocument.load(readFileSync(join(wk, 'output', 'two (handwritten).pdf')))).getPageCount(), 1);
-  await w.click('#tabs .tab[data-i="1"] button'); await w.waitForFunction(() => document.querySelectorAll('#tabs .tab').length === 1);
+  await w.click('#openList .tab[data-i="1"] button'); await w.waitForFunction(() => document.querySelectorAll('#openList .tab').length === 1);
 
   // LINES: add a line, type in it, the page redraws
-  await w.click('.key[data-p="lines"]');
-  assert.ok(await w.isVisible('#lines') && !(await w.isVisible('#chat')));
-  await w.click('#addLine');
+  // Windows drags the window instead of clicking when a drag strip comes later in the page than the button on it
+  assert.ok(await w.evaluate(() => [...document.querySelectorAll('.key')].every(k => [...document.querySelectorAll('.chead')].every(c => c.compareDocumentPosition(k) & 4))), 'Chat / Lines must come after .chead');
+  assert.ok(await w.isVisible('#chat .hint .bird canvas'), 'the mascot is in an empty chat');
+  // no line yet: only the chat, no switch; + adds the first line by hand and the switch comes with it
+  assert.ok(!(await w.isVisible('.keys')), 'no Chat / Lines switch before the first line');
+  await w.click('.more + .dd:visible'); await w.click('.ddmenu button >> text=Add a line by hand'); await w.waitForSelector('.lrow textarea:focus');
+  assert.ok(await w.isVisible('#lines') && await w.isVisible('.keys') && !(await w.isVisible('#chat')));
   await w.keyboard.type('x = 3');
   let L = await lines();
   assert.strictEqual(L.length, 1); assert.strictEqual(L[0].text, 'x = 3'); assert.strictEqual(L[0].by, 'you');
   assert.strictEqual(await w.$eval('.lrow textarea', t => document.activeElement === t), true, 'typing lost focus');
   assert.ok(await w.$(`.note[data-id="${L[0].id}"]`), 'line not on the page');
-  await w.$eval('.lrow input[data-k="size"]', i => { i.value = 30; i.dispatchEvent(new Event('input', { bubbles: true })); });
-  await w.$eval('.lrow input[data-k="spacing"]', i => { i.value = 0.2; i.dispatchEvent(new Event('input', { bubbles: true })); });
-  await w.click('.lrow .ink[data-c="#0063b1"]');
+  assert.ok(await w.isVisible('#lctx') && (await w.$('.lrow.on')), 'a picked line has its tools over the page');
+  assert.match(await w.textContent('.lrow .lp'), /^Page 1$/); assert.strictEqual(await w.locator('.lrow :is(button,input)').count(), 0, 'a row is only the words and the page');
+  await w.$eval('#lctx input[data-k="size"]', i => { i.value = 30; i.dispatchEvent(new Event('input', { bubbles: true })); });
+  await w.$eval('#lctx input[data-k="spacing"]', i => { i.value = 0.2; i.dispatchEvent(new Event('input', { bubbles: true })); });
+  await w.click('#lctx .ink[data-c="#0063b1"]');
   L = await lines();
   assert.deepStrictEqual([L[0].size, L[0].ls, L[0].color], [30, 0.2, '#0063b1']);
-  // the numbers beside the sliders can be typed in; out of range is pulled back to the slider's ends
-  await w.fill('.lrow input.val[data-k="size"]', '42'); await w.press('.lrow input.val[data-k="size"]', 'Enter');
-  assert.strictEqual((await lines())[0].size, 42); assert.strictEqual(await w.inputValue('.lrow input[type=range][data-k="size"]'), '42');
-  await w.fill('.lrow input.val[data-k="size"]', '999'); await w.press('.lrow input.val[data-k="size"]', 'Enter');
-  assert.strictEqual((await lines())[0].size, 120); assert.strictEqual(await w.inputValue('.lrow input.val[data-k="size"]'), '120');
-  await w.fill('.lrow input.val[data-k="spacing"]', '0.3'); await w.press('.lrow input.val[data-k="spacing"]', 'Tab');
+  // out of range is pulled back to the ends
+  await w.fill('#lctx input[data-k="size"]', '42'); await w.press('#lctx input[data-k="size"]', 'Enter');
+  assert.strictEqual((await lines())[0].size, 42);
+  await w.fill('#lctx input[data-k="size"]', '999'); await w.press('#lctx input[data-k="size"]', 'Enter');
+  assert.strictEqual((await lines())[0].size, 120); assert.strictEqual(await w.inputValue('#lctx input[data-k="size"]'), '120');
+  await w.fill('#lctx input[data-k="spacing"]', '0.3'); await w.press('#lctx input[data-k="spacing"]', 'Tab');
   assert.strictEqual((await lines())[0].ls, 0.3);
-  await w.fill('.lrow input.val[data-k="size"]', '30'); await w.press('.lrow input.val[data-k="size"]', 'Enter');
-  assert.match(await w.textContent('.lrow .miss'), /Not drawn yet/); // no handwriting yet
-  await w.click('.lrow [data-a="dup"]'); assert.strictEqual((await lines()).length, 2);
-  await w.click('.lrow [data-a="del"]'); assert.strictEqual((await lines()).length, 1);
+  await w.fill('#lctx input[data-k="size"]', '30'); await w.press('#lctx input[data-k="size"]', 'Enter');
+  assert.match(await w.getAttribute('.lrow .miss', 'title'), /Not drawn yet/); // no handwriting yet
+  await w.click('#lctx [data-a="dup"]'); assert.strictEqual((await lines()).length, 2);
+  await w.click('#lctx [data-a="del"]'); assert.strictEqual((await lines()).length, 1);
   await w.screenshot({ path: join(shots, 'blackbird-lines.png') });
 
-  // any page: the row's page picker, then drag the line from page 2 back onto page 1
-  await w.fill('.lrow input[data-k="page"]', '9'); await w.press('.lrow input[data-k="page"]', 'Enter'); // no page 9: stays put
-  assert.strictEqual((await lines())[0].page, 1); assert.strictEqual(await w.inputValue('.lrow input[data-k="page"]'), '1');
-  await w.fill('.lrow input[data-k="page"]', '2'); await w.press('.lrow input[data-k="page"]', 'Enter');
+  // any page: the Page box in the bar, then drag the line from page 2 back onto page 1
+  await w.click('.lrow .lp'); await w.fill('#lctx input[data-k="page"]', '9'); await w.press('#lctx input[data-k="page"]', 'Enter'); // no page 9: stays put
+  assert.strictEqual((await lines())[0].page, 1); assert.strictEqual(await w.inputValue('#lctx input[data-k="page"]'), '1');
+  await w.fill('#lctx input[data-k="page"]', '2'); await w.press('#lctx input[data-k="page"]', 'Enter');
   L = await lines(); assert.strictEqual(L[0].page, 2, 'typed page did not move the line');
   await w.fill('#lpg', '1'); assert.strictEqual(await w.locator('.lrow').count(), 0, 'page filter 1 should hide the page 2 line');
   await w.fill('#lpg', ''); assert.strictEqual(await w.locator('.lrow').count(), 1, 'empty filter = all pages');
@@ -122,11 +128,17 @@ try {
   // Lines: click a row, Shift+click another = the range between; arrows nudge, Ctrl+D duplicates, Ctrl+2 / Ctrl+1 switch panels
   const four = await w.evaluate(() => { const d = window.__bb.cur().doc; return [1, 2, 3, 4].map(i => d.write({ page: 1, x: 100, y: 100 + i * 50, text: 'r' + i }).id); });
   await w.keyboard.press('Control+2'); assert.ok(await w.isVisible('#lines'), 'Ctrl+2 should open Lines');
-  const num = i => w.locator(`.lrow[data-id="${four[i]}"] .num`);
+  const num = i => w.locator(`.lrow[data-id="${four[i]}"] .lp`);
   await num(0).click(); await num(2).click({ modifiers: ['Shift'] });
   assert.deepStrictEqual(await w.$$eval('.lrow.on', rs => rs.map(r => r.dataset.id)), four.slice(0, 3), 'Shift+click should pick the range');
   await w.keyboard.press('ArrowRight'); await w.keyboard.press('Shift+ArrowDown');
   assert.deepStrictEqual((await lines()).filter(l => four.slice(0, 3).includes(l.id)).map(l => [l.x, l.y]), [[101, 160], [101, 210], [101, 260]], 'arrow nudge');
+  // the bar changes every picked line in one undo step
+  const sizes = async () => (await lines()).filter(l => four.slice(0, 3).includes(l.id)).map(l => l.size), was = await sizes();
+  await w.click('#lctx .ink[data-c="#d13438"]'); await w.fill('#lctx input[data-k="size"]', '24'); await w.press('#lctx input[data-k="size"]', 'Enter');
+  assert.deepStrictEqual(await sizes(), [24, 24, 24], 'the size box changes all picked lines');
+  await w.click('#uUndo'); assert.deepStrictEqual(await sizes(), was, 'one undo takes the size back'); await w.click('#uUndo');
+  await num(0).click(); await num(2).click({ modifiers: ['Shift'] });
   const before = (await lines()).length; await w.keyboard.press('Control+d'); assert.strictEqual((await lines()).length, before + 3, 'Ctrl+D duplicates the picked lines');
   await w.keyboard.press('Control+z'); assert.strictEqual((await lines()).length, before, 'Ctrl+Z undoes the duplicate in one step');
   await w.keyboard.press('Control+y'); assert.strictEqual((await lines()).length, before + 3, 'Ctrl+Y redoes it');
@@ -135,6 +147,45 @@ try {
   assert.ok(await w.isDisabled('#uRedo'), 'nothing left to redo');
   await w.keyboard.press('Control+a'); await w.keyboard.press('Delete'); assert.strictEqual((await lines()).length, 0);
   await w.keyboard.press('Control+1'); assert.ok(await w.isVisible('#chat'));
+
+  // CALENDAR: its own chat beside it, a plan from the popup and from the AI, the squares, the countdown, and back to the PDF
+  await w.click('#act [data-v="cal"]');
+  assert.ok(await w.isVisible('#calMain .year') && await w.isVisible('#chat textarea >> visible=true') && !(await w.isVisible('.keys')) && !(await w.isVisible('#tabbar')) && await w.isVisible('#openList'));
+  assert.strictEqual(await w.locator('#chat .chead:visible').count(), 1, 'only the calendar chat shows');
+  assert.strictEqual(await w.locator('.year button').count(), 371); assert.match(await w.textContent('.cdown h1'), /Nothing planned/);
+  const inDays = n => w.evaluate(k => { const d = new Date(); d.setDate(d.getDate() + k); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-'); }, n);
+  const d3 = await inDays(3), d1 = await inDays(1);
+  await w.click(`.year [data-day="${d3}"]`); assert.strictEqual(await w.getAttribute('.planpop [data-a=date]', 'data-v'), d3, 'a click on a day fills its date');
+  // our own day and time popups: a day, back again with the keyboard, an hour then a minute; Esc closes only the popup
+  await w.click('.planpop [data-a=date]'); await w.click(`.dgrid [data-d="${d1}"]`); assert.strictEqual(await w.getAttribute('.planpop [data-a=date]', 'data-v'), d1);
+  await w.click('.planpop [data-a=date]'); await w.keyboard.press('ArrowRight'); await w.keyboard.press('ArrowRight'); await w.keyboard.press('Enter'); assert.strictEqual(await w.getAttribute('.planpop [data-a=date]', 'data-v'), d3);
+  await w.click('.planpop [data-a=date]'); await w.keyboard.press('Escape'); assert.ok(!(await w.$('.dpop')) && await w.isVisible('.planpop')); assert.ok(await w.isDisabled('.planpop [value=ok]'), 'no name yet');
+  await w.fill('.planpop [name=title]', 'Physics exam'); await w.click('.planpop [data-a=time]'); await w.click('.tgrid [data-h="09"]'); await w.click('.tgrid [data-n="00"]'); await w.press('.planpop [name=title]', 'Enter');
+  await w.waitForSelector('.plan'); assert.match(await w.textContent('.plan'), /Physics exam.*09:00.*in 3 days/); assert.match(await w.textContent('.cdown'), /^[23] days \d\d:\d\d:\d\d.*until Physics exam/);
+  assert.ok(await w.$(`.year .has[data-day="${d3}"]`), 'the day is coloured');
+  const plan = (n, a) => w.evaluate(([n, a]) => window.__bb.planner.tool(n, a), [n, a]), added = await plan('add_plan', { title: 'Lab report', date: d1 });
+  const listed = await plan('list_plans'); assert.deepStrictEqual(listed.plans.map(p => [p.title, p.in_days]), [['Physics exam', 3], ['Lab report', 1]]);
+  assert.match(await w.textContent('.cdown'), /until Lab report/); assert.match(await w.locator('.plan').first().textContent(), /Tomorrow/);
+  await assert.rejects(plan('add_plan', { title: 'x', date: '2570-01-01' }), /2570 = 2027/); await assert.rejects(plan('write_line', {}), /not a calendar tool/);
+  await plan('delete_plan', { id: added.id }); assert.strictEqual(await w.locator('.plan').count(), 1);
+  await w.hover(`.year [data-day="${d3}"]`); await w.waitForSelector('.tip.day:not([hidden])'); assert.match(await w.textContent('.tip'), /\d{4}\n09:00 Physics exam$/, 'hover = the date, then the plans');
+  await w.screenshot({ path: join(shots, 'blackbird-calendar.png') });
+  // a pasted screenshot waits over the message box, goes with the message and can be taken away
+  const paste = () => w.evaluate(async () => { const c = Object.assign(document.createElement('canvas'), { width: 3000, height: 1000 }); const b = await new Promise(r => c.toBlob(r)), dt = new DataTransfer(); dt.items.add(new File([b], 'image.png', { type: 'image/png' })); window.__bb.planner.chat.el.querySelector('textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
+  await paste(); await w.waitForSelector('.tray .pic img'); await paste(); await w.waitForSelector('.tray .pic:nth-child(2)'); await w.click('.tray [data-pic="1"]'); assert.strictEqual(await w.locator('.tray .pic').count(), 1);
+  await w.click('.tray [data-pic="0"]'); assert.strictEqual(await w.locator('.tray .pic').count(), 0);
+  // the checklist: Enter goes to the next line, an empty last line is not saved; ticked in the list, kept by another change, fold kept
+  await w.click('.plan'); await w.fill('.tedit .tt', 'Book a seat'); await w.press('.tedit .tt', 'Enter'); await w.keyboard.type('Past papers'); await w.click('.planpop [value=ok]');
+  await w.waitForSelector('.tasks[open]'); assert.match(await w.textContent('.tasks summary'), /0 of 2 done/); await w.click('.tasks .task >> nth=1'); await w.waitForSelector('.tasks :text("1 of 2 done")');
+  assert.deepStrictEqual((await w.evaluate(() => bb.plans()))[0].tasks, [{ text: 'Book a seat', done: false }, { text: 'Past papers', done: true }]);
+  await w.click('.tasks summary'); await w.evaluate(() => window.__bb.planner.paint()); assert.ok(!(await w.$('.tasks[open]')), 'stays folded');
+  await w.click('.plan'); await w.fill('.planpop [name=title]', 'Maths exam'); await w.click('.kinds label:has([value=competition])'); await w.mouse.click(5, 400); assert.ok(await w.isVisible('.planpop'), 'a click outside never throws work away'); await w.click('.planpop [value=ok]'); await w.waitForSelector('.plan :text("Maths exam")');
+  assert.deepStrictEqual((await w.evaluate(() => bb.plans())).map(p => [p.title, p.time, p.tasks.length, p.kind]), [['Maths exam', '09:00', 2, 'competition']], 'saved to disk');
+  assert.strictEqual(await w.textContent('.legend'), 'Competition'); await w.click('.plan'); await w.mouse.click(5, 400); assert.ok(!(await w.$('.planpop')), 'a click outside closes it when nothing changed');
+  await w.click('.plan'); await w.click('.planpop [data-a=del]'); await w.click('dialog .danger.solid'); await w.waitForSelector('.plan', { state: 'detached' });
+  await w.keyboard.press('Control+2'); assert.ok(!(await w.isVisible('#lines')), 'Ctrl+2 does nothing here');
+  await w.click('#openList .tab'); assert.ok(!(await w.isVisible('#calMain')) && await w.isVisible('#tabbar') && await w.isVisible('#lctx'));
+  assert.strictEqual(await w.locator('#chat .chead:visible').count(), 1, 'only the chat of the PDF shows');
 
   // the group box's own delete button
   await w.evaluate(() => { const d = window.__bb.cur().doc; d.write({ page: 1, x: 100, y: 100, text: 'aa' }); d.write({ page: 1, x: 100, y: 160, text: 'bb' }); });
@@ -192,7 +243,7 @@ try {
   assert.ok(await w.$eval('#hSets button.on', b => { b.classList.add('done'); const c = getComputedStyle(b); return c.color !== c.backgroundColor; }), 'a done set is unreadable when active');
 
   // back to CHAT: an earlier chat comes back from the history list, New chat empties it, both are saved
-  await w.click('#act [data-v="files"]'); await w.click('.key[data-p="chat"]');
+  await w.click('#act [data-v="files"]'); await w.keyboard.press('Control+1');
   assert.ok(await w.isVisible('.box textarea') && !(await w.isVisible('#handMain')) && await w.isVisible('#openList .tab'));
   await w.evaluate(() => { const t = window.__bb.cur(); t.chats.push({ cid: 'x', sid: null, title: 'Old one', at: 1, log: [{ kind: 'you', text: 'hello' }, { kind: 'text', text: 'hi **back**' }, { kind: 'tool', id: 't1', name: 'write_line', input: { page: 1, text: 'x = 3' } }, { kind: 'text', text: 'Wrote `x = 3` on page 1.' }, { kind: 'done', ok: true }] }); t.chat.setHist(t.chats, null); });
   await w.click('.chead [data-a="hist"]'); await w.fill('.hpop input', 'zzz'); assert.match(await w.textContent('.hpop'), /No chat matches/);
@@ -201,11 +252,14 @@ try {
   assert.ok(await w.isHidden('.hpop'), 'history should close after a pick'); assert.strictEqual(await w.textContent('.chead .ctitle'), 'Old one');
   await w.screenshot({ path: join(shots, 'blackbird-chat.png') });
   // tooltip bubble: shows the title, hides the native one, puts the title back on leave
-  await w.hover('#save'); await w.waitForSelector('.tip:not([hidden])'); assert.match(await w.textContent('.tip'), /^Export the PDF/);
+  // (your own mouse passing over the test window can take the bubble: then hover again)
+  for (let n = 0; n < 4; n++) { await w.mouse.move(600, 300); await w.hover('#save'); await w.waitForTimeout(450); if ((await w.textContent('.tip')).startsWith('Export the PDF') && await w.isVisible('.tip')) break; }
+  assert.match(await w.textContent('.tip'), /^Export the PDF/);
   assert.strictEqual(await w.getAttribute('#save', 'title'), null, 'native tooltip should be off while the bubble shows');
   await w.screenshot({ path: join(shots, 'blackbird-tip.png') });
   await w.mouse.move(5, 500); assert.ok(await w.isHidden('.tip')); assert.match(await w.getAttribute('#save', 'title'), /^Export the PDF/);
   assert.strictEqual(await w.textContent('#chat .you'), 'hello'); assert.match(await w.innerHTML('#chat .ai'), /<b>back<\/b>|<strong>back<\/strong>/);
+  await w.click('#chat .ai .copy'); await w.waitForSelector('#chat .ai .copy [href="#i-check"]'); assert.match(await w.evaluate(() => navigator.clipboard.readText()), /\*\*back\*\*/, 'Copy takes the reply as written');
   await w.click('.chead [data-a="new"]'); assert.strictEqual(await w.locator('#chat .you').count(), 0, 'New chat should be empty');
   await w.waitForTimeout(500);
   const saved = JSON.parse(readFileSync(join(dir, 'docs', readdirSync(join(dir, 'docs'))[0]), 'utf8'));
@@ -215,7 +269,7 @@ try {
   await w.click('.chead [data-a="ai"]'); assert.ok(await w.isVisible('#aiSet')); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-ai.png') });
   await w.fill('#kA', 'sk-ant-PLAINTEXT-TEST'); await w.fill('#kG', 'AIzaPLAINTEXT'); await w.fill('#kM', 'llama3.2, qwen3'); await w.fill('#kBase', 'http://127.0.0.1:9/v1'); await w.click('#kSave');
   await w.waitForFunction(() => !document.getElementById('aiSet').open);
-  await w.click('#chat .row .dd'); const opts = await w.locator('.ddmenu button').allTextContents();
+  await w.click('#chat [data-k="bb-ai"] + .dd:visible'); const opts = await w.locator('.ddmenu button').allTextContents();
   assert.ok(opts.some(o => /Claude API · Sonnet 5\.5/.test(o)) && opts.some(o => /Gemini API · 3\.5 Flash-Lite/.test(o)) && opts.some(o => /API · qwen3/.test(o)), 'picker: ' + opts.join(' | '));
   await w.click('.ddmenu button:has-text("API · qwen3")');
   assert.strictEqual(await w.locator('#chat [data-k="bb-effort"] + .dd').isHidden(), true, 'effort is a Claude Code setting only');
@@ -252,15 +306,28 @@ try {
   await w.keyboard.press('Control+w'); await w.waitForSelector('#recent .rrow');
   assert.match(await w.textContent('#chatNone'), /Drop PDFs or a folder here/, 'empty chat panel says what to do');
   await w.click('#act [data-v="hand"]'); await w.hover('#chatNone .link'); await w.locator('#right').screenshot({ path: join(shots, 'blackbird-nodoc.png') });
-  const yChat = (await w.locator('#chatNone .link').first().boundingBox()).y; await w.click('.keys [data-p="lines"]');
+  const yChat = (await w.locator('#chatNone .link').first().boundingBox()).y; await w.keyboard.press('Control+2');
   assert.strictEqual((await w.locator('#lineList .link').first().boundingBox()).y, yChat, 'Chat and Lines say "Open a PDF first" at the same height');
   await w.locator('#right').screenshot({ path: join(shots, 'blackbird-nodoc-lines.png') }); await w.click('.keys [data-p="chat"]'); await w.click('#act [data-v="files"]');
   assert.match(await w.textContent('#recent .rrow'), /\.pdf/);
+  // the mascot: a click makes it hop, then it lands again
+  const birdUp = () => w.evaluate(() => +(/translateY\((-?\d+)px/.exec(document.querySelector('#bird canvas').style.transform)?.[1] ?? 0));
+  await w.click('#bird'); await w.waitForFunction(() => /translateY\(-[1-9]/.test(document.querySelector('#bird canvas').style.transform)); await w.waitForTimeout(900); assert.ok(await birdUp() === 0, 'the bird lands');
   await w.click('#recent .rrow .rname'); await w.waitForFunction(() => window.__bb.cur());
   assert.match(await w.evaluate(() => bb.openRecent('C:/Windows/win.ini').then(() => '', e => e.message)), /not in the recent list/);
   assert.deepStrictEqual(errs, []);
+  // moving to another PC: export everything, change things, import: all back, and what was there is kept
+  const bk = join(dir, 'moved backup.json'); await app.evaluate(({ dialog }, f) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: f }); dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] }); }, bk);
+  await w.evaluate(() => window.__bb.planner.tool('add_plan', { title: 'Packed', date: '2030-01-01' })); const had = await w.evaluate(() => window.__bb.cur().doc.lines.length);
+  await w.evaluate(() => localStorage.setItem('bb-join', 'th')); await w.click('#aiBtn'); await w.click('#bkOut'); await w.waitForSelector('.toast :text("moved backup.json"), .toast:has-text("moved backup.json")'); assert.ok(!/"anthropic"|encrypted/.test(readFileSync(bk, 'utf8')));
+  await w.evaluate(async () => { localStorage.setItem('bb-join', 'en'); const P = window.__bb.planner, l = (await P.tool('list_plans')).plans; for (const p of l) await P.tool('delete_plan', { id: p.id }); });
+  await w.click('#bkIn'); await w.waitForSelector('dialog:has-text("Import this backup")'); await w.locator('dialog:has-text("Import this backup") .btn.primary').last().click();
+  await w.waitForFunction(() => window.__bb?.cur() && !document.querySelector('#aiSet').open, null, { timeout: 20000 });
+  assert.ok((await w.evaluate(() => bb.plans())).some(p => p.title === 'Packed'), 'the plans are back'); assert.strictEqual(await w.evaluate(() => localStorage.getItem('bb-join')), 'th'); assert.strictEqual(await w.evaluate(() => window.__bb.cur().doc.lines.length), had);
+  assert.ok(existsSync(join(dir, 'before-import.json'))); await w.evaluate(() => localStorage.setItem('bb-join', 'en')); assert.deepStrictEqual(errs, []);
   // the next start opens the same layout again: the PDF and the Lines panel
-  await w.click('.keys [data-p="lines"]'); await app.close();
+  if (!(await w.evaluate(() => window.__bb.cur().doc.lines.length))) { await w.click('.more + .dd:visible'); await w.click('.ddmenu button >> text=Add a line by hand'); await w.waitForTimeout(500); } else await w.click('.keys [data-p="lines"]');
+  await app.close();
   app = await electron.launch({ args: [root], env: { ...process.env, BB_OPEN: '', BB_DATA: dir } });
   const w2 = await app.firstWindow(); await w2.waitForSelector('.page canvas', { timeout: 20000 });
   assert.strictEqual(await w2.evaluate(() => window.__bb.tabs.length), 1, 'the last PDF reopens');

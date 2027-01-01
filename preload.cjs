@@ -29,12 +29,19 @@ contextBridge.exposeInMainWorld('bb', {
   rules: () => call('rules'),
   setRules: t => call('setRules', t),
   onWork: f => ipcRenderer.on('bb:workChanged', (e, ids) => f(ids)),
+  // everything in one file, for another PC
+  exportAll: prefs => call('exportAll', prefs),
+  pickBackup: () => call('pickBackup'),
+  importAll: prefs => call('importAll', prefs),
+  reload: () => call('reload'),
   initialFiles: () => call('initialFiles'),
   recent: () => call('recent'),
   openRecent: path => call('openRecent', path),
   forgetRecent: path => call('forgetRecent', path),
   loadState: key => call('loadState', key),
   saveState: (key, state) => call('saveState', key, state),
+  plans: () => call('plans'), // the Calendar
+  savePlans: list => call('savePlans', list),
   savePdf: (name, bytes, out) => call('savePdf', name, bytes, out), // out = into the work folder's output folder
   findHandwriting: () => call('findHandwriting'),
   pickHandwriting: () => call('pickHandwriting'),
@@ -44,6 +51,7 @@ contextBridge.exposeInMainWorld('bb', {
   send: (key, text, opts) => call('send', key, text, opts),
   ai: () => call('ai'),
   setAi: v => call('setAi', v),
+  openLink: url => call('openLink', url), // a web address in a reply, in the user's browser
   geminiKeyPage: () => call('geminiKeyPage'),
   ocModels: () => call('ocModels'),
   mcpCommand: () => call('mcpCommand'),

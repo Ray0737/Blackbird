@@ -5,7 +5,7 @@
 import { FORMATS, PLAIN, LAYOUTS, pageHTML, pageList } from './make-layouts.js';
 import { STARTS, STYLES, FONTS, SLOT, IMG_FILE, startEls, typeOf } from './make-free.js';
 import { createDesign } from '../src/design.js';
-import { createChat } from './chat.js';
+import { createChat, setPlace } from './chat.js';
 import { createCanvas, describe } from './make-canvas.js';
 import { ask, dropdown, exportPop, icon, mentionIn, toast, toggleDir, treeHTML } from './ui.js';
 import { pickColour, closeColour } from './colour-pick.js';
@@ -46,7 +46,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   const write = o => { clearTimeout(saveT.get(o.id)); saveT.delete(o.id); const { assets, ...d } = o.design.data; return bb.saveDesign(o.id, { ...d, ...(o.folder ? { folder: true } : { assets }), chats: o.chats, cid: o.cid, at: Date.now() }).then(refresh); };
   const save = o => { clearTimeout(saveT.get(o.id)); saveT.set(o.id, setTimeout(() => write(o), 300)); };
   const flush = () => Promise.all([...saveT.keys()].map(id => open.get(id)).filter(Boolean).map(write));
-  const refresh = async () => { [list, work] = await Promise.all([bb.designs(), bb.work([...opened])]); paintSide(); if (on && !cur) paintWork(); };
+  const refresh = async () => { [list, work] = await Promise.all([bb.designs(), bb.work([...opened])]); setPlace(work?.name); paintSide(); if (on && !cur) paintWork(); };
   // a new design starts plain (black on white): you build the colours, or pick one of your presets at the bottom
   const freshDraft = f => ({ format: f, start: 'auto', brief: '', theme: { ...PLAIN, dots: [...PLAIN.dots] } });
 
@@ -79,6 +79,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     if (w?.path !== was) for (const o of [...open.values()]) if (o.folder) { if (o.turn) bb.stop(o.id); clearTimeout(saveT.get(o.id)); saveT.delete(o.id); o.chat.el.remove(); drop(o); open.delete(o.id); if (cur === o) { cur = null; step = 'home'; } }
     opened.clear(); await refresh(); paint();
   }
+  const addPage = () => { picking = { start: 'cards', brief: '' }; canvas.clear(); paint(); main.querySelector('#mkBrief')?.focus(); };
   const pickFolder = () => setFolder(() => bb.pickWork());
   bb.onWork(async ids => { // files changed on disk
     await refresh();
@@ -105,13 +106,14 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
         send: (text, opts) => {
           let c = o.chats.find(c => c.cid === o.cid);
           if (!c) { c = { cid: Date.now().toString(36), sid: null, title: text.replace(/\s+/g, ' ').slice(0, 48), at: Date.now(), log: [] }; o.chats.push(c); o.cid = c.cid; }
-          const past = c.log.slice(); c.log.push({ kind: 'you', text }); c.at = Date.now(); o.turn = c; o.engine = opts.engine; save(o); o.chat.setHist(o.chats, o.cid); if (o === cur && !o.design.data.pages.length) paint();
+          const past = c.log.slice(); c.log.push({ kind: 'you', text, pics: opts.pics }); c.at = Date.now(); o.turn = c; o.engine = opts.engine; save(o); o.chat.setHist(o.chats, o.cid); if (o === cur && !o.design.data.pages.length) paint();
           const note = [o.note, where(o)].filter(Boolean).join(' '); o.note = null; // what "this page" and "it" mean, for the AI only
           return bb.send(id, note ? `${text}\n\n(${note})` : text, { ...opts, kind: 'design', session: (c.engine ?? 'claude') === opts.engine ? c.sid : null, past });
         },
         stop: () => bb.stop(id),
         pick: cid => { o.cid = cid; o.chat.load(o.chats.find(c => c.cid === cid)?.log ?? []); o.chat.setHist(o.chats, o.cid); save(o); },
         settings,
+        more: () => [['Add a page', addPage], ['Change colours and text', () => setPanel('edit')]],
         fresh: () => { o.cid = null; o.chat.load([]); o.chat.setHist(o.chats, null); save(o); },
       });
       o.chat.el.querySelector('.box').insertAdjacentHTML('afterbegin', '<div class="csel" hidden></div>');
@@ -175,10 +177,8 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     // every page, one under another like a PDF: the current one is the page you edit, the rest are pictures that pick a page when clicked
     const peek = i => `<div class="pframe" data-i="${i}" style="aspect-ratio:${F.w}/${F.h};--ar:${F.w / F.h};--z:${cur.zoom ?? 1}" title="Page ${i + 1}"><div class="tin" data-w="${F.w}">${pageHTML(d.pages[i], V, { show: true })}</div></div>`;
     main.innerHTML = `<div class="medit">
-      <div class="mbar"><input class="mname" value="${esc(d.name)}" aria-label="Design name" spellcheck="false">
-        <span class="mfmt">${F.name} · ${F.w}×${F.h}</span>
-        ${pg && !isFree ? `<select id="mkLay" aria-label="Layout of this page">${Object.keys(LAYOUTS).map(k => `<option value="${k}"${k === pg.layout ? ' selected' : ''}>${nice(k)}</option>`).join('')}</select>` : ''}
-        <button class="btn${styling ? ' on' : ''}" data-a="style" aria-pressed="${styling}" title="Colours, font and text sizes (Ctrl+2)">${icon('edit')}<span class="bl">Edit</span></button>${n ? `<button class="btn" data-a="present" title="Present full screen (F5)">${icon('f-slides')}<span class="bl">Present</span></button>` : ''}</div>
+      <div class="mbar"><input class="mname" value="${esc(d.name)}" aria-label="Design name" title="${F.name} · ${F.w}×${F.h}" spellcheck="false">${n ? `<button class="btn ghost sq" data-a="present" title="Present full screen (F5)" aria-label="Present">${icon('f-slides')}</button>` : ''}<span class="grow"></span>
+        ${pg && !isFree ? `<select id="mkLay" aria-label="Layout of this page">${Object.keys(LAYOUTS).map(k => `<option value="${k}"${k === pg.layout ? ' selected' : ''}>${nice(k)}</option>`).join('')}</select>` : ''}</div>
       ${isFree && live ? '<div class="ctx" role="toolbar" aria-label="Edit the page"></div>' : ''}
       <div class="mbody"><div class="thumbs">${d.pages.map((p, i) => `<div class="th${i === cur.sel && !picking ? ' on' : ''}" data-i="${i}"><span>${i + 1}</span><div class="tbox" style="aspect-ratio:${F.w}/${F.h}"><div class="tin" data-w="${F.w}">${pageHTML(p, V, { show: true })}</div></div></div>`).join('')}
         <div class="thadd"><button class="btn${pick ? ' on' : ''}" data-a="add">${icon('plus')}Page</button></div></div>
@@ -186,8 +186,9 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
           ${isFree ? '' : `<div class="plook">${lookHTML(pg)}<span class="look">${pageTools()}</span></div>`}${d.pages.slice(cur.sel + 1).map((p, i) => peek(cur.sel + 1 + i)).join('')}`}<p class="merr" hidden></p></div></div>
       ${pick ? '' : `<div id="mzoom"><button class="btn sq" data-a="undo" title="Undo (Ctrl+Z)" aria-label="Undo" ${cur.design.canUndo ? '' : 'disabled'}>${icon('undo')}</button><button class="btn sq" data-a="redo" title="Redo (Ctrl+Y)" aria-label="Redo" ${cur.design.canRedo ? '' : 'disabled'}>${icon('redo')}</button>
         <i class="zsep"></i><button class="btn sq" data-a="pprev" title="Previous page" aria-label="Previous page" ${cur.sel ? '' : 'disabled'}>${icon('prev')}</button><input class="num" id="mkPg" value="${cur.sel + 1}" inputmode="numeric" aria-label="Page number" title="Type a page and press Enter"><span class="unit">/ ${n}</span><button class="btn sq" data-a="pnext" title="Next page" aria-label="Next page" ${cur.sel < n - 1 ? '' : 'disabled'}>${icon('next')}</button>
-        <i class="zsep"></i><button class="btn sq" data-a="zout" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out">${icon('minus')}</button><input class="num" id="mkPct" inputmode="numeric" aria-label="Zoom percent" title="Type a zoom and press Enter"><span class="unit">%</span><button class="btn sq" data-a="zin" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in">${icon('plus')}</button><button class="btn sq" data-a="zfit" title="Show the whole page" aria-label="Show the whole page">${icon('fit')}</button></div>`}</div>`;
-    exportBtn.disabled = !n; paintPanel();
+        <i class="zsep"></i><button class="btn sq" data-a="zout" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out">${icon('minus')}</button><input class="num" id="mkPct" inputmode="numeric" aria-label="Zoom percent" title="Type a zoom and press Enter"><span class="unit">%</span><button class="btn sq" data-a="zin" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in">${icon('plus')}</button><button class="btn sq" data-a="zfit" title="Show the whole page" aria-label="Show the whole page">${icon('fit')}</button>
+        <i class="zsep"></i><button class="btn primary sq exp" data-a="export" title="Export this design as a PDF or images (Ctrl+S)" aria-label="Export" ${n ? '' : 'disabled'}>${icon('save')}</button></div>`}</div>`;
+    main.querySelector('.mname').after(exportBtn); exportBtn.disabled = !n; paintPanel();
     for (const s of main.querySelectorAll('select')) dropdown(s);
     main.querySelector('.thumbs').scrollTop = keep; if (cur.seen !== cur.sel) { cur.seen = cur.sel; main.querySelector('.th.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
     fit(); canvas.draw(); if (framed) watch.unobserve(framed); framed = main.querySelector('.frame,.pframe'); drawn = framed?.clientWidth; if (framed) watch.observe(framed); if (at) { const s = main.querySelector('.stage'); [s.scrollLeft, s.scrollTop] = at; } // its width also changes with a scrollbar
@@ -371,7 +372,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     const th = e.target.closest('.th'); if (th) { cur.sel = +th.dataset.i; cur.live = true; picking = null; canvas.clear(); return paint(); }
     const D = cur.design, n = cur.sel + 1;
     const run = f => { try { f(); } catch (err) { flash(err.message); } };
-    if (a === 'add') { picking = { start: 'cards', brief: '' }; canvas.clear(); paint(); return main.querySelector('#mkBrief')?.focus(); }
+    if (a === 'add') return addPage();
     if (a === 'undo') return D.undo(); if (a === 'redo') return D.redo();
     if (a === 'up') return run(() => { cur.sel--; D.move(n, n - 1); });
     if (a === 'down') return run(() => { cur.sel++; D.move(n, n + 1); });
@@ -380,8 +381,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     if (a === 'noimg') return run(() => D.edit(n, { fields: { image: 'slot' } }));
     if (a === 'pprev' || a === 'pnext') { cur.sel += a === 'pnext' ? 1 : -1; canvas.clear(); return paint(); }
     if (a === 'zin' || a === 'zout') return zoomTo((cur.zoom ?? 1) * (a === 'zin' ? 1.2 : 1 / 1.2)); if (a === 'zfit') return zoomTo(1);
-    if (a === 'style') return setPanel(styling ? 'chat' : 'edit');
-    if (a === 'present') return present();
+    if (a === 'present') return present(); if (a === 'export') return exportBtn.click();
     // a fixed-layout page's look
     const lb = e.target.closest('[data-look]');
     if (lb && D.data.pages[cur.sel]) {
@@ -594,7 +594,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     // from the Files tree: open a design, or change the work folder (the designs of the old one close)
     open: id => openDesign(id), folder: pick => setFolder(pick),
     // the Edit panel was shown or hidden
-    editing(v) { styling = v; const b = main.querySelector('[data-a="style"]'); b?.classList.toggle('on', v); b?.setAttribute('aria-pressed', v); paintPanel(); },
+    editing(v) { styling = v; paintPanel(); },
     zoom: k => cur && zoomTo(k ? (cur.zoom ?? 1) * k : 1),
     async tool(key, name, args) { const o = open.get(key); if (!o) throw new Error('That design is no longer open'); if (!Object.hasOwn(TOOLS, name)) throw new Error(`${name} is not a design tool`); return TOOLS[name](o, args ?? {}); },
     item(key, item) {

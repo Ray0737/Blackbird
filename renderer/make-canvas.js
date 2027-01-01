@@ -35,8 +35,15 @@ export function createCanvas(main, { now, change, pickImage, ask, onSelect, page
       const hs = e !== one ? '' : e.t === 'line' ? HANDLES.line.map((h, i) => { const right = i === 1, low = e.up ? !right : right; return `<i class="hd" data-h="${h}" style="left:${right ? r.w * k : 0}px;top:${low ? r.h * k : 0}px"></i>`; }).join('')
         : (HANDLES[e.t] ?? HANDLES.box).map(h => `<i class="hd" data-h="${h}" style="left:${h.includes('e') ? 100 : h.includes('w') ? 0 : 50}%;top:${h.includes('s') ? 100 : h.includes('n') ? 0 : 50}%"></i>`).join('') + '<i class="hd rot" data-h="rot" title="Turn"></i>';
       return `<div class="sb${list.length > 1 ? ' in' : ''}${e.lock ? ' lk' : ''}" style="left:${r.x * k}px;top:${r.y * k}px;width:${r.w * k}px;height:${r.h * k}px;transform:rotate(${e.rot ?? 0}deg)">${hs}</div>`;
-    }).join('') + (list.length > 1 && !editing && !list.some(q => q.lock) ? grpBox(list, k) : '');
+    }).join('') + (list.length > 1 && !editing && !list.some(q => q.lock) ? grpBox(list, k) : '') + askBtn(list, k, fr);
     bar(); onSelect(list);
+  }
+
+  // "Ask AI" floats on the page under what is picked; above it when there is no room, and inside when it fills the page
+  function askBtn(list, k, fr) {
+    const rs = list.map(e => rect(e.id)).filter(Boolean); if (!rs.length || editing) return '';
+    const b = bounds(rs), W = fr.clientWidth, H = fr.clientHeight, under = (b.y + b.h) * k + 12, over = b.y * k - 56; // over: clear of the turn handle
+    return `<button class="btn askai" data-cx="ask" title="Ask the AI to change what is picked" style="left:${Math.min(Math.max((b.x + b.w / 2) * k, 44), W - 44)}px;top:${under + 30 <= H ? under : over >= 0 ? over : H - 40}px">${icon('chat')}Ask AI</button>`;
   }
 
   // several picked (or a group): one box around them all with its own handles, like Canva; corners scale everything, sides stretch
@@ -55,7 +62,7 @@ export function createCanvas(main, { now, change, pickImage, ask, onSelect, page
     const el = main.querySelector('.ctx'), s = now(); if (!el || !s) return;
     const list = picked(), kinds = new Set(list.map(e => e.t)), only = kinds.size === 1 ? [...kinds][0] : null, e = list[0];
     let html;
-    if (!list.length) html = `<button class="btn ghost" data-cx="new" data-v="text" title="Add: text" aria-label="Text">${icon('font')}<span class="bl">Text</span></button><button class="btn ghost" data-cx="new" data-v="rect" title="Add: box" aria-label="Box">${icon('stop')}<span class="bl">Box</span></button><button class="btn ghost" data-cx="new" data-v="oval" title="Add: circle" aria-label="Circle">${icon('circle')}<span class="bl">Circle</span></button><button class="btn ghost" data-cx="new" data-v="line" title="Add: line" aria-label="Line">${icon('minus')}<span class="bl">Line</span></button><button class="btn ghost" data-cx="new" data-v="arrow" title="Add: arrow" aria-label="Arrow">${icon('arrow')}<span class="bl">Arrow</span></button><button class="btn ghost" data-cx="new" data-v="image" title="Add: image" aria-label="Image">${icon('image')}<span class="bl">Image</span></button><i class="zsep"></i>${col('bg', s.page.bg, 'Background')}<span class="grow"></span>${pageTools()}`;
+    if (!list.length) html = `<button class="btn ghost" data-cx="new" data-v="text" title="Add: text" aria-label="Text">${icon('font')}<span class="bl">Text</span></button><button class="btn ghost" data-cx="new" data-v="rect" title="Add: box" aria-label="Box">${icon('box')}<span class="bl">Box</span></button><button class="btn ghost" data-cx="new" data-v="oval" title="Add: circle" aria-label="Circle">${icon('circle')}<span class="bl">Circle</span></button><button class="btn ghost" data-cx="new" data-v="line" title="Add: line" aria-label="Line">${icon('minus')}<span class="bl">Line</span></button><button class="btn ghost" data-cx="new" data-v="arrow" title="Add: arrow" aria-label="Arrow">${icon('arrow')}<span class="bl">Arrow</span></button><button class="btn ghost" data-cx="new" data-v="image" title="Add: image" aria-label="Image">${icon('image')}<span class="bl">Image</span></button><i class="zsep"></i>${col('bg', s.page.bg, 'Background')}<span class="grow"></span>${pageTools()}`;
     else {
       const px = q => Math.round(q.size ?? typeOf(s.data)[q.style ?? 'body'] * (s.data.theme.size ?? 1) * Math.min(s.F.w, s.F.h) / 1080);
       html = only === 'text' ? `<select data-sel="style" aria-label="Text style">${STYLES.map(k => `<option value="${k}"${same(list, q => q.style ?? 'body') === k ? ' selected' : ''}>${nice(k)}</option>`).join('')}</select>${num('size', same(list, px), 'Size', 8, 800)}
@@ -67,7 +74,7 @@ export function createCanvas(main, { now, change, pickImage, ask, onSelect, page
       const grouped = list.length > 1 && list.every(q => q.g && q.g === e.g);
       const locked = list.some(q => q.lock);
       html += `<span class="grow"></span><button class="btn ghost${pop === 'pos' ? ' on' : ''}" data-cx="pop" data-v="pos" aria-expanded="${pop === 'pos'}" title="Line up or space out">${icon('grid')}<span class="bl">Position</span></button>${act('lock', 'lock', locked ? 'Unlock' : 'Lock so it cannot move', locked)}${list.length > 1 ? `<button class="btn ghost" data-cx="${grouped ? 'ungroup' : 'group'}">${grouped ? 'Ungroup' : 'Group'}</button>` : ''}${num('opacity', Math.round((e.opacity ?? 1) * 100), 'Opacity', 0, 100)}
-        ${act('front', 'front', 'Bring to front')}${act('back', 'back', 'Send to back')}${act('dup', 'copy', 'Duplicate (Ctrl+D)')}${act('del', 'trash', 'Delete')}<i class="zsep"></i><button class="btn" data-cx="ask" title="Ask the AI to change what is picked">${icon('chat')}<span class="ask">Ask AI</span></button>`;
+        ${act('front', 'front', 'Bring to front')}${act('back', 'back', 'Send to back')}${act('dup', 'copy', 'Duplicate (Ctrl+D)')}${act('del', 'trash', 'Delete')}`;
     }
     el.style.cssText = themeVars(s.data.theme); el.innerHTML = html + popup(list);
     el.querySelectorAll('select').forEach(q => dropdown(q));
@@ -135,7 +142,7 @@ export function createCanvas(main, { now, change, pickImage, ask, onSelect, page
     if (ev.button || !now() || !ev.target.closest('.stage')) return;
     const h = ev.target.closest('.hd')?.dataset.h, hit = ev.target.closest('.frame.free [data-el]')?.dataset.el;
     if (editing) { if (hit === editing) return; document.activeElement?.blur(); }
-    if (ev.target.closest('.pbar,.plook')) return;
+    if (ev.target.closest('.pbar,.plook,.askai')) return;
     const k = scale(), at = { x: ev.clientX, y: ev.clientY };
     if (h && ev.target.closest('.grp')) { const was = picked().map(e => ({ id: e.id, t: e.t, up: e.up, ...rect(e.id), fs: e.t === 'text' ? parseFloat(getComputedStyle(node(e.id)).fontSize) : 0 })); drag = { kind: h, grp: true, was, b: bounds(was), k, at }; }
     else if (h) { const e = picked()[0]; drag = { kind: h, e, r: rect(e.id), k, at }; }
@@ -189,6 +196,7 @@ export function createCanvas(main, { now, change, pickImage, ask, onSelect, page
   }
   // show a drag at once by moving the drawn boxes; the design changes when the mouse is let go
   function live() {
+    const ai = frame().querySelector('.askai'); if (ai) ai.hidden = true; // out of the way until the mouse is let go
     for (const o of drag.out) { const n = node(o.id); if (!n) continue; for (const [k, p] of [['x', 'left'], ['y', 'top'], ['w', 'width'], ['h', 'height'], ['size', 'fontSize']]) if (o[k] !== undefined) n.style[p] = o[k] + 'px'; if (o.rot !== undefined) n.style.transform = `rotate(${o.rot}deg)`; }
     const k = drag.k, list = picked(), g = frame().querySelector('.ov .grp'); if (g) { const b = bounds(list.map(e => rect(e.id)).filter(Boolean)); Object.assign(g.style, { left: b.x * k + 'px', top: b.y * k + 'px', width: b.w * k + 'px', height: b.h * k + 'px' }); }
     frame().querySelectorAll('.ov .sb:not(.grp)').forEach((s, i) => { const r = list[i] && rect(list[i].id); if (!r) return; Object.assign(s.style, { left: r.x * k + 'px', top: r.y * k + 'px', width: r.w * k + 'px', height: r.h * k + 'px' }); if (drag.out[0]?.rot !== undefined) s.style.transform = `rotate(${drag.out[0].rot}deg)`; });
@@ -255,7 +263,7 @@ export function createCanvas(main, { now, change, pickImage, ask, onSelect, page
 
   // ---- the bar's buttons, numbers and sliders
   main.addEventListener('click', ev => {
-    const b = ev.target.closest('.ctx [data-cx]'); if (!b || !now()) return; const v = b.dataset.v, list = picked(), e = list[0];
+    const b = ev.target.closest('.ctx [data-cx],.askai'); if (!b || !now()) return; const v = b.dataset.v, list = picked(), e = list[0];
     ({ new: () => v === 'image' ? pickImage(src => add('image', { src })) : add(v), pop: () => { pop = pop === v ? null : v; draw(); }, colour: () => setColour(v),
       bold: () => { const on = !(e.bold ?? !['body', 'caption'].includes(e.style ?? 'body')); patch(() => ({ bold: on })); }, italic: () => { const on = !e.italic; patch(() => ({ italic: on || null })); }, align: () => patch(() => ({ align: v })), arrow: () => { const on = !e.arrow; patch(() => ({ arrow: on || null })); },
       replace: () => fill(e.id), fit: () => patch(q => ({ fit: (q.fit ?? 'cover') === 'cover' ? 'contain' : null })),

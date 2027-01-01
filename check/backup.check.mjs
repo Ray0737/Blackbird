@@ -1,0 +1,28 @@
+// Self-check for moving to another PC: node check/backup.check.mjs
+import assert from 'node:assert';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { makeBackup, readBackup, writeBackup } from '../src/backup.js';
+
+const top = mkdtempSync(join(tmpdir(), 'bb-bk-')), a = join(top, 'a'), b = join(top, 'b'), id = 'a'.repeat(32);
+try {
+  for (const d of ['docs', 'designs', 'design-chats']) mkdirSync(join(a, d), { recursive: true }); mkdirSync(b);
+  const put = (d, rel, o) => writeFileSync(join(d, rel), typeof o === 'string' ? o : JSON.stringify(o)), get = (d, rel) => JSON.parse(readFileSync(join(d, rel), 'utf8'));
+  put(a, 'docs/abcdef12.json', { lines: [{ id: 'L1', text: 'ตอบ' }], chats: [{ cid: 'c', sid: 'old-pc', log: [{ kind: 'you', text: 'hi' }] }], cid: 'c' });
+  put(a, `designs/${id}.json`, { name: 'Deck', pages: [] }); put(a, `design-chats/${id}.json`, { chats: [{ cid: 'd', sid: 'x', log: [] }] });
+  put(a, 'plans.json', [{ id: 'p', title: 'SAT', date: '2027-03-06' }]); put(a, 'rules.md', 'Keep it plain'); put(a, 'ai.json', { anthropic: 'SECRET' }); put(a, 'docs/notes.txt', 'PRIVATE');
+  const text = makeBackup(a, { prefs: { 'bb-lang': 'th', 'bb-last': '{}', other: 'x' }, ai: { openaiBase: 'http://127.0.0.1:11434/v1', openaiModels: ['llama3.2'], anthropic: true }, handwriting: '{"g":1}' });
+  assert.ok(/old-pc/.test(text), 'the chats are in the file');
+  assert.ok(!/SECRET|PRIVATE|bb-last|anthropic/.test(text), 'no keys, no stray files, no open tabs');
+  const r = readBackup(text); assert.deepStrictEqual([r.count.docs, r.count.designs, r.count.plans, r.count.handwriting], [1, 1, 1, true]); assert.deepStrictEqual(r.prefs, { 'bb-lang': 'th' });
+  put(b, 'plans.json', []); mkdirSync(join(b, 'docs')); put(b, 'docs/ffffffff.json', { lines: [] }); put(b, 'docs/abcdef12.json', { lines: [], chats: [{ cid: 'here' }], cid: 'here' });
+  writeBackup(b, r);
+  const d = get(b, 'docs/abcdef12.json'); assert.strictEqual(d.lines[0].text, 'ตอบ'); assert.deepStrictEqual([d.chats, d.cid], [[{ cid: 'here' }], 'here'], 'chats are not imported, and the ones here stay'); assert.ok(!existsSync(join(b, `design-chats/${id}.json`)));
+  assert.strictEqual(get(b, 'plans.json')[0].title, 'SAT'); assert.strictEqual(readFileSync(join(b, 'rules.md'), 'utf8'), 'Keep it plain'); assert.deepStrictEqual(get(b, 'handwriting.json'), { g: 1 });
+  assert.ok(existsSync(join(b, 'docs/ffffffff.json')), 'what the backup does not have stays');
+  const bad = (files, re, more) => assert.throws(() => readBackup(JSON.stringify({ app: 'blackbird', backup: 1, files, ...more })), re);
+  bad({ '../evil.json': '{}' }, /does not belong/); bad({ 'docs/../../x.json': '{}' }, /does not belong/); bad({ 'ai.json': '{}' }, /does not belong/); bad({ 'plans.json': '{}' }, /damaged/); bad({ 'docs/abcdef12.json': '{' }, /damaged/); bad({}, /newer/, { backup: 2 });
+  assert.throws(() => readBackup('hello'), /not a Blackbird backup/); assert.throws(() => readBackup('{"glyphs":{}}'), /not a Blackbird backup/);
+  console.log('backup ok');
+} finally { rmSync(top, { recursive: true, force: true }); }

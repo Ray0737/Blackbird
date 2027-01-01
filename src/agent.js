@@ -21,7 +21,7 @@ export function findCli(name, pathVar = process.env.PATH || '') {
 }
 
 // onItem gets every parsed item and exactly one { kind: 'done' } at the end, whatever happens.
-// text = the message for stdin (claude stream-json); null when it went in args (OpenCode). A failed done also ends
+// text = the message for stdin (claude stream-json), or its content blocks when it has pictures; null when it went in args (OpenCode). A failed done also ends
 // the process, since OpenCode waits after an error instead of exiting.
 // errLine(stderr line) -> a message ends the turn as failed; idle ms of no output at all ends it too.
 export function runTurn({ cmd, args, text, onItem, env, cwd, parse = parseLine, label = 'Claude', errLine, idle }) {

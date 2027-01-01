@@ -1,24 +1,39 @@
 // One chat per PDF tab, like the VS Code Claude panel: your messages as bubbles on the right, replies as markdown,
 // the AI's tool steps folded into one "N steps" line, model + effort pickers, Send that turns into Stop.
+import { createBird } from './bird.js';
 import { md } from './md.js';
-import { dropdown, icon } from './ui.js';
+import { dropdown, icon, toast } from './ui.js';
 
 const EFFORTS = ['low', 'medium', 'high'];
 // the AI picker: one list of "engine:model" for every engine that can run here (app.js fills it from bb.ai())
 let AI = [['claude:sonnet', 'Claude Code · Sonnet']];
 const all = new Set();
 export const setEngines = list => { AI = list; all.forEach(c => c.fill()); };
+// the work folder, shown under every message box; onPlace('open' | 'close') changes it
+let place = '', placeDo = () => {};
+export const setPlace = (name, go) => { place = name || ''; if (go) placeDo = go; all.forEach(c => c.where()); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const NICE = { doc_info: 'Looked at the document', page_text: 'Read page', page_image: 'Looked at page', write_line: 'Wrote on page', edit_line: 'Changed a line', delete_line: 'Removed a line', draw: 'Drew on page',
+  list_plans: 'Looked at your plans', add_plan: 'Added a plan', edit_plan: 'Changed a plan', delete_plan: 'Deleted a plan',
   design_info: 'Looked at the design', add_page: 'Added page', edit_page: 'Changed page', delete_page: 'Removed page', move_page: 'Moved page', set_design: 'Changed the design',
   list_images: 'Looked for images', see_image: 'Looked at an image', find_files: 'Looked for files', read_file: 'Read a file', export_design: 'Saved the files' };
 const stepText = (name, a = {}) => {
   const n = name.replace(/^(mcp__doc__|bb_)/, ''), base = NICE[n] || n;
+  if (n === 'add_plan' && a.title) return `${base}: ${String(a.title).slice(0, 40)}`;
   return a.page ? `${base} ${a.page}${a.text ? ': ' + String(a.text).slice(0, 40) : ''}` : base;
 };
 
-// send(text, { engine, model, effort }) starts a turn; stop() ends it. pick(cid) / fresh() switch chats from the history list;
+// a picture for the AI: at most 1568 px on its long side (more is not read better) as JPEG, and a small one for the chat's log
+const MAX_PICS = 5, isPic = f => f.type.startsWith('image/');
+const jpeg = (im, side, q) => {
+  const k = Math.min(1, side / Math.max(im.width, im.height)), c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(im.width * k)), height: Math.max(1, Math.round(im.height * k)) }), x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q);
+};
+const picsHTML = (list, del) => list?.length ? `<div class="pics">${list.map((p, i) => `<span class="pic"><img src="${esc(p)}" alt="Picture ${i + 1}">${del ? `<button type="button" data-pic="${i}" title="Remove picture" aria-label="Remove picture ${i + 1}">${icon('x')}</button>` : ''}</span>`).join('')}</div>` : '';
+
+// send(text, { engine, model, effort, images, pics }) starts a turn (images = base64 JPEGs for the AI, pics = small ones to keep in the log); stop() ends it. pick(cid) / fresh() switch chats from the history list;
 // settings() opens the AI settings.
+// more() lists what the + button offers: [[label, run], ...].
 // Returns { el, add(item), load(items), setHist(chats, cid) }. add() takes parse.js items plus { kind: 'you', text }.
 const PDF_HINT = '<p class="hint">Tell Claude what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."</p>';
 // how long ago, short like the Claude Code history: now, 5m, 3h, 6d, then the date
@@ -40,7 +55,7 @@ export function friendly(e = '') {
   for (const [re, msg, fix] of R) if (re.test(e)) return [msg, fix];
   return [e, 'retry'];
 }
-export function createChat(parent, { send, stop, pick: pickChat, fresh, settings, hint }) {
+export function createChat(parent, { send, stop, pick: pickChat, fresh, settings, hint, more = () => [] }) {
   const HINT = hint ? `<p class="hint">${esc(hint)}</p>` : PDF_HINT; // what to ask, shown in an empty chat
   const el = document.createElement('div');
   el.style.cssText = 'display:flex;flex-direction:column;min-height:0;flex:1';
@@ -48,8 +63,9 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   el.innerHTML = `<div class="chead"><b class="ctitle">New chat</b><button class="btn ghost sq" data-a="hist" title="Chat history" aria-label="Chat history" aria-expanded="false">${icon('clock')}</button><button class="btn ghost sq" data-a="new" title="New chat" aria-label="New chat">${icon('plus')}</button><button class="btn ghost sq" data-a="ai" title="AI settings: engines and API keys" aria-label="AI settings">${icon('gear')}</button>
     <div class="hpop" hidden><div class="hsearch">${icon('search')}<input type="search" placeholder="Search chats…" aria-label="Search chats" spellcheck="false"></div><div class="hlist" role="listbox" aria-label="Chats"></div></div></div>
     <div class="log">${HINT}</div>
-    <div class="box"><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
-    <div class="row"><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}<span class="grow"></span><button class="btn primary sq send" title="Send (Enter)">${icon('send')}</button></div></div>`;
+    <div class="box"><div class="tray"></div><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
+    <div class="row"><select class="more" aria-label="Add"></select><span class="grow"></span><button class="btn primary sq send" title="Send (Enter)">${icon('send')}</button></div></div>
+    <div class="under"><select class="place" aria-label="Folder"></select><span class="grow"></span><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}</div>`;
   parent.append(el);
   const log = el.querySelector('.log'), ta = el.querySelector('textarea'), btn = el.querySelector('.send');
   const histBtn = el.querySelector('[data-a="hist"]'), newBtn = el.querySelector('[data-a="new"]'), pop = el.querySelector('.hpop'), hq = pop.querySelector('input');
@@ -67,15 +83,42 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   addEventListener('click', () => { if (!pop.hidden) openHist(false); });
   newBtn.onclick = () => fresh();
   el.querySelector('[data-a="ai"]').onclick = () => settings();
-  const aiSel = el.querySelector('[data-k="bb-ai"]'); dropdown(aiSel, 'chip');
+  const aiSel = el.querySelector('[data-k="bb-ai"]'); dropdown(aiSel);
+  // a dropdown used as a menu: picking runs something and the button keeps its face. After the menu's own focus, so what runs can take it
+  const menu = (sel, ico, opts, run) => {
+    const dd = dropdown(sel, ico), fill = () => { sel.innerHTML = opts().map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join(''); sel.value = ''; dd.paint(); };
+    sel.addEventListener('change', () => { const v = sel.value; setTimeout(() => { fill(); if (v) run(v); }); });
+    fill(); return fill;
+  };
+  // pictures: pasted, dropped on the chat, or picked from +
+  const tray = el.querySelector('.tray'); let pics = [];
+  const paintPics = () => { tray.innerHTML = picsHTML(pics.map(p => p.small), true); };
+  async function addPics(files) {
+    for (const f of files) {
+      if (pics.length >= MAX_PICS) { toast(`${MAX_PICS} pictures at a time`, true); break; }
+      let im; try { im = await createImageBitmap(f); } catch { toast('That picture cannot be read', true); continue; }
+      pics.push({ data: jpeg(im, 1568, 0.9).split(',')[1], small: jpeg(im, 240, 0.8) }); im.close();
+    }
+    paintPics(); ta.focus();
+  }
+  tray.onclick = e => { const b = e.target.closest('[data-pic]'); if (b) { pics.splice(+b.dataset.pic, 1); paintPics(); ta.focus(); } };
+  const pickPics = () => { const i = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true }); i.onchange = () => addPics(i.files); i.click(); };
+  ta.addEventListener('paste', e => { const f = [...e.clipboardData.files].filter(isPic); if (f.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); addPics(f); } });
+  el.addEventListener('drop', e => { const f = [...e.dataTransfer.files].filter(isPic); if (f.length) { e.preventDefault(); addPics(f); } }); // the window's own drop opens the PDFs
+  const adds = () => [['Add a picture', pickPics], ...more()];
+  menu(el.querySelector('.more'), 'plus', () => adds().map(([t], i) => [String(i), t]), i => adds()[i][1]());
+  const where = menu(el.querySelector('.place'), '', () => [['', place || 'No folder'], ['open', place ? 'Open another folder' : 'Open a folder'], ...(place ? [['close', 'Close folder']] : [])], v => placeDo(v));
   const fill = () => { // effort is a Claude Code setting only
     aiSel.innerHTML = AI.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
     aiSel.value = localStorage.getItem('bb-ai'); if (!aiSel.value && AI.length) aiSel.value = AI[0][0];
     aiSel.dd.paint(); effortBtn().hidden = !aiSel.value.startsWith('claude:');
   };
   const effortBtn = () => el.querySelector('[data-k="bb-effort"]').nextElementSibling;
-  all.add({ fill }); dropdown(el.querySelector('[data-k="bb-effort"]'), 'gauge');
-  let busy = false, block = null, steps = null, lastText = ''; // block = the reply being written; steps = the open steps group; lastText = for Try again
+  all.add({ fill, where }); dropdown(el.querySelector('[data-k="bb-effort"]'));
+  // the mascot stands over the hint while the chat is empty: one bird per chat, put back each time the hint is
+  const bird = document.createElement('button'); bird.type = 'button'; bird.className = 'bird'; bird.setAttribute('aria-label', 'Blackbird'); createBird(bird);
+  const greet = () => log.querySelector('.hint')?.prepend(bird); greet();
+  let busy = false, block = null, steps = null, lastText = '', lastPics = []; // block = the reply being written; steps = the open steps group; lastText = for Try again
 
   const scroll = () => { log.scrollTop = log.scrollHeight; };
   const put = (cls, html) => { log.querySelector('.hint')?.remove(); const d = document.createElement('div'); d.className = cls; d.innerHTML = html; log.append(d); scroll(); return d; };
@@ -89,26 +132,26 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
 
   function go() {
     if (busy) return stop();
-    const text = ta.value.trim(); if (!text) return;
+    const typed = ta.value.trim(), text = typed || (pics.length ? 'Here is a picture.' : ''); if (!text) return;
     ta.value = '';
-    if (!aiSel.value) { ta.value = text; return fail('No AI is set up yet.', 'settings'); }
+    if (!aiSel.value) { ta.value = typed; return fail('No AI is set up yet.', 'settings'); }
     const [engine, ...m] = aiSel.value.split(':');
-    send(text, { engine, model: m.join(':'), effort: el.querySelector('[data-k="bb-effort"]').value });
-    add({ kind: 'you', text }); setBusy(true);
+    send(text, { engine, model: m.join(':'), effort: el.querySelector('[data-k="bb-effort"]').value, ...(pics.length && { images: pics.map(p => p.data), pics: pics.map(p => p.small) }) });
+    add({ kind: 'you', text, pics: pics.map(p => p.small) }); lastPics = pics; pics = []; paintPics(); setBusy(true);
   }
   btn.onclick = go;
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } });
-  el.querySelectorAll('.row select').forEach(s => s.onchange = () => { localStorage.setItem(s.dataset.k, s.value); if (s === aiSel) effortBtn().hidden = !s.value.startsWith('claude:'); });
+  el.querySelectorAll('select[data-k]').forEach(s => s.onchange = () => { localStorage.setItem(s.dataset.k, s.value); if (s === aiSel) effortBtn().hidden = !s.value.startsWith('claude:'); });
   fill();
 
   function add(it) {
     const w = log.querySelector('.busy'); // a free API's per-minute limit: say why nothing happens
     if (it.kind === 'wait') { if (w) w.textContent = `Waiting ${it.seconds} s for the API's limit…`; return; }
     if (w) w.textContent = 'Working…';
-    if (it.kind === 'you') { put('you', esc(it.text)); block = steps = null; lastText = it.text; }
+    if (it.kind === 'you') { put('you', picsHTML(it.pics) + esc(it.text)); block = steps = null; lastText = it.text; lastPics = []; }
     else if (it.kind === 'text') {
       if (!block) { block = put('ai', ''); block.src = ''; steps = null; }
-      block.src += (block.src ? '\n\n' : '') + it.text; block.innerHTML = md(block.src);
+      block.src += (block.src ? '\n\n' : '') + it.text; block.innerHTML = md(block.src) + `<button type="button" class="btn ghost sq copy" title="Copy" aria-label="Copy">${icon('copy')}</button>`;
     } else if (it.kind === 'tool') {
       if (!steps) { steps = put('steps', '<details><summary></summary><ul></ul></details>'); steps.n = 0; block = null; }
       steps.querySelector('ul').insertAdjacentHTML('beforeend', `<li data-id="${esc(it.id)}">${icon('check')}${esc(stepText(it.name, it.input))}</li>`);
@@ -122,16 +165,17 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
     }
     keepBusyLast();
   }
+  log.addEventListener('click', async e => { const a = e.target.closest('.ai a'); if (a) { e.preventDefault(); return bb.openLink(a.getAttribute('href')); } const b = e.target.closest('.copy'); if (!b) return; await navigator.clipboard.writeText(b.parentElement.src); b.innerHTML = icon('check'); setTimeout(() => { b.innerHTML = icon('copy'); }, 1500); });
   // a failed turn: what went wrong in plain words, a button that fixes it, and the raw message underneath
   function fail(msg, fix, raw = '') {
     const d = put('err', `${icon('alert')}<div><span>${esc(msg)}</span>${raw ? `<small>${esc(raw)}</small>` : ''}${fix ? `<button class="btn sm soft">${fix === 'settings' ? 'Open AI settings' : 'Try again'}</button>` : ''}</div>`);
-    const b = d.querySelector('button'); if (b) b.onclick = () => { if (fix === 'settings') settings(); else if (!busy && lastText) { ta.value = lastText; go(); } };
+    const b = d.querySelector('button'); if (b) b.onclick = () => { if (fix === 'settings') settings(); else if (!busy && lastText) { ta.value = lastText; pics = lastPics; go(); } };
   }
-  const load = items => { log.innerHTML = HINT; block = steps = null; items.forEach(add); scroll(); };
+  const load = items => { log.innerHTML = HINT; greet(); block = steps = null; items.forEach(add); scroll(); };
   const setHist = (list, cid) => {
     chats = list; cur = cid;
     const t = el.querySelector('.ctitle'); t.textContent = chats.find(c => c.cid === cid)?.title || 'New chat'; t.title = t.textContent;
     if (!pop.hidden) paintHist();
   };
-  return { el, add, load, setHist };
+  return { el, add, load, setHist, addPics };
 }

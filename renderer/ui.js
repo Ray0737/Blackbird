@@ -26,12 +26,12 @@ addEventListener('mouseover', e => {
   tipT = setTimeout(() => {
     if (!el.isConnected) return hideTip();
     (el.closest('dialog[open]') || document.body).append(tip);
-    tip.textContent = el.dataset.tip; tip.hidden = false;
+    tip.textContent = el.dataset.tip; tip.hidden = false; tip.classList.toggle('day', !!el.dataset.day); // a Calendar square: the date, then a line for each plan
     const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
     const y = r.top - t.height - 6 >= 4 ? r.top - t.height - 6 : r.bottom + 6; // above, or below when no room
     tip.style.left = Math.max(4, Math.min(innerWidth - t.width - 4, r.left + r.width / 2 - t.width / 2)) + 'px';
     tip.style.top = y + 'px';
-  }, 350);
+  }, el.dataset.day ? 0 : 350);
 });
 addEventListener('mouseout', e => { if (tipEl && !tipEl.contains(e.relatedTarget)) hideTip(); });
 addEventListener('pointerdown', hideTip, true);
@@ -82,6 +82,23 @@ export function dropdown(sel, ico) {
   btn.onclick = open;
   btn.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); } };
   return (sel.dd = { paint });
+}
+
+// an empty popup at a button, for anything that is not a list (the Calendar's day and time): fill el, then place().
+// null = it was open and this click closed it. It closes like the menus: a click elsewhere, Esc, close()
+export function popup(btn, label) {
+  if (openMenu?.btn === btn) { closeMenu(); return null; }
+  closeMenu();
+  const el = document.createElement('div'), close = () => { closeMenu(); btn.focus(); };
+  el.className = 'dpop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', label);
+  (btn.closest('dialog[open]') || document.body).append(el); openMenu = { menu: el, btn }; btn.setAttribute('aria-expanded', 'true');
+  el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } });
+  const place = () => {
+    const r = btn.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = Math.max(4, Math.min(r.right - w, innerWidth - w - 4)) + 'px';
+    el.style.top = Math.max(4, r.bottom + 4 + h > innerHeight - 4 ? r.top - h - 4 : r.bottom + 4) + 'px';
+  };
+  return { el, place, close };
 }
 
 // a small menu under a button: menu(btn, [{ v, name, icon }]) -> pick(v)
@@ -139,7 +156,7 @@ export function exportPop({ title = 'Export', n, at = 1, types = null, folder = 
 const escT = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export function treeHTML(work, opened, { on = null, del = true } = {}) {
   const ICO = { dir: 'open', image: 'image', rules: 'rules', pdf: 'page', file: 'page' }, at = '<button data-a="mention" title="Mention in the chat" aria-label="Mention in the chat">@</button>';
-  return `<h2 class="wh"><span title="${escT(work.path)}">${escT(work.name)}</span><button data-a="showdir" title="Show in File Explorer" aria-label="Show in File Explorer">${icon('export')}</button><button data-a="closedir" title="Close folder" aria-label="Close folder">${icon('x')}</button></h2>`
+  return `<h2 class="wh"><span class="wl">Work folder</span><span title="${escT(work.path)}">${escT(work.name)}</span><button data-a="showdir" title="Show in File Explorer" aria-label="Show in File Explorer">${icon('export')}</button><button data-a="closedir" title="Close folder" aria-label="Close folder">${icon('x')}</button></h2>`
     + (work.files.map(f => f.kind === 'design' ? `<div class="tab frow${f.id === on ? ' on' : ''}" style="--d:${f.depth}" data-id="${f.id}" data-rel="${escT(f.rel)}" data-kind="design" title="${escT(f.rel)}">${icon('design')}<span>${escT(f.title)}</span>${at}${del ? `<button data-a="del" title="Delete" aria-label="Delete ${escT(f.title)}">${icon('trash')}</button>` : ''}</div>`
       : `<div class="tab frow" style="--d:${f.depth}" data-rel="${escT(f.rel)}" data-kind="${f.kind}" title="${escT(f.rel)}"${f.kind === 'image' ? ' draggable="true"' : ''}>${icon(f.kind === 'dir' ? opened.has(f.rel) ? 'down' : 'next' : ICO[f.kind])}<span>${escT(f.name)}</span>${at}</div>`).join('') || '<p class="none">This folder is empty</p>');
 }

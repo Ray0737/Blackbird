@@ -93,6 +93,13 @@ const call = async (name, args) => { calls.push([name, args]); if (name === 'pag
   const e = await go([minute()], { sleep: undefined, signal: ac.signal }); assert.strictEqual(e.items.at(-1).error, 'Stopped.', 'Stop works while waiting');
 }
 
+// pictures go before the words, in each engine's own shape
+for (const [kind, want] of [['anthropic', { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'PIC' } }], ['openai', { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,PIC' } }]]) {
+  const { fn, sent } = fake([kind === 'anthropic' ? { stop_reason: 'end_turn', content: [] } : { choices: [{ message: { content: 'ok' } }] }]);
+  await runApi({ kind, base: 'http://x/v1', key: 'k', model: 'm', system: '', messages: [{ role: 'user', content: 'before' }], text: 'go', images: ['PIC'], call, onItem() {}, fetchFn: fn });
+  assert.deepStrictEqual(sent[0].body.messages.at(-1), { role: 'user', content: [want, { type: 'text', text: 'before\n\ngo' }] });
+}
+
 // a chat from before a restart: its words come back as history (tools are not replayed)
 assert.deepStrictEqual(seed('anthropic', [{ kind: 'you', text: 'a' }, { kind: 'text', text: 'b' }, { kind: 'text', text: 'c' }, { kind: 'tool', id: 1 }, { kind: 'you', text: 'd' }]),
   [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b\n\nc' }, { role: 'user', content: 'd' }]);

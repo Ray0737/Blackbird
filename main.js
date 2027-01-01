@@ -11,8 +11,10 @@ import { runTurn, findClaude, findCli } from './src/agent.js';
 import { runApi, seed, GEMINI } from './src/api.js';
 import { parseOc, ocError } from './src/parse.js';
 import { createWork, fileName } from './src/work.js';
+import { makeBackup, readBackup, writeBackup } from './src/backup.js';
 import { startServer } from './src/server.js';
-import { TOOLS, DESIGN_TOOLS } from './src/mcp.js';
+import { TOOLS, DESIGN_TOOLS, PLAN_TOOLS } from './src/mcp.js';
+import { PLAN_KEY } from './renderer/plans.js';
 import updater from 'electron-updater';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -53,8 +55,17 @@ const MAKE_PROMPT = 'You are the designer in Blackbird\'s Make view: you make sl
   'Mark one or two key words *like this* for the accent colour. Times is ×, never the letter x. Write in the language the user writes in. ' +
   'Call export_design only when asked for files. When done, say in two lines what you made and what the user still has to add.';
 const kinds = new Map(); // chat key -> 'design' for a Make chat; anything else is a PDF tab
-const promptOf = key => kinds.get(key) === 'design' ? MAKE_PROMPT : PROMPT;
-const toolsOf = key => kinds.get(key) === 'design' ? DESIGN_TOOLS : TOOLS;
+// the Calendar's chat: only the plan tools
+const PLAN_PROMPT = "You keep the user's calendar in Blackbird. Use only the plan tools. Call list_plans first in every turn: it gives today's date and every plan, and you never guess the date. " +
+  'Add one plan for each thing the user names, with a short title in their own language; a day without a year is the next one to come. Thai years are 543 ahead (2570 is 2027). If a day or a time could mean two things, ask before you add it. ' +
+  'Give every plan the kind that fits. ' +
+  'A plan can carry a checklist (tasks): use it for the steps to get ready for that day, and keep the ticks that are there when you change it. ' +
+  'Change a plan with edit_plan rather than adding it again. Delete only when the user asks for it. ' +
+  'When the user mentions a file with @path or @"path" (a timetable, notes), read it with read_file; it reaches only the work folder. ' +
+  'When the user sends a picture (a timetable, a poster, a screenshot of a message), read every date in it and add each as a plan; ask only about what you cannot read. ' +
+  "Reply in the user's language in a line or two: what you added or changed, with the weekday and date. Never use dashes as punctuation.";
+const promptOf = key => key === PLAN_KEY ? PLAN_PROMPT : kinds.get(key) === 'design' ? MAKE_PROMPT : PROMPT;
+const toolsOf = key => key === PLAN_KEY ? PLAN_TOOLS : kinds.get(key) === 'design' ? DESIGN_TOOLS : TOOLS;
 
 let win = null, server = null, store = null, work = null;
 const token = randomBytes(24).toString('hex');
@@ -102,7 +113,9 @@ ipcMain.handle('bb:forgetRecent', (e, path) => store.forgetRecent(path));
 // test hook: BB_OPEN=path opens that PDF (or every PDF in that folder) at start
 ipcMain.handle('bb:initialFiles', () => { const p = process.env.BB_OPEN; return !p ? [] : statSync(p).isDirectory() ? pdfsIn(p).map(readPdf) : [readPdf(p)]; });
 ipcMain.handle('bb:loadState', (e, key) => store.loadState(key));
-ipcMain.handle('bb:saveState', (e, key, state) => store.saveState(key, state));
+ipcMain.handle('bb:saveState', (e, key, state) => moving || store.saveState(key, state));
+ipcMain.handle('bb:plans', () => store.plans());
+ipcMain.handle('bb:savePlans', (e, list) => moving || store.savePlans(list));
 // out = into the work folder's output folder; otherwise the user picks the place
 ipcMain.handle('bb:savePdf', async (e, name, bytes, out) => {
   const file = fileName(String(name).replace(/\.pdf$/i, ''), 'document') + ' (handwritten).pdf';
@@ -115,7 +128,7 @@ ipcMain.handle('bb:savePdf', async (e, name, bytes, out) => {
 ipcMain.handle('bb:findHandwriting', () => store.findHandwriting());
 ipcMain.handle('bb:saveHandwriting', (e, text) => {
   if (typeof text !== 'string' || text.length > 50e6) throw new Error('bad handwriting');
-  store.saveHandwriting(text);
+  if (!moving) store.saveHandwriting(text);
 });
 ipcMain.handle('bb:exportHandwriting', async (e, text) => {
   const r = await dialog.showSaveDialog(win, { defaultPath: join(app.getPath('downloads'), 'my-handwriting.json'), filters: [{ name: 'Handwriting export', extensions: ['json'] }] });
@@ -153,6 +166,7 @@ ipcMain.handle('bb:loadDesign', (e, id) => {
   return { ...work.load(id), chats: talk.chats ?? [], cid: talk.cid ?? null };
 });
 ipcMain.handle('bb:saveDesign', (e, id, d) => {
+  if (moving) return;
   if (d.folder && !work.has(id)) throw new Error('The folder of this design is closed, so it was not saved');
   if (work.has(id)) { work.save(id, d); writeFileSync(chatFile(id), JSON.stringify({ chats: d.chats ?? [], cid: d.cid ?? null })); return; }
   const s = JSON.stringify(d); if (s.length > 200e6) throw new Error('design too big'); writeFileSync(designFile(id), s);
@@ -161,6 +175,32 @@ ipcMain.handle('bb:deleteDesign', async (e, id) => {
   if (work.has(id)) { await shell.trashItem(work.drop(id)); try { unlinkSync(chatFile(id)); } catch {} return; } // the user's own file: to the recycle bin
   try { unlinkSync(designFile(id)); } catch {}
 });
+// ---- moving to another PC (src/backup.js): everything into one file, and back
+let incoming = null, moving = false; // moving = a backup was just written: the page may not save its old copy over it before it reloads
+const backupOf = prefs => makeBackup(app.getPath('userData'), { prefs, ai: store.aiSettings(), handwriting: store.findHandwriting()?.text, version: app.getVersion() });
+ipcMain.handle('bb:exportAll', async (e, prefs) => {
+  const r = await dialog.showSaveDialog(win, { defaultPath: join(app.getPath('downloads'), `Blackbird backup ${new Date().toLocaleDateString('sv')}.json`), filters: [{ name: 'Blackbird backup', extensions: ['json'] }] });
+  if (r.canceled) return null;
+  writeFileSync(r.filePath, backupOf(prefs)); return r.filePath;
+});
+ipcMain.handle('bb:pickBackup', async () => {
+  const r = await dialog.showOpenDialog(win, { filters: [{ name: 'Blackbird backup', extensions: ['json'] }], properties: ['openFile'] });
+  if (r.canceled) return null;
+  if (statSync(r.filePaths[0]).size > 500e6) throw new Error('That file is too big to be a Blackbird backup');
+  incoming = readBackup(readFileSync(r.filePaths[0], 'utf8')); return incoming.count;
+});
+// what is here now is kept first as before-import.json, itself a backup that can be imported
+ipcMain.handle('bb:importAll', (e, prefs) => {
+  const b = incoming; if (!b) throw new Error('Pick a backup first');
+  const dir = app.getPath('userData'); writeFileSync(join(dir, 'before-import.json'), backupOf(prefs));
+  for (const t of turns.values()) t.stop();
+  moving = true; win.webContents.once('did-navigate', () => { moving = false; });
+  try { writeBackup(dir, b); } catch (err) { moving = false; throw err; }
+  // the address of an AI server is taken over only where no key is saved: a file must never point a saved key somewhere else
+  if (!store.aiSettings().openai) try { store.setAi({ openaiBase: b.ai?.openaiBase, openaiModels: b.ai?.openaiModels }); } catch {}
+  incoming = null; return b.prefs;
+});
+ipcMain.handle('bb:reload', () => win.webContents.reload());
 // ---- the work folder (src/work.js)
 ipcMain.handle('bb:work', (e, open) => work.list(open));
 ipcMain.handle('bb:pickWork', async () => {
@@ -181,7 +221,7 @@ ipcMain.handle('bb:showFile', (e, rel) => shell.showItemInFolder(rel ? work.path
 // the user's rules: rules.md in the work folder, or one for the app when no folder is open
 const ownRules = () => join(app.getPath('userData'), 'rules.md');
 ipcMain.handle('bb:rules', () => work.root ? work.rules() : existsSync(ownRules()) ? readFileSync(ownRules(), 'utf8') : null);
-ipcMain.handle('bb:setRules', (e, t) => { if (typeof t !== 'string' || t.length > 20000) throw new Error('Rules can be at most 20,000 characters'); work.root ? work.setRules(t) : writeFileSync(ownRules(), t); });
+ipcMain.handle('bb:setRules', (e, t) => { if (typeof t !== 'string' || t.length > 20000) throw new Error('Rules can be at most 20,000 characters'); if (moving) return; work.root ? work.setRules(t) : writeFileSync(ownRules(), t); });
 // pages drawn off screen at their real size by the same CSS: the PDF and PNG export and the AI's page_image all use it.
 // The HTML comes from make-layouts.js (text escaped, images as data URLs); the window has no preload and cannot navigate.
 const SIZES = new Set(['1920x1080', '1240x1754', '1080x1080', '1080x1920']);
@@ -229,7 +269,9 @@ ipcMain.handle('bb:exportDesign', async (e, name, pages, w, h, type, id, nums) =
 // which engines can run here, and the settings the page may see (never a key)
 ipcMain.handle('bb:ai', () => ({ ...store.aiSettings(), geminiModels: GEMINI.models, claude: !!findClaude(), opencode: !!findCli('opencode') }));
 ipcMain.handle('bb:setAi', (e, v = {}) => { const { anthropicKey, openaiKey, geminiKey, openaiBase, openaiModels } = v; store.setAi({ anthropicKey, openaiKey, geminiKey, openaiBase, openaiModels }); });
-ipcMain.handle('bb:geminiKeyPage', () => shell.openExternal('https://aistudio.google.com/apikey')); // a fixed address: the page cannot open others
+ipcMain.handle('bb:geminiKeyPage', () => shell.openExternal('https://aistudio.google.com/apikey'));
+// a link clicked in a reply: web addresses only, never a file or a program
+ipcMain.handle('bb:openLink', (e, url) => { let u; try { u = new URL(url); } catch {} if (!u || !/^https?:$/.test(u.protocol)) throw new Error('Only web addresses can be opened'); return shell.openExternal(u.href); });
 // one line that adds the bundled cli/ to Claude Code as an MCP server; Electron's own Node runs it, so no Node install is needed
 ipcMain.handle('bb:mcpCommand', () => `claude mcp add blackbird -s user -e ELECTRON_RUN_AS_NODE=1 -- "${process.execPath}" "${join(app.getAppPath(), 'cli', 'blackbird-cli.mjs')}" mcp`);
 let ocModels = null; // `opencode models` once per run: it is slow
@@ -239,12 +281,13 @@ ipcMain.handle('bb:ocModels', () => ocModels ??= new Promise(res => {
 }));
 
 const apiChats = new Map(); // ponytail: API-key chats live in memory (with their page images); after a restart only their words come back via seed()
-ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, session, past, kind } = {}) => {
+ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, session, past, kind, images } = {}) => {
   if (kind === 'design' && /^[0-9a-f]{32}$/.test(key)) kinds.set(key, 'design');
   const say = item => win?.webContents.send('bb:item', key, item);
   if (turns.has(key)) return say({ kind: 'done', ok: false, error: 'The AI is still working on the last message.' });
-  if (engine === 'opencode') return sendOpenCode(key, String(text), model, session, say);
-  if (['anthropic', 'openai', 'gemini'].includes(engine)) return sendApi(key, String(text), engine, model, session, past, say);
+  const pics = [].concat(images ?? []).filter(d => typeof d === 'string' && d.length < 7e6 && /^[A-Za-z0-9+/]+=*$/.test(d)).slice(0, 5); // JPEGs in base64
+  if (engine === 'opencode') return sendOpenCode(key, String(text), pics, model, session, say);
+  if (['anthropic', 'openai', 'gemini'].includes(engine)) return sendApi(key, String(text), pics, engine, model, session, past, say);
   const cmd = findClaude();
   if (!cmd) return say({ kind: 'done', ok: false, error: 'Claude Code is not installed. Install it, sign in once in a terminal with "claude", then try again.' });
   const mcp = { mcpServers: { doc: { type: 'http', url: `http://127.0.0.1:${server.port}/mcp/${key}`, headers: { Authorization: 'Bearer ' + token } } } };
@@ -255,11 +298,12 @@ ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, ses
   // runs on the user's Claude login, never an API key (that would bill per use)
   const env = { ...process.env }; delete env.ANTHROPIC_API_KEY;
   const cwd = join(app.getPath('userData'), 'work'); mkdirSync(cwd, { recursive: true }); // same folder every turn so --resume finds the session
-  turns.set(key, runTurn({ cmd, args, text: String(text), env, cwd, onItem: it => { if (it.kind === 'done') turns.delete(key); say(it); } }));
+  const content = pics.length ? [...pics.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })), { type: 'text', text: String(text) }] : String(text);
+  turns.set(key, runTurn({ cmd, args, text: content, env, cwd, onItem: it => { if (it.kind === 'done') turns.delete(key); say(it); } }));
 });
 ipcMain.handle('bb:stop', (e, key) => turns.get(key)?.stop());
 
-function sendOpenCode(key, text, model, session, say) {
+function sendOpenCode(key, text, pics, model, session, say) {
   const cmd = findCli('opencode');
   if (!cmd) return say({ kind: 'done', ok: false, error: 'OpenCode is not installed.' });
   if (typeof model !== 'string' || !/^[\w.-]+\/[\w.:\/@+-]+$/.test(model)) return say({ kind: 'done', ok: false, error: 'Pick an OpenCode model first.' });
@@ -268,13 +312,14 @@ function sendOpenCode(key, text, model, session, say) {
   // its errors only reach its log, so the log is on (errors only) and read; 2 min of silence also ends the turn
   const args = ['run', '--pure', '--print-logs', '--log-level', 'ERROR', '--format', 'json', '-m', model, '--agent', 'blackbird'];
   if (typeof session === 'string' && /^ses_\w{8,64}$/.test(session)) args.push('--session', session);
-  args.push('--', text); // after --, a message starting with - is still the message
   const cwd = join(app.getPath('userData'), 'work'); mkdirSync(cwd, { recursive: true });
+  const files = pics.map(d => { const f = join(cwd, randomUUID() + '.jpg'); writeFileSync(f, Buffer.from(d, 'base64')); args.push('--file', f); return f; }); // it takes pictures as files; gone after the turn
+  args.push('--', text); // after --, a message starting with - is still the message
   turns.set(key, runTurn({ cmd, args, text: null, parse: parseOc, label: 'OpenCode', errLine: ocError, idle: 120000, cwd, env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) },
-    onItem: it => { if (it.kind === 'done') turns.delete(key); say(it); } }));
+    onItem: it => { if (it.kind === 'done') { turns.delete(key); for (const f of files) try { unlinkSync(f); } catch {} } say(it); } }));
 }
 
-function sendApi(key, text, engine, model, session, past, say) {
+function sendApi(key, text, pics, engine, model, session, past, say) {
   const A = engine === 'anthropic', G = engine === 'gemini', set = store.aiSettings();
   const secret = store.secret(engine) || (engine === 'openai' ? 'none' : null); // a local server needs no key
   if (!secret) return say({ kind: 'done', ok: false, error: `Add your ${A ? 'Claude' : 'Gemini'} API key in AI settings first.` });
@@ -284,7 +329,7 @@ function sendApi(key, text, engine, model, session, past, say) {
   say({ kind: 'init', session: sid });
   const ac = new AbortController();
   turns.set(key, { stop: () => ac.abort() });
-  runApi({ kind: A ? 'anthropic' : 'openai', base: G ? GEMINI.base : set.openaiBase, key: secret, model, system: promptOf(key), tools: toolsOf(key), messages: apiChats.get(sid), text, signal: ac.signal,
+  runApi({ kind: A ? 'anthropic' : 'openai', base: G ? GEMINI.base : set.openaiBase, key: secret, model, system: promptOf(key), tools: toolsOf(key), messages: apiChats.get(sid), text, images: pics, signal: ac.signal,
     call: (name, args) => toRenderer(key, name, args), onItem: it => { if (it.kind === 'done') turns.delete(key); say(it); } });
 }
 
@@ -300,7 +345,9 @@ app.whenReady().then(async () => {
   // Copy, paste and undo in text boxes are Chromium's own on Windows. ponytail: a Mac build needs an Edit menu back
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({
-    width: 1400, height: 900, minWidth: 480, minHeight: 420, title: 'Blackbird', icon: join(HERE, 'renderer', 'icon.png'), autoHideMenuBar: true, backgroundColor: '#0a0a0a',
+    width: 1400, height: 900, minWidth: 480, minHeight: 420, title: 'Blackbird', icon: join(HERE, 'renderer', 'icon.png'), autoHideMenuBar: true, backgroundColor: '#191918',
+    // no title bar, like Claude desktop: the page reaches the top and Windows draws its three buttons over it. 42 = the top bars in style.css
+    ...(process.platform === 'win32' && { titleBarStyle: 'hidden', titleBarOverlay: { color: '#191918', symbolColor: '#a09e96', height: 41 } }),
     webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
