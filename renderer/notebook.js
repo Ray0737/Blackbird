@@ -11,10 +11,10 @@ const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.t
 // home, settings, more: see chat.js. context(c) -> { files, note, line }: what the chat works with, asked for with every message.
 // onShow(c): another chat is on screen now
 export function createNotebook({ chatBox, home, settings, more, context, onShow }) {
-  const open = new Map(); // id -> { id, title, at, engine, sid, files, on, log, ui, turn, note, seen }
+  const open = new Map(); // id -> { id, title, at, engine, sid, files, on, split (false = one file at a time), log, ui, turn, note, seen }
   let list = [], now = null, hidden = false;
   const saveT = new Map();
-  const write = c => { clearTimeout(saveT.get(c.id)); saveT.delete(c.id); return c.log.length ? bb.saveChat(c.id, { title: c.title, at: c.at, engine: c.engine, sid: c.sid, files: c.files, on: c.on, log: c.log }) : null; }; // one with no words yet is not kept
+  const write = c => { clearTimeout(saveT.get(c.id)); saveT.delete(c.id); return c.log.length ? bb.saveChat(c.id, { title: c.title, at: c.at, engine: c.engine, sid: c.sid, files: c.files, on: c.on, split: c.split, log: c.log }) : null; }; // one with no words yet is not kept
   const save = c => { clearTimeout(saveT.get(c.id)); saveT.set(c.id, setTimeout(() => write(c), 300)); const r = list.find(x => x.id === c.id); if (r) Object.assign(r, { title: c.title, at: c.at, files: c.files }); };
   const hist = () => { const l = list.slice().sort((a, b) => a.at - b.at).map(r => ({ ...r, cid: r.id })); for (const c of open.values()) c.ui.setHist(l, c.id); };
   const ready = bb.history().then(l => { list = [...l.filter(h => !h.plan), ...list]; hist(); });

@@ -17,7 +17,8 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 
 - **Your handwriting.** In My handwriting you draw every letter: Thai (consonants, vowels, tone marks, digits), A–Z, a–z, bullets, symbols, Greek and math signs. You can draw several versions of a letter so the writing doesn't look stamped.
 - **Start by chatting.** Notebook opens as a chat: ask anything, with or without a file. Open or drop a PDF or a folder when you need one, and what you typed goes along.
-- **One chat for everything.** The AI explains, writes on a PDF or makes a design, whichever you ask for. A chat can hold several PDFs and designs at once ("make 6 slides from this PDF"): they are listed in the sidebar under In this chat, and a row over the page goes between them. Taking a file out of a chat never deletes it.
+- **One chat for everything.** The AI explains, writes on a PDF or makes a design, whichever you ask for. A chat can hold several PDFs and designs at once ("make 6 slides from this PDF"): they are in the sidebar under Notebook files, and a row over the page goes between them. Taking a file out of a chat never deletes it.
+- **Side by side.** A chat with a PDF and a design shows both at once, with a line between them you can drag. The side you clicked last is the one the keys, Lines and Edit work on. Ctrl+\ goes back to one file at a time.
 - **A tutor.** In every chat in Notebook. It explains one part at a time, then offers Quiz me, Flashcards, Explain more and Next part. With a PDF open it uses the PDF and what it knows, and each question links to its page.
 - **Exercises.** Every quiz and set of flashcards, with your scores. Questions you miss become cards. A card you forget comes back in ten minutes, one you know after 1, 3, 7, 14, then 30 days.
 - **Timer.** Pomodoro: 25 minutes of study, 5 of rest, a longer break after 4 rounds, all editable. It notifies you when to rest and when to come back, and reminds you when you stop using Blackbird in the middle of a round (with an off switch).
@@ -38,8 +39,8 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 - **Move to another PC.** Settings, Your data: one file with your lines, handwriting, calendar, designs, exercises, AI notes, rules and settings (see [Where your data lives](#where-your-data-lives)).
 - **Delete my data.** In the same place: deletes everything Blackbird keeps on this PC, API keys too. Only your chats stay.
 - **Pictures in the chat.** Paste a screenshot, drop a picture on the chat or add one from +, up to 5 a message, e.g. an exam timetable for the Calendar.
-- **Open a whole folder.** The folder button in the sidebar (or "Open a folder" on the start page) opens every PDF in a folder, listed in the sidebar by name (the first 50).
-- **Recent files.** The sidebar lists the last 12 PDFs you opened; hover one for its folder and line count. Click one to open it again.
+- **Open a whole folder.** The folder button in the sidebar (or Open a folder in the + menu) opens every PDF in a folder, listed in the sidebar by name (the first 50).
+- **One file list.** Notebook files holds the files of this chat, then everything else you worked on, PDFs (the last 12) and designs, newest first. Work folder under it is the folder you have open.
 - **Slides, posters, posts and stories.** Ask for one in a chat and a design canvas opens beside it: the AI works on it and you touch it up.
   - **Start.** Say what it is for. The AI picks the size (slides 16:9, poster A4, post or story), one of your presets or a new look, and the layouts. "Start a design by hand", in the + menu, lets you pick the size and the first layout yourself (three cards, cover, one word, big number, dark photo, ruled rows, numbered list and more). "+ Page" adds one more page either way.
   - **Edit.** The panel beside the chat holds every colour, the font and a size for each text style, for this work only. Remove a colour you don't need, reset one thing or all of it, or save the look as your own preset. The page stays in view while you change it.
@@ -60,6 +61,7 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 | Ctrl+O / Ctrl+S | Open a PDF / export it with your handwriting (or the design on screen) |
 | Ctrl+1 / 2 / 3 | Chat / Lines / My handwriting |
 | Ctrl+E | Notebook |
+| Ctrl+\ | PDF and design side by side / one at a time |
 | Ctrl+B | Fold or open the sidebar |
 | Ctrl+F | Search the lines |
 | Ctrl+N | New chat |
@@ -74,7 +76,7 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | Undo / redo line changes, yours or the AI's (100 steps) |
 | Ctrl+Z (in My handwriting) | Undo the last stroke |
 
-The selection keys work when you are not typing in a box.
+With a PDF and a design side by side, the keys work on the side you clicked last. Shortcuts also work with a Thai keyboard on. The selection keys work when you are not typing in a box.
 
 ## The AI engines
 

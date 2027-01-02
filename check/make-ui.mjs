@@ -120,7 +120,7 @@ try {
   assert.ok((await w.locator('.frame').boundingBox()).width > 250, 'no room for the page'); assert.strictEqual(await w.evaluate(() => { const m = document.querySelector('#makeMain'); return m.scrollWidth - m.clientWidth; }), 0, 'the bar runs off');
   await size(...was); await w.waitForSelector('#side', { state: 'visible' });
   // without a folder a design stays inside the app, pictures too
-  await w.click('#wtree [data-a="closedir"]'); await w.waitForSelector('#openList .tab.gone'); await w.click('#newChat'); await w.waitForSelector('.ask:visible'); await hand('story'); await w.click('[data-start="blank"]'); await w.click('[data-a="addempty"]'); await w.waitForSelector('.frame.free'); assert.strictEqual((await data()).format, 'story'); await w.waitForSelector('#openList .tab.on'); await w.click('#newChat'); await w.waitForSelector('#designs .tab'); await w.click('#designs .tab'); await w.waitForSelector('.frame.free');
+  await w.click('#wtree [data-a="closedir"]'); await w.waitForSelector('#openList .tab.gone'); await w.click('#newChat'); await w.waitForSelector('.ask:visible'); await hand('story'); await w.click('[data-start="blank"]'); await w.click('[data-a="addempty"]'); await w.waitForSelector('.frame.free'); assert.strictEqual((await data()).format, 'story'); await w.waitForSelector('#openList .tab.on'); await w.click('#newChat'); await w.waitForSelector('#earlier .tab[data-id]'); await w.click('#earlier .tab[data-id]'); await w.waitForSelector('.frame.free');
   assert.deepStrictEqual(errs, []); console.log('make ui ok');
 } catch (e) { await (await app.firstWindow()).screenshot({ path: join(shots, 'blackbird-make-failed.png') }); throw e;
 } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }

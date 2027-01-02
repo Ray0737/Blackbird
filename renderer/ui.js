@@ -62,6 +62,10 @@ export function toast(text, bad = false) {
   clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 6000);
 }
 
+// the key of a shortcut, on any keyboard layout: with Thai on, Ctrl+S says ห, so the place of the key decides
+const CODES = { Minus: '-', Equal: '=', Backslash: '\\', Slash: '/', Comma: ',', Period: '.' };
+export const keyOf = e => { const k = e.key.toLowerCase(); return /^[\x00-\x7f]+$/.test(k) ? k : e.code?.match(/^(?:Key|Digit)(.)$/)?.[1].toLowerCase() ?? CODES[e.code] ?? k; };
+
 // turn a <select> into our dropdown; ico = optional icon name shown before the value
 export function dropdown(sel, ico) {
   if (sel.dd) return sel.dd;

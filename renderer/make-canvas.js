@@ -2,7 +2,7 @@
 // to resize and turn, double-click to type, and one bar over the page with what the picked element can change.
 // Nothing here stores anything: a finished drag or a typed word is one edit on the design, so undo and the AI see it too.
 import { STYLES, FONTS, LOOKS, ADJ, SLOT, typeOf, cssColour, filterOf, themeVars, freeId, esc } from './make-free.js';
-import { icon, dropdown } from './ui.js';
+import { icon, dropdown, keyOf } from './ui.js';
 
 const nice = s => s[0].toUpperCase() + s.slice(1);
 const SWATCH = ['paper', 'back1', 'back2', 'back3', 'back4', 'back5', 'ink', 'ink2', 'ink3', 'ink4', 'ink5', 'accent', 'accent2', 'accent3', 'accent4', 'accent5', 'dot1', 'dot2', 'dot3', 'dot4', 'tint', 'soft', 'line'];
@@ -15,7 +15,7 @@ export const describe = e => e.t === 'text' ? `"${e.text.replace(/\s+/g, ' ').sl
 // now() -> { design, data, F, page, n } for the free page on screen, or null. change(ops) = one undoable edit of that page (null = only
 // draw it again); false when it was refused.
 // pickImage(then) asks for a picture file; ask() moves the cursor to the chat; onSelect() tells the chat what is picked
-export function createCanvas(main, { now, change, pickImage, ask, onSelect, pageTools = () => '' }) {
+export function createCanvas(main, { now, front = () => true, change, pickImage, ask, onSelect, pageTools = () => '' }) {
   let sel = new Set(), pop = null, editing = null, drag = null;
   const els = () => now()?.page.els ?? [], picked = () => els().filter(e => sel.has(e.id));
   const frame = () => main.querySelector('.frame.free'), node = id => main.querySelector(`.frame.free [data-el="${CSS.escape(id)}"]`);
@@ -297,7 +297,7 @@ export function createCanvas(main, { now, change, pickImage, ask, onSelect, page
   }
   const dup = () => paste(picked());
   const typing = t => t?.closest?.('input,textarea,select,[contenteditable],dialog');
-  addEventListener('copy', ev => { if (!now() || !frame()?.isConnected || !main.checkVisibility() || typing(document.activeElement) || !sel.size) return; ev.preventDefault(); ev.clipboardData.setData('text/plain', 'blackbird:' + JSON.stringify(picked())); });
+  addEventListener('copy', ev => { if (!now() || !front() || !frame()?.isConnected || !main.checkVisibility() || typing(document.activeElement) || !sel.size) return; ev.preventDefault(); ev.clipboardData.setData('text/plain', 'blackbird:' + JSON.stringify(picked())); });
 
   return {
     draw, add, select, picked,
@@ -307,7 +307,7 @@ export function createCanvas(main, { now, change, pickImage, ask, onSelect, page
     // text copied from a page comes back as elements; every one is checked like the AI's
     pasteText(t) { if (!t.startsWith('blackbird:')) return false; try { paste(JSON.parse(t.slice(10))); } catch { return false; } return true; },
     key(ev) {
-      const k = ev.key.toLowerCase(), mod = ev.ctrlKey || ev.metaKey, step = ev.shiftKey ? 10 : 1, dir = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+      const k = keyOf(ev), mod = ev.ctrlKey || ev.metaKey, step = ev.shiftKey ? 10 : 1, dir = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
       if (mod && k === 'a') { select(els().map(e => e.id)); return true; }
       if (!sel.size) return false;
       if (k === 'escape') { pop ? this.closePop() : select([]); return true; }

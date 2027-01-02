@@ -306,13 +306,13 @@ try {
   await w.evaluate(() => { Promise.reject(new Error('Disk full')); }); await w.waitForSelector('.toast.bad');
   assert.strictEqual(await w.textContent('.toast'), 'Disk full'); await w.click('.toast'); errs.length = 0;
   // start page: closing the last PDF shows it under Recent, and a click opens it again
-  await w.keyboard.press('Control+w'); await w.waitForSelector('#recent .rrow'); await w.click('#newChat');
+  await w.keyboard.press('Control+w'); await w.waitForSelector('#earlier .rrow'); await w.click('#newChat');
   assert.strictEqual(await w.textContent('.ask:visible'), 'What are we working on?', 'no PDF: the start page is a chat'); await w.screenshot({ path: join(shots, 'blackbird-nodoc.png') });
-  assert.match(await w.textContent('#recent .rrow'), /\.pdf/);
+  assert.match(await w.textContent('#earlier .rrow'), /\.pdf/);
   // the mascot: a click makes it hop, then it lands again
   const birdUp = () => w.evaluate(() => +(/translateY\((-?\d+)px/.exec(document.querySelector('#chat .chatw:not([hidden]) .hbird canvas').style.transform)?.[1] ?? 0));
   await w.click('.hbird:visible'); await w.waitForFunction(() => /translateY\(-[1-9]/.test(document.querySelector('#chat .chatw:not([hidden]) .hbird canvas').style.transform)); await w.waitForTimeout(900); assert.ok(await birdUp() === 0, 'the bird lands');
-  await w.click('#recent .rrow .rname'); await w.waitForFunction(() => window.__bb.cur());
+  await w.click('#earlier .rrow .rname'); await w.waitForFunction(() => window.__bb.cur());
   assert.match(await w.evaluate(() => bb.openRecent('C:/Windows/win.ini').then(() => '', e => e.message)), /not in the recent list/);
   assert.deepStrictEqual(errs, []);
   // moving to another PC: export everything, change things, import: all back, and what was there is kept

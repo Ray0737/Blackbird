@@ -39,7 +39,7 @@ const picsHTML = (list, del) => list?.length ? `<div class="pics">${list.map((p,
 // send(text, { engine, model, effort, images, pics }) starts a turn (images = base64 JPEGs for the AI, pics = small ones to keep in the log); stop() ends it. pick(cid) / fresh() switch chats from the history list;
 // settings() opens the AI settings.
 // more() lists what the + button offers: [[label, run(the + button)], ...]. loose = other chats can be opened while this one is being answered.
-// home = the start page this chat is while it is empty and has the window to itself: { title, ask, buttons, chips: [[icon, label, run()], ...], menu: the chips go in one dropdown with this name, next to the folder }.
+// home = the start page this chat is while it is empty and has the window to itself: { title, ask, note: [words, or [link, run(the link)], ...] under the box, chips: [[icon, label, run()], ...], menu: the chips go in one dropdown with this name, next to the folder }.
 // next() lists what to press after an explanation: [[label, message], ...].
 // Returns { el, add(item), load(items), setHist(chats, cid), say(text, pics) }. add() takes parse.js items plus { kind: 'you', text }.
 // how long ago, short like the Claude Code history: now, 5m, 3h, 6d, then the date
@@ -69,8 +69,8 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
     <div class="hpop" hidden><div class="hsearch">${icon('search')}<input type="search" placeholder="Search chats…" aria-label="Search chats" spellcheck="false"></div><div class="hlist" role="listbox" aria-label="Chats"></div></div></div>
     <div class="log">${HINT}</div>
     ${home ? `<h1 class="ask">${esc(home.title)}</h1>` : ''}<div class="box"><div class="csel" hidden></div><div class="tray"></div><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
-    <div class="row"><select class="more" aria-label="Add"></select>${home ? `<span class="hbtn">${(home.buttons ?? []).map(([ico, t], i) => `<button type="button" class="btn" data-hb="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</span>` : ''}<span class="grow"></span><button class="btn primary sq send" title="Send (Enter)">${icon('send')}</button></div></div>
-    <div class="under"><select class="place" aria-label="Folder"></select>${home?.menu ? `<select class="begin" aria-label="${esc(home.menu)}"></select>` : ''}<span class="grow"></span><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}</div>${home && !home.menu ? `<div class="chips">${(home.chips ?? []).map(([ico, t], i) => `<button type="button" class="btn ghost" data-hc="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</div>` : ''}`;
+    <div class="row"><select class="more" aria-label="Add"></select><span class="grow"></span><button class="btn primary sq send" title="Send (Enter)">${icon('send')}</button></div></div>
+    <div class="under"><select class="place" aria-label="Folder"></select>${home?.menu ? `<select class="begin" aria-label="${esc(home.menu)}"></select>` : ''}<span class="grow"></span><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}</div>${home && !home.menu ? `<div class="chips">${(home.chips ?? []).map(([ico, t], i) => `<button type="button" class="btn ghost" data-hc="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</div>` : ''}${home?.note ? `<p class="hnote">${home.note.map((t, i) => typeof t === 'string' ? `<span>${esc(t)}</span>` : `<button type="button" class="link" data-hn="${i}">${esc(t[0])}</button>`).join(' ')}</p>` : ''}`;
   el.className = 'chatw'; parent.append(el);
   const log = el.querySelector('.log'), ta = el.querySelector('textarea'), btn = el.querySelector('.send');
   const histBtn = el.querySelector('[data-a="hist"]'), newBtn = el.querySelector('[data-a="new"]'), pop = el.querySelector('.hpop'), hq = pop.querySelector('input');
@@ -129,7 +129,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   const blank = () => { if (!home) return; const b = !!log.querySelector('.hint'); el.classList.toggle('blank', b); ta.placeholder = b ? home.ask : 'Message Claude…'; };
   if (home) {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'bird hbird' }); b.setAttribute('aria-label', 'Blackbird'); el.querySelector('.box').prepend(b); createBird(b);
-    el.addEventListener('click', e => { const h = e.target.closest('[data-hb],[data-hc]'); if (h) ('hb' in h.dataset ? home.buttons[h.dataset.hb] : home.chips[h.dataset.hc])[2](h); });
+    el.addEventListener('click', e => { const h = e.target.closest('[data-hn],[data-hc]'); if (h) 'hn' in h.dataset ? home.note[h.dataset.hn][1](h) : home.chips[h.dataset.hc][2](h); });
     blank();
   }
   let busy = false, block = null, steps = null, lastText = '', lastPics = []; // block = the reply being written; steps = the open steps group; lastText = for Try again

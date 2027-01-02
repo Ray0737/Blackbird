@@ -1,7 +1,7 @@
 // My handwriting, ported from Website - Coder/pdf.html: draw every letter (up to 4 versions) and drag join points. Strokes are in cell units (0..1 of the card height), the same as the web tool,
 // so its export files work in both places.
 import { SETS, GUIDES, CELL, STYLE_RANGE, thin, isMark, anchors } from './hand.js';
-import { icon, ask, dropdown } from './ui.js';
+import { icon, ask, dropdown, keyOf } from './ui.js';
 
 const VARS = 4, PENPX = 120; // versions per letter; card size the pen slider's px refer to
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -143,7 +143,7 @@ export function createHandEditor(side, main, tools, { G, pen, setPen, changed, j
   });
   // Ctrl+Z: undo the last stroke drawn
   addEventListener('keydown', e => {
-    if (main.hidden || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || !last || !G[last[0]]?.[last[1]]) return;
+    if (main.hidden || !(e.ctrlKey || e.metaKey) || keyOf(e) !== 'z' || !last || !G[last[0]]?.[last[1]]) return;
     e.preventDefault();
     const [c, i] = last, list = G[c];
     list[i].s.pop(); if (!list[i].s.length) { list.splice(i, 1); gVar[c] = Math.max(0, i - 1); if (!list.length) delete G[c]; }

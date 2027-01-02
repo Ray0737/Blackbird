@@ -13,6 +13,10 @@ Make is no longer a tab. This replaces what older notes below say about Files, M
 - **Tools** (src/mcp.js `chatTools(pdf)`): `new_design`, `use_file`, the design tools, study, notes and files always; the PDF tools only with a PDF. A design's picture is `see_page`, a PDF's is `page_image`. They run on the files of the chat the turn belongs to (`chatTool` in app.js), even when another chat is on screen. The first time a turn changes a file, `reveal` brings it up.
 - **Notes** stay with the file (PDF hash, design id, or `f11e5c4a` for chats with no file), not with the chat.
 - **Delete my data** keeps `chats/`, the Calendar's chats, and the name and path of the PDFs they work with. Designs go.
+- **Side by side** (`dual()` in app.js): a chat with a PDF and a design shows both unless `chat.split` is false. `c.on` is the side in use; `front()` changes it on a click and must not redraw that side, or the click is lost. `#docPane` is a grid; `.tall` stacks the two when it is under 600 px. Under 1280 px the sidebar folds itself.
+- **Shortcuts** read `keyOf(e)` (ui.js), not `e.key`: with a Thai layout on, Ctrl+S has the key ห.
+- **Sidebar**: two sections, Notebook files (`#openList`, then `#earlier` = recent PDFs and designs by date) and Work folder.
+- **Start page**: no buttons in the box; + opens files, and `home.note` is the line under it.
 - **Saves** wait 300 ms; `pagehide` writes what is still waiting.
 - **Not done:** a run with a real model, Windows, and letting the AI open a PDF from the work folder by itself.
 
@@ -36,7 +40,7 @@ Electron app: a chat (Claude Code, OpenCode, or an API key) fills an open PDF in
 - `cli/blackbird-cli.mjs`: the same engine without the window, plus a stdio MCP server. Tools: `handwriting_status`, `pdf_info`, `pdf_text`, `pdf_image`, `pdf_list`, `pdf_write`, `handwriting_svg`. It ships inside the installer.
 
 The layout is Claude desktop style (since 2027-01-01; older notes below describe the VS Code layout it replaced):
-- One sidebar (`#nav`): New chat, Notebook (called Files until 2027-01-02; the code still says `files`, and so do older notes), My handwriting, Calendar, Exercises, Timer, History, then the chat's files, the work folder, designs and recents, with Settings at the bottom. Ctrl+B folds it to icons.
+- One sidebar (`#nav`): New chat, Notebook (called Files until 2027-01-02; the code still says `files`, and so do older notes), My handwriting, Calendar, Exercises, Timer, History, then Notebook files and the work folder, with Settings at the bottom. Ctrl+B folds it to icons.
 - Chat in the middle (`#right`), switching between Chat and Lines (Edit for a design).
   The switch is hidden until the PDF has a line; + in the message box adds one by hand.
 - A row in Lines is only the words and the page. Page, size, spacing, ink, duplicate and delete are in the bar over the page (`#lctx`, `lineTools()` in app.js), for every picked line at once. It is not redrawn while you type in it.
@@ -46,7 +50,7 @@ The layout is Claude desktop style (since 2027-01-01; older notes below describe
 - Settings, AI engines: the left column lists every engine and whether it is ready; the right one holds the keys.
 - Pictures in any chat (chat.js `addPics`): shrunk to 1568 px JPEG in the page, sent as `images`; only a small copy stays in the chat's log. Claude Code and the API engines get them as content blocks, OpenCode as `--file` (never run for real). After a restart an API chat remembers the words, not the pictures.
 - The pixel bird on the start page and in empty chats is `renderer/bird.js`. It hops when clicked and flaps while files are dragged in.
-- The document on the right (`#docPane`), with its name and a grey Export icon next to it on top (and a white one in the page bar) (the sidebar's In this chat list switches and closes files; with more than one, so does the row on top, `#items`). On Windows there is no title bar: `--win` in `style.css` keeps room for the window buttons.
+- The document on the right (`#docPane`), with its name and a grey Export icon next to it on top (and a white one in the page bar) (the sidebar's Notebook files list switches and closes files; with more than one, so does the row on top, `#items`). On Windows there is no title bar: `--win` in `style.css` keeps room for the window buttons.
 - The look follows the "UI repository" article on c0der.vercel.app. Nothing in the app is bold; `make.css` is the user's own slides and keeps bold.
 
 ## Tutor and chat-first pages (2027-01-01, after v1.1.0, no version bump)

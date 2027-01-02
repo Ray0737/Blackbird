@@ -156,19 +156,26 @@ dialog.pop .err{margin:0 0 12px}
 .sec{display:flex;flex-direction:column;gap:2px}
 #tmLeft{margin-left:auto;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
 .none{margin:0;padding:4px 10px;font-size:12px;color:var(--mute)}
-:is(#openList,#recent,#wtree,#designs){display:flex;flex-direction:column;gap:1px}
+:is(#openList,#earlier,#wtree){display:flex;flex-direction:column;gap:1px}
 
 /* ---- document: tab strip on top, the page below. The top bars are also where you drag the window */
-#docPane{grid-column:4;position:relative;display:flex;flex-direction:column;min-width:0;min-height:0}
+#docPane{grid-column:4;position:relative;display:grid;grid-template:auto auto auto minmax(0,1fr)/minmax(0,1fr);min-width:0;min-height:0}
+#docPane>*{grid-column:1;min-width:0}#items{grid-row:1}#tabbar{grid-row:2}#lctx{grid-row:3}#docBody{grid-row:4}#makeMain{grid-row:2/5}
+#items:not([hidden])~*{--win:0px} /* only the top row is next to the window buttons */
+/* a PDF and a design side by side, a line you can drag between them; .tall = no room for that, one over the other */
+#docPane.dual{grid-template-columns:minmax(0,var(--mid,1fr)) 9px minmax(0,1fr)}.dual #items{grid-column:1/-1}.dual #makeMain{grid-column:3}
+#mid{grid-row:2/5;cursor:ew-resize;background:linear-gradient(var(--line),var(--line)) 4px 0/1px 100% no-repeat}#docPane>#mid{grid-column:2}#mid:hover{background-image:linear-gradient(var(--mute),var(--mute))}
+#docPane.dual.tall{grid-template:auto auto auto minmax(0,1fr) minmax(0,1fr)/minmax(0,1fr)}.dual.tall #makeMain{grid-area:5/1;border-top:1px solid var(--line)}.dual.tall #mid{display:none}
+.dual :is(#zoom,#mzoom){right:10px;bottom:10px}.dual :is(#zoom,#mzoom) :is(.exp,#pPrev,#pNext,[data-a=pprev],[data-a=pnext],.zsep:nth-last-child(2)){display:none}.dual #hwStat{display:none}
 :is(#items,#tabbar,.mbar,.chead,#makeMain>.mgbar){-webkit-app-region:drag}
 :is(#items,#tabbar,.mbar,.chead,.mgbar,.ntop,.keys) :is(button,input,.tab){-webkit-app-region:no-drag}
 /* room at the right for Export and for the three window buttons Windows draws over the page */
 :root{--win:calc(100vw - env(titlebar-area-width,100vw) - env(titlebar-area-x,0px))}
 /* the files of the chat, when there are more than one: plain words, the one on screen bright */
 #items{display:flex;align-items:center;gap:2px;flex:none;height:var(--top);padding:0 calc(var(--win) + 8px) 0 8px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
-.item{display:flex;align-items:center;gap:7px;flex:0 1 auto;min-width:72px;max-width:240px;height:28px;padding:0 9px;border:0;border-radius:7px;background:none;color:var(--dim);font:inherit;font-size:12px;cursor:pointer}.item:hover{background:var(--hover)}.item.on{color:var(--fg)}.item .i{flex:none;width:14px;height:14px}.item span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item{display:flex;align-items:center;gap:7px;flex:0 1 auto;min-width:72px;max-width:240px;height:28px;padding:0 9px;border:0;border-radius:7px;background:none;color:var(--dim);font:inherit;font-size:12px;cursor:pointer}.item:hover{background:var(--hover)}.item.on{color:var(--fg)}.item .i{flex:none;width:14px;height:14px}.item.up{color:var(--fg)}.dual .item.on{box-shadow:inset 0 -1px var(--fg);border-radius:0}#items .btn{margin-left:auto}#items .btn[aria-pressed=true]{color:var(--fg)}.item span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tab.gone{color:var(--mute)}
-#items:not([hidden])~#tabbar #docName{display:none} /* the row above says it */
+#docPane:not(.dual) #items:not([hidden])~#tabbar #docName{display:none} /* the row above says it */
 #tabbar{display:flex;align-items:center;gap:4px;flex:none;height:var(--top);padding:0 calc(var(--win) + 8px) 0 16px;border-bottom:1px solid var(--line);min-width:0}
 .btn.send.primary{background:#c6613f;color:#fff}.btn.send.primary:is(:hover,:focus-visible){background:#d97757} /* Claude's orange: Send only */
 #docName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
@@ -184,7 +191,7 @@ dialog.pop .err{margin:0 0 12px}
 .tab button:hover{background:#4a4a47}
 .field{display:flex;align-items:center;gap:6px;white-space:nowrap}
 #hwStat{font-size:12px;color:var(--red);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:32vw}
-#docBody{position:relative;flex:1;min-height:0}
+#docBody{position:relative;min-height:0}
 
 /* ---- the chat column: Chat, or the lines on the PDF; the grip between it and the document is its edge */
 #grip{grid-column:3;cursor:ew-resize;background:linear-gradient(var(--line),var(--line)) 4px 0/1px 100% no-repeat}
@@ -208,23 +215,22 @@ body.solo #right,body.wide #docPane{grid-column:2/-1}
 body.solo .chead{padding-right:calc(var(--win) + 8px)}
 /* its start page, like a new chat: a question, the message box, what you can begin with */
 .chatw{flex:1;min-height:0;display:flex;flex-direction:column}
-.ask,.hbtn,.chips,.hbird{display:none}
+.ask,.hnote,.chips,.hbird{display:none}
 body.solo .blank .log{display:none}
 body.solo .blank .ask{display:block;margin:auto 0 34px;padding:0 20px;font-size:26px;line-height:1.3;text-align:center}
 body.solo .blank :is(.box,.under,.chips){width:min(640px,calc(100% - 40px));margin-inline:auto}
 body.solo .blank .box{position:relative;padding:16px 10px 10px;border-radius:18px}
 body.solo .blank .box textarea{min-height:62px;font-size:14px}
 body.solo .blank .under{padding-inline:0}
-body.solo .blank .hbtn{display:flex;gap:6px}
-body.solo .blank .hbtn .btn{background:var(--pick)}body.solo .blank .hbtn .btn:hover{background:#4a4a47}
+body.solo .blank .hnote{display:block;margin:14px auto auto;padding:0 20px 10vh;font-size:12px;color:var(--dim);text-align:center}.hnote .link{font-size:12px}
 body.solo .blank .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:14px;margin-bottom:auto;padding-bottom:10vh}
 body:not(.solo) .begin+.dd,.chatw:not(.blank) .begin+.dd{display:none}
-body.solo .blank .under:last-child{margin-bottom:auto;padding-bottom:10vh} /* Start with is in this row, so there are no chips under it */
 /* the mascot stands on the box, left of the question (bird.js) */
 .bird{padding:0;border:0;background:none;cursor:pointer}
 body.solo .blank .hbird{display:block;position:absolute;left:22px;bottom:100%}
 .hint .bird{display:block;margin:0 auto 14px}
 body.over .box{border-color:var(--mute);background:var(--pick)} /* files are over the window */
+#earlier{margin-top:1px}#earlier .tab:not(:hover){color:var(--dim)}#earlier>.link{align-self:flex-start;padding:5px 10px;font-size:12px}
 .rrow .rname{flex:1}
 .rrow small{flex:none;font-size:11px;color:var(--mute)}
 .rrow.gone{cursor:default}.rrow.gone .rname{color:var(--dim)}
@@ -504,7 +510,7 @@ input.val::-webkit-inner-spin-button,input.val::-webkit-outer-spin-button{-webki
 .plan:hover,.plan:focus-visible{background:var(--hover)}
 @container (max-width:520px){.plan{grid-template-columns:minmax(0,1fr) auto;gap:2px 14px}.pb{grid-area:2/1/3/3}}
 /* the page bar belongs to the PDF, and so does the filled row of the open one */
-#docBody:has(>:is(#calMain,.wview,#makeMain,#handMain):not([hidden])) #zoom{display:none}
+#docBody:has(>:is(#calMain,.wview,#handMain):not([hidden])) #zoom{display:none}
 #nav:has(:is([data-v=cal],[data-v=ex],[data-v=time],[data-v=hist]).on) .tab.on:not(:hover){background:none}
 .pd,.pl{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
 .pb{overflow-wrap:anywhere}
@@ -606,7 +612,7 @@ dialog.planpop textarea{margin:5px 0 16px;padding:10px 12px;border:0;border-radi
 dialog.pop #notesSet .nh+.rnote{margin:0 0 8px;font-size:11px}.nsaved{font-size:11px;color:var(--dim)}
 
 /* ---- designs: the editor (the pages themselves are in make.css) */
-#makeMain{position:absolute;inset:0;z-index:20;overflow:auto;background:var(--base);display:flex;flex-direction:column}
+#makeMain{position:relative;z-index:20;min-height:0;overflow:auto;background:var(--base);display:flex;flex-direction:column}
 .popmsg{margin:4px 0 14px;color:var(--dim)}
 .popmsg b{color:var(--fg)}
 .fshape{display:inline-block;flex:none;border:1px solid currentColor;border-radius:3px;opacity:.7}

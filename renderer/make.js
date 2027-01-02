@@ -6,7 +6,7 @@ import { FORMATS, PLAIN, LAYOUTS, pageHTML, pageList } from './make-layouts.js';
 import { STARTS, STYLES, FONTS, SLOT, IMG_FILE, startEls, typeOf } from './make-free.js';
 import { createDesign } from '../src/design.js';
 import { createCanvas, describe } from './make-canvas.js';
-import { ask, dropdown, exportPop, icon, menu, toast } from './ui.js';
+import { ask, dropdown, exportPop, icon, keyOf, menu, toast } from './ui.js';
 import { pickColour, closeColour } from './colour-pick.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -37,7 +37,7 @@ export const DEFAULT_RULES = `# Design rules
 `;
 // talk = the chat beside the design: { box(), say(text, note), busy(id), picked(words) }. onList(): the designs or the work folder changed;
 // onGone(id): a design was deleted, or its folder was closed; onEdit(o): one changed; onLayout(): it got its first page, or lost its last
-export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {}, onLayout = () => {}, onOpen = () => {}, onList = () => {}, onGone = () => {}, onEdit = () => {} }) {
+export function createMaker({ main, panel, exportBtn, talk, front = () => true, setPanel = () => {}, onLayout = () => {}, onOpen = () => {}, onList = () => {}, onGone = () => {}, onEdit = () => {} }) {
   let list = [], work = null, cur = null, on = false, styling = false, tgt = 'ink'; // styling: the Edit panel is showing; tgt: the colour being picked
   let picking = null;              // the add-page screen in an open design: { start, brief }
   const open = new Map(); // id -> { id, design, sel, folder, hand, pics }
@@ -113,7 +113,7 @@ export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {},
   const canvasNow = () => { const d = cur?.design.data, page = d?.pages[cur.sel]; return on && cur?.live && page?.layout === 'free' && !picking ? { design: cur.design, data: seen(cur), F: FORMATS[d.format], page, n: cur.sel + 1 } : null; };
   function changePage(ops) { if (!ops) { paint(); return true; } try { cur.design.edit(cur.sel + 1, ops); return true; } catch (err) { paint(); flash(err.message); return false; } }
   const canvas = createCanvas(main, {
-    now: canvasNow, change: changePage,
+    now: canvasNow, front, change: changePage,
     pickImage: then => pickFile(async f => { const o = cur, p = await readImage(f); if (p) then(await addPicture(o, f.name, p.bytes, p.url)); }),
     ask: () => { setPanel('chat'); talk.box().focus(); }, pageTools: () => pageTools(),
     onSelect: els => talk.picked(!els.length ? '' : els.length === 1 ? `Picked: ${describe(els[0])}` : `Picked: ${els.length} things`),
@@ -417,7 +417,7 @@ export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {},
     if (canvasNow()) useFree(f, on); else useFixed(f);
   });
   addEventListener('paste', e => {
-    if (!canvasNow() || document.activeElement?.closest('input,textarea,[contenteditable],dialog')) return;
+    if (!canvasNow() || !front() || document.activeElement?.closest('input,textarea,[contenteditable],dialog')) return;
     const f = [...e.clipboardData.files].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); return useFree(new File([f], IMG_FILE.test(f.name) ? f.name : 'pasted.png', { type: f.type })); }
     if (canvas.pasteText(e.clipboardData.getData('text/plain'))) e.preventDefault();
   });
@@ -507,8 +507,8 @@ export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {},
   };
 
   return {
-    // on = a design is what the page shows now
-    show(v) { on = v; paint(); },
+    // on = a design is on screen now, alone or beside a PDF. front() = it is the one the keys are for
+    show(v) { if (v === on) return; on = v; paint(); },
     load, create, byHand, addPage, where,
     get: id => open.get(id),
     open: o => openDesign(o), // null = none
@@ -522,7 +522,7 @@ export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {},
     async tool(key, name, args) { const o = await load(key); if (!o) throw new Error('That design is not here any more'); if (!Object.hasOwn(TOOLS, name)) throw new Error(`${name} is not a design tool`); return TOOLS[name](o, args ?? {}); },
     key(e) { // when you are not typing: Ctrl+Z / Ctrl+Y undo and redo the design, the rest acts on what is picked
       if (!cur || e.target.closest('[data-f],[contenteditable],input,textarea,select,dialog')) return;
-      const k = e.key.toLowerCase();
+      const k = keyOf(e);
       if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); return k === 'y' || e.shiftKey ? cur.design.redo() : cur.design.undo(); }
       if (canvasNow() && canvas.key(e)) return e.preventDefault();
       if ((k === 'pagedown' || k === 'pageup') && cur.design.data.pages.length) { e.preventDefault(); picking = null; canvas.clear(); cur.sel = Math.max(0, Math.min(cur.design.data.pages.length - 1, cur.sel + (k === 'pagedown' ? 1 : -1))); paint(); }
