@@ -444,7 +444,7 @@ export function createMaker({ main, panel, exportBtn, bar, talk, setPanel = () =
   const writeOut = (o, type, nums, ask) => { const d = o.design.data, F = FORMATS[d.format], all = pagesHTML(o); nums ??= all.map((_, i) => i + 1); return bb.exportDesign(d.name, nums.map(i => all[i - 1]), F.w, F.h, type, ask ? null : o.id, nums); };
   async function exportAs(o, { type, pages, ask }) {
     const left = pages.filter(i => { const p = o.design.data.pages[i - 1]; return p?.layout === 'free' && p.els.some(e => e.ph || e.src === SLOT); }); exportBtn.disabled = true;
-    try { const out = await writeOut(o, type, pages, ask); if (out) { toast((o.folder && !ask ? `Saved ${out.length === 1 ? out[0] : out.length + ' images in output'}.` : 'Saved.') + (left.length ? ` ${left.length > 1 ? `Pages ${left.join(', ')} still have` : `Page ${left[0]} still has`} sample words or empty image spots, which are left out.` : '')); refresh(); } } catch (err) { flash(why(err)); }
+    try { const out = await writeOut(o, type, pages, ask); if (out) { toast((o.folder && !ask ? `Saved ${out.length === 1 ? out[0] : out.length + ' images in output'}.` : 'Saved.') + (left.length ? ` ${left.length > 1 ? `Pages ${left.join(', ')} still have` : `Page ${left[0]} still has`} sample words or empty image spots, which are left out.` : ''), left.length ? 'warn' : false); refresh(); } } catch (err) { flash(why(err)); }
     exportBtn.disabled = !cur?.design.data.pages.length;
   }
 

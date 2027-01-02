@@ -183,7 +183,7 @@ function rightPanel() {
 // solo = the chat has the whole window (no file on screen, or a design with no pages yet); wide = a view with no chat
 function shape() {
   const solo = view === 'files' && (!kind() || onDesign() && maker.solo); if (solo && panel !== 'chat') setPanel('chat');
-  document.body.classList.toggle('solo', solo); document.body.classList.toggle('wide', ['hand', 'ex', 'time', 'hist'].includes(view) || view === 'brain' && brain.wide); keysUI();
+  document.body.classList.toggle('solo', solo); document.body.classList.toggle('wide', ['hand', 'ex', 'time', 'hist'].includes(view) || view === 'brain' && brain.wide || view === 'cal' && planner.shut); keysUI();
 }
 // take a file out of the chat. The file itself, its lines and its other chats stay
 function close(key) {
@@ -237,7 +237,7 @@ $('wtree').onclick = async e => {
   if (a === 'pick') return $('openDir').click(); if (a === 'showdir') return bb.showFile();
   if (a === 'closedir') return closeWork();
   if (!r) return; const { rel, kind, id } = r.dataset;
-  if (a === 'mention') { if (document.body.classList.contains('wide')) setView('files'); setPanel('chat'); return mentionIn(view === 'cal' ? planner.chat.box : guest ? BN.now.ui.box : NB.now.ui.box, rel); }
+  if (a === 'mention') { if (view === 'cal') planner.openChat(); if (document.body.classList.contains('wide')) setView('files'); setPanel('chat'); return mentionIn(view === 'cal' ? planner.chat.box : guest ? BN.now.ui.box : NB.now.ui.box, rel); }
   if (kind === 'dir') { toggleDir(wOpen, rel); return renderTree(); }
   const title = r.querySelector('span').textContent;
   if (kind === 'design') return a === 'del' ? maker.remove({ id, name: title, file: rel }) : openDesign(id, title);
@@ -418,7 +418,7 @@ bb.zoom(Math.min(1.6, Math.max(0.7, +localStorage.getItem('bb-zoom') || 1)));
 addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey, k = keyOf(e), t = cur(), stop = () => e.preventDefault(), des = onDesign(), c = NB.now;
   if (mod && !e.altKey) {
-    if (view === 'cal' && k === 'n') return stop(), planner.chat.el.querySelector('[data-a="new"]').click();
+    if (view === 'cal' && k === 'n') return stop(), planner.openChat(), planner.chat.el.querySelector('[data-a="new"]').click();
     if (view === 'brain' && k === 'n' && BN.now && !brain.wide) return stop(), BN.now.ui.el.querySelector('[data-a="new"]').click();
     if (k === 'k') return stop(), setView('hist'), past.find();
     if (k === 'n') return stop(), startChat();
@@ -613,7 +613,7 @@ if (localStorage.getItem('bb-fold')) foldSide(true);
 let folded = false; // by us, not by you: a wide window opens it again
 let wasWide = innerWidth > NARROW; addEventListener('resize', () => { const wide = innerWidth > NARROW; if (wasWide && !wide) roomy(); if (wide && !wasWide && folded && onDesign()) foldSide(false); if (wide) folded = false; wasWide = wide; });
 // Calendar: the year, a countdown and the plans, with its own chat; the sidebar keeps the files
-const planner = createPlanner({ main: $('calMain'), chatBox: $('chat'), settings: () => openAiSettings('ai'), more: () => adds(() => planner.chat.box), files: { find_files: a => FILES.find_files(null, a), read_file: a => FILES.read_file(null, a), brain_info: () => brain.info(), add_to_brain: a => brain.addTo(a), make_quiz: a => planSet('quiz', a), make_cards: a => planSet('cards', a) } });
+const planner = createPlanner({ main: $('calMain'), chatBox: $('chat'), settings: () => openAiSettings('ai'), onChat: () => layoutNow(), more: () => adds(() => planner.chat.box), files: { find_files: a => FILES.find_files(null, a), read_file: a => FILES.read_file(null, a), brain_info: () => brain.info(), add_to_brain: a => brain.addTo(a), make_quiz: a => planSet('quiz', a), make_cards: a => planSet('cards', a) } });
 // the chats. One with no file on screen has the whole window, and an empty one is the start page
 const begin = (en, th) => () => { const b = NB.now.ui.box; b.value = bbPrefs.now.lang === 'th' ? th : en; b.focus(); b.selectionStart = b.value.length; };
 // + Add a file: any file moves into the work folder. A PDF or a design opens in the chat, anything else is mentioned in the message. With no folder open, that is asked first
@@ -637,7 +637,7 @@ const LINKS = [
 const saveChats = () => Promise.all([NB.flush(), BN.flush()]);
 function linkTo(btn, box) {
   menu(btn, LINKS.map(([ico, name], v) => ({ v, name, icon: ico })), async v => {
-    const [ico, , word, titles] = LINKS[v], l = await titles(); if (!l.length) return toast('Nothing there yet');
+    const [ico, , word, titles] = LINKS[v], l = await titles(); if (!l.length) return toast('Nothing there yet', 'warn');
     const day = d => d.toLocaleDateString(bbPrefs.now.lang === 'th' ? 'th-TH' : 'en-GB', { day: 'numeric', month: 'short' });
     menu(btn, l.map(([t, d], i) => ({ v: i, name: named(d ? `${t}, ${day(d)}` : t), icon: ico })), i => putIn(box, `@${word} ${quoted(l[i][0])}`));
   });
@@ -714,11 +714,11 @@ const timer = createTimer({ main: $('timeMain'), badge: $('tmLeft') });
 // a past chat, opened with its files
 const past = createHistory({ flush: () => Promise.all([NB.flush(), BN.flush()]), main: $('histMain'), drop: async l => {
   const ids = l.filter(h => !h.plan && (h.brain ? BN : NB).forget(h.id)).map(h => h.id), cal = l.filter(h => h.plan).map(h => h.cid); if (ids.includes(guest)) guest = null;
-  await bb.dropChats(ids); const n = ids.length + (cal.length ? await planner.dropChats(cal) : 0); if (n < l.length) toast('A chat the AI is still answering was kept.');
+  await bb.dropChats(ids); const n = ids.length + (cal.length ? await planner.dropChats(cal) : 0); if (n < l.length) toast('A chat the AI is still answering was kept.', 'warn');
 }, open: async h => {
-  if (h.plan) { if (!await planner.pick(h.cid)) return toast('The AI is still answering there. Try again when it is done.'); return setView('cal'); }
-  if (h.brain) { if (await brain.openChat(h)) return setPanel('chat'); toast('Its module is not in the open folder, so the chat opens by itself.'); }
-  setView('files'); if (!await NB.pick(h.id)) toast('That chat is not here any more.', true); setPanel('chat');
+  if (h.plan) { if (!await planner.pick(h.cid)) return toast('The AI is still answering there. Try again when it is done.', 'warn'); planner.openChat(); return setView('cal'); }
+  if (h.brain) { if (await brain.openChat(h)) return setPanel('chat'); toast('Its module is not in the open folder, so the chat opens by itself.', 'warn'); }
+  setView('files'); if (!await NB.pick(h.id)) toast('That chat is not here any more.', 'warn'); setPanel('chat');
 }, go: async x => { // something the search found
   if (x.kind === 'plan') { setView('cal'); return planner.openPlan(x.id); } if (x.kind === 'set') { setView('ex'); return exercises.open(x.id); }
   if (x.kind === 'topic') { setView('brain'); return x.t ? brain.openTopic(x.m, x.t) : brain.focus(x.m); } if (x.kind === 'design') { setView('files'); return openDesign(x.id, x.title); }

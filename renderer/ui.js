@@ -52,13 +52,14 @@ addEventListener('pointerdown', hideTip, true);
 addEventListener('keydown', hideTip, true);
 addEventListener('blur', hideTip);
 
-// a short note at the bottom of the window; bad = red (something failed). It goes after 6 s or on click.
+// a short note at the bottom of the window: Notification, or with bad = true Error (something failed, red), with bad = 'warn' Caution (yellow). It goes after 6 s or on click.
 let toastT = 0;
 export function toast(text, bad = false) {
   let t = document.querySelector('.toast');
   if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.onclick = () => t.remove(); }
   (document.querySelector('dialog[open]') || document.body).append(t);
-  t.textContent = text; t.classList.toggle('bad', bad);
+  const warn = bad === 'warn', is = document.createElement('b'), says = document.createElement('span'); is.textContent = warn ? 'Caution:' : bad ? 'Error:' : 'Notification:'; says.textContent = text;
+  t.replaceChildren(is, ' ', says); t.classList.toggle('bad', !!bad && !warn); t.classList.toggle('warn', warn);
   clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 6000);
 }
 

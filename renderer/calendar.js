@@ -16,8 +16,9 @@ const LONG = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
 const away = n => n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n > 0 ? `in ${n} days` : n === -1 ? 'Yesterday' : `${-n} days ago`;
 
 // more = what + offers in every chat
-export function createPlanner({ main, chatBox, settings, files, more }) {
-  const plans = [];
+export function createPlanner({ main, chatBox, settings, files, more, onChat = () => {} }) {
+  const plans = []; let shut = localStorage.getItem('bb-cal-chat') === '0'; // shut = the chat is closed and the Calendar has the whole width
+  function openChat(v = true) { if (shut === !v) return; shut = !v; localStorage.setItem('bb-cal-chat', v ? '1' : '0'); paint(); onChat(); }
   // nothing is written before the saved plans are read: a failed read must never end in an empty file
   const ready = bb.plans().then(l => { plans.push(...l.flatMap(p => { try { return [{ id: p.id, ...checkPlan(p) }]; } catch { return []; } })); paint(); });
   let on = false, today = '', next = null, pastOpen = false, only = localStorage.getItem('bb-cal') ?? ''; if (!Object.hasOwn(KINDS, only)) only = ''; // only = the one type on show
@@ -56,7 +57,7 @@ export function createPlanner({ main, chatBox, settings, files, more }) {
         return `<button tabindex="-1" data-day="${c.day}"${!w && d % 2 ? ` data-w="${fmt(c.day, { weekday: 'short' })}"` : ''} class="${c.plans.length ? 'has' : ''}${c.day === today ? ' now' : ''}"${c.plans.length ? ` style="${fill(kindsOf(c.plans))}"` : ''} title="${esc(t)}" aria-label="${esc(t)}"></button>`;
       }).join('')}</div>`;
     });
-    box.innerHTML = `<div class="chd"><div class="cdown">${next ? `<h1 role="timer"></h1><p><span>until</span> <span class="pt">${esc(next.p.title)}</span></p>` : '<h1>Nothing planned yet</h1><p>Click a day, or ask in the chat</p>'}</div>${plans.length ? SELECT : ''}<button type="button" class="btn" data-a="new">${icon('plus')}New plan</button></div>
+    box.innerHTML = `<div class="chd"><div class="cdown">${next ? `<h1 role="timer"></h1><p><span>until</span> <span class="pt">${esc(next.p.title)}</span></p>` : `<h1>Nothing planned yet</h1><p>${shut ? 'Click a day to add one' : 'Click a day, or ask in the chat'}</p>`}</div><button type="button" class="btn selb" data-a="chat">${icon('chat')}<span>${shut ? 'Open chat' : 'Close chat'}</span></button>${plans.length ? SELECT : ''}<button type="button" class="btn" data-a="new">${icon('plus')}New plan</button></div>
       ${plans.length ? `<div class="btabs kfil" role="tablist" aria-label="Type">${[['', 'All'], ...Object.entries(KINDS).filter(([k]) => k === only || plans.some(p => p.kind === k)).map(([k, [n]]) => [k, n])].map(([k, n]) => `<button type="button" role="tab" aria-selected="${k === only}" data-k="${k}">${k ? dot(k) : ''}<span>${n}</span><small>${k ? plans.filter(p => p.kind === k).length : plans.length}</small></button>`).join('')}</div>` : ''}
       <div class="yearw"><div class="year">${weeks.join('')}</div></div>
       <div class="plans">${s.coming.map(row).join('')}</div>${s.past.length ? `<details class="plans"${pastOpen ? ' open' : ''}><summary>${icon('next')}<span>Past</span></summary>${s.past.map(row).join('')}</details>` : ''}`;
@@ -204,6 +205,7 @@ export function createPlanner({ main, chatBox, settings, files, more }) {
   main.addEventListener('click', e => {
     const day = e.target.closest('[data-day]')?.dataset.day, id = e.target.closest('.plan')?.dataset.id;
     const k = e.target.closest('.kfil [data-k]')?.dataset.k; if (k !== undefined) { only = k; localStorage.setItem('bb-cal', k); paint(); return box.querySelector(`.kfil [data-k="${k}"]`).focus(); }
+    if (e.target.closest('[data-a="chat"]')) { openChat(shut); return box.querySelector('[data-a="chat"]').focus(); }
     if (e.target.closest('[data-a="new"]')) edit(); else if (day) edit(null, day); else if (id) edit(plans[find(id)]);
   });
 
@@ -240,6 +242,7 @@ export function createPlanner({ main, chatBox, settings, files, more }) {
     // past chats, deleted from History; one that is being answered stays -> how many are gone
     async dropChats(ids) { await loaded; const n = chats.length; await bb.binPut(chats.filter(c => ids.includes(c.cid) && c !== turn).map(c => ({ kind: 'calchat', title: c.title, data: c }))); chats = chats.filter(c => !ids.includes(c.cid) || c === turn); if (!now()) open(null); else chat.setHist(chats, cid); clearTimeout(saveT); await bb.saveState(PLAN_KEY, { lines: [], chats, cid }); return n - chats.length; },
     // from the recycle bin
+    openChat, get shut() { return shut; },
     async putBack(p) { await ready; if (!plans.some(x => x.id === p.id)) plans.push({ id: p.id, ...checkPlan(p) }); await done(); },
     async putBackChat(c) { await loaded; if (!chats.some(x => x.cid === c.cid)) chats.push(c); chats.sort((a, b) => a.at - b.at); chat.setHist(chats, cid); await bb.saveState(PLAN_KEY, { lines: [], chats, cid }); },
     async openPlan(id) { await ready; const p = plans.find(p => p.id === id); if (p) edit(p); return !!p; },

@@ -111,7 +111,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   const paintPics = () => { tray.innerHTML = picsHTML(pics.map(p => p.small), true); };
   async function addPics(files) {
     for (const f of files) {
-      if (pics.length >= MAX_PICS) { toast(`${MAX_PICS} pictures at a time`, true); break; }
+      if (pics.length >= MAX_PICS) { toast(`${MAX_PICS} pictures at a time`, 'warn'); break; }
       let im; try { im = await createImageBitmap(f); } catch { toast('That picture cannot be read', true); continue; }
       pics.push({ data: jpeg(im, 1568, 0.9).split(',')[1], small: jpeg(im, 240, 0.8) }); im.close();
     }

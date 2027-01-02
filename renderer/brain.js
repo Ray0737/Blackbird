@@ -79,7 +79,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   function grow(m, up, part) { fold(m, false); if (up) fold(up, false); adding = { m, up, part, text: '' }; paint(); page.querySelector('#bnew')?.focus(); }
   function growEnd() { if (!adding) return; adding = null; page.querySelector('.bnew')?.remove(); was = ''; lines(); }
   async function growAdd() {
-    const a = adding, M = modOf(a.m), title = a.text.replace(/\s+/g, ' ').trim(); if (!title || !M) return growEnd(); let l; try { l = checkTopics([{ title, part: a.part }], M.topics); } catch { return toast('This topic is there already.', true); }
+    const a = adding, M = modOf(a.m), title = a.text.replace(/\s+/g, ' ').trim(); if (!title || !M) return growEnd(); let l; try { l = checkTopics([{ title, part: a.part }], M.topics); } catch { return toast('This topic is there already.', 'warn'); }
     a.text = ''; try { for (const id of await bb.brainAdd(a.m, l, a.up)) fresh.add(id); } catch (e) { a.text = title; return bad(e); } await load(); paint(); page.querySelector('#bnew')?.scrollIntoView({ block: 'nearest' });
   }
   // its place on the map, with its drop down open
@@ -87,10 +87,12 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     await saveNote(); tab = 'map'; if (at.m !== id || at.t !== (tid ?? null)) at = { m: id, t: tid ?? null, chat: false, page: false }; else at.page = false;
     if (tid) fold(id, false); for (let t = topic(); t?.up; t = here().topics.find(x => x.id === t.up)) fold(t.up, false); paint(); const b = reveal(); if (b) drop(b);
   }
+  // nothing is picked on the map any more: after Esc, a click beside the titles, or a click on a title (which has its menu then)
+  function letGo() { if (!at.m || at.page || linking || tab !== 'map') return; at = { m: null, t: null, chat: false, page: false }; for (const b of page.querySelectorAll('.bnode.on')) b.classList.remove('on'); lines(); paintSide(); }
   const nodeOf = (m, t) => page.querySelector(`.bnode[data-m="${m}"]${t ? `[data-t="${CSS.escape(t)}"]` : ':not([data-t])'}`);
   function reveal() { const b = nodeOf(at.m, at.t); b?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); return b; }
   const mark = async (id, t) => { if (id === FILES) return; const m = modOf(id), i = m?.topics.findIndex(x => x.id === t.id) ?? -1; if (i < 0) return; m.topics[i] = t; try { await bb.brainMark(id, t); } catch (e) { bad(e); } };
-  const say = s => { const c = chats.now; if (!c) return false; if (!c.ui.say(s)) { toast('The AI is still answering. Try again when it is done.'); return false; } paint(); return true; };
+  const say = s => { const c = chats.now; if (!c) return false; if (!c.ui.say(s)) { toast('The AI is still answering. Try again when it is done.', 'warn'); return false; } paint(); return true; };
   const writeLesson = () => say(askOf(here()).lesson(topic().title));
   const busy = () => !!chats.now?.turn;
 
@@ -127,7 +129,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     const up = top ? m ? named(m, top).id : '' : '', id = m?.id ?? await bb.brainNew({ name, src: null, lang: lang(), topics: [] }); if (l.length) for (const t of await bb.brainAdd(id, up ? l.map(t => ({ ...t, part: '' })) : l, up)) fresh.add(t); fold(id, false); if (up) fold(up, false); await load(); paint(); return { module: m?.name ?? name, added: l.map(t => t.title) };
   }
   async function newTopic() {
-    await load(); if (!place?.ok) return toast('Set up your Brain first: open Brain in the sidebar.');
+    await load(); if (!place?.ok) return toast('Set up your Brain first: open Brain in the sidebar.', 'warn');
     const d = document.createElement('dialog'), had = mods, pick = (on && modOf(at.m) && at.m !== FILES ? at.m : mods[0]?.id) ?? ''; d.className = 'pop planpop'; d.setAttribute('aria-label', 'New topic');
     const opt = (v, n, c) => `<label><input type="radio" name="mod" value="${v}"${v === pick ? ' checked' : ''}><i class="kdot" style="background:${c}"></i><span>${n}</span></label>`;
     d.innerHTML = `<form method="dialog"><div class="phead"><input name="title" maxlength="120" placeholder="What is it?" aria-label="Title" autocomplete="off"><button class="btn ghost sq" type="button" data-a="no" aria-label="Close">${icon('x')}</button></div>
@@ -305,7 +307,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   async function act(b) {
     const { m, t } = b.dataset, M = here(); if (['tab', 'addfiles', 'pdf', 'folder'].includes(b.dataset.b)) unselect();
     switch (b.dataset.b) {
-      case 'home': return home(); case 'map': at.page = false; await saveNote(); paint(true); return reveal(); case 'sfold': if (!openSide.delete(m)) openSide.add(m); return paintSide(); case 'at': if (!t && tab === 'map' && at.m === m && !at.t && !at.page && openSide.delete(m)) return paintSide(); openSide.add(m); return focus(m, t); case 'drop': return drop(b); case 'sug': return linking ? null : sugMenu(b); case 'topic': return openTopic(m, t);
+      case 'home': return home(); case 'map': at.page = false; await saveNote(); paint(true); return reveal(); case 'sfold': if (!openSide.delete(m)) openSide.add(m); return paintSide(); case 'at': if (!t && tab === 'map' && at.m === m && !at.t && !at.page && openSide.delete(m)) return paintSide(); openSide.add(m); return focus(m, t); case 'drop': letGo(); return drop(b); case 'sug': return linking ? null : sugMenu(b); case 'topic': return openTopic(m, t);
       case 'grow': return grow(m, t ?? '', b.dataset.part ?? ''); case 'growai': { const a = adding; growEnd(); return explore(a.m, a.up || undefined); }
       case 'big': big = !big; paint(true); reveal(); return page.querySelector('[data-b="big"]').focus({ preventScroll: true });
       case 'fold': fold(t, !folds.has(t)); return paint();
@@ -346,7 +348,8 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     e.preventDefault(); if (e.target.matches('.bset')) { const { working } = first, l = titles(); try { await bb.brainUse(); if (working.trim()) await bb.setHandoff({ working }); } catch (e) { return bad(e); } first = { working: '', title: '', draft: '' }; await load(); for (const name of l.slice(1)) if (!mods.some(m => m.name.toLowerCase() === name.toLowerCase())) await bb.brainNew({ name, src: null, lang: lang(), topics: [] }).catch(bad); if (l.length > 1) await load(); paint(true); return l.length ? begin(l[0]) : page.querySelector('.badd input')?.focus(); }
     const i = e.target.querySelector('input'), v = i.value.trim(); if (!v) return i.focus(); i.value = ''; begin(v);
   });
-  document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !on || e.defaultPrevented || e.target.closest?.('textarea,dialog')) return; if (linking) { linking = null; paint(); } else if (big) { big = false; paint(true); reveal(); } });
+  document.addEventListener('click', e => { if (on && e.target.isConnected && !e.target.closest('.bnode,.ddmenu,dialog') && !side.contains(e.target)) letGo(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && on && !e.target.closest?.('textarea,dialog')) letGo(); if (e.key !== 'Escape' || !on || e.defaultPrevented || e.target.closest?.('textarea,dialog')) return; if (linking) { linking = null; paint(); } else if (big) { big = false; paint(true); reveal(); } });
 
 
   return {

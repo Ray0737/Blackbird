@@ -324,7 +324,7 @@ try {
   await w.click('#chat .chatw:not([hidden]) .err .btn'); assert.ok(await w.isVisible('#aiSet'), 'the fix button opens AI settings'); await w.keyboard.press('Escape');
   // a failure with no message of its own shows as a red note at the bottom
   await w.evaluate(() => { Promise.reject(new Error('Disk full')); }); await w.waitForSelector('.toast.bad');
-  assert.strictEqual(await w.textContent('.toast'), 'Disk full'); await w.click('.toast'); errs.length = 0;
+  assert.strictEqual(await w.textContent('.toast'), 'Error: Disk full'); await w.click('.toast'); errs.length = 0;
   // start page: closing the last PDF shows it under Recent, and a click opens it again
   await w.keyboard.press('Control+w'); await w.click('#newChat'); assert.strictEqual(await w.locator('#openList .tab').count(), 0);
   assert.strictEqual(await w.textContent('.ask:visible'), 'What are we working on?', 'no PDF: the start page is a chat'); await w.screenshot({ path: join(shots, 'blackbird-nodoc.png') });
