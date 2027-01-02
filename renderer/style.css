@@ -705,7 +705,7 @@ dialog.pop textarea#rulesT{min-height:150px}dialog.pop textarea#edText{margin-bo
 .th.on .tbox{outline:2px solid var(--fg)}
 .tin,.fin{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .fin{pointer-events:auto}
-.thadd{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-left:22px}
+.thadd{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-left:22px}.thadd .btn{flex:1;justify-content:center} /* as wide as the pages above it */
 .stage{flex:1;min-width:0;overflow:auto;padding:20px 20px 60px;display:flex;flex-direction:column;align-items:safe center;gap:12px}
 .frame,.pframe{position:relative;width:calc(min(100%,(100vh - 184px) * var(--ar,1.78)) * var(--z,1));overflow:hidden;border-radius:4px;flex:none}
 .stage.pages{gap:32px}
