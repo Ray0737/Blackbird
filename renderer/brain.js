@@ -32,8 +32,8 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   const last = () => { try { return JSON.parse(localStorage.getItem(LAST)); } catch { return null; } };
   const askOf = m => ASKS[m.lang] ?? ASKS.en;
 
-  main.innerHTML = '<div class="mbar bbar"></div><div class="cal brain"><div class="bpage"></div><section class="kx" hidden></section></div>';
-  const bar = main.querySelector('.bbar'), view = main.querySelector('.cal'), page = main.querySelector('.bpage'), cx = main.querySelector('.kx');
+  main.innerHTML = '<div class="mbar bbar"></div><div class="cal brain"><header class="bhd"><h1></h1><div class="btabs" role="tablist"></div></header><div class="bpage"></div><section class="kx" hidden></section></div>';
+  const bar = main.querySelector('.bbar'), hd = main.querySelector('.bhd'), view = main.querySelector('.cal'), page = main.querySelector('.bpage'), cx = main.querySelector('.kx');
   const shared = createContextPage(cx, { onLink: x => link(x), onAdd: () => addFiles(true) });
   bb.onNotes(async () => { if (!on) return; ctx = await bb.ctx(); paint(); });
 
@@ -113,11 +113,11 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   const busyAt = (m, t) => [...runs.values()].some(r => r.m === m && r.t === t);
   const titles = () => [...new Set(first.title.split('\n').map(l => l.replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean))].slice(0, 10), firstNames = () => titles().join(', ') || 'Physics M.5';
   // the first page: what goes where, before anything is written
-  const startHTML = () => `<form class="bset"><header class="kxh"><div><h1>Set up your Brain</h1><p>Nothing is written before you press Start.</p></div></header>
+  const startHTML = () => `<form class="bset">
       <div class="brow bwhere"><div class="fld"><h2>Folder</h2><p>${place ? `<span class="pt">${esc(place.path)}</span>` : 'No folder chosen'}</p></div><button type="button" class="btn" data-b="folder">${place ? 'Choose another folder' : 'Choose a folder'}</button></div>
       ${handFields({ working: first.working || ctx.handoff.working }, 1)}${row('Learn first', 'One title on each line.', `<textarea class="bfill" id="bfirst" data-s="title" rows="3" maxlength="800" placeholder="Physics M.5&#10;Python&#10;Linear algebra" spellcheck="false">${esc(first.title)}</textarea>`, 'bfirst')}
       ${row('What it makes', '', `<ul class="blist"><li>${icon('notes')}<span class="pt">HANDOFF.md</span><small>What every AI reads first</small></li><li>${icon('open')}<span class="pt">context</span><small>One page for each file</small></li><li>${icon('open')}<span class="pt" data-titles>${esc(firstNames())}</span><small>Topics and your notes</small></li></ul>`)}
-      <div class="brow end"><button class="btn primary"${place ? '' : ' disabled'}>Start</button>${place ? '' : '<p>Choose a folder to start</p>'}</div></form>`;
+      <div class="brow end"><button class="btn primary"${place ? '' : ' disabled'}>Start</button><p>${place ? 'Nothing is written before you press Start.' : 'Choose a folder to start'}</p></div></form>`;
   function mapHTML() {
     if (!place?.ok) return startHTML();
     const due = reviewOf(mods, now())[0], next = due ?? nextOf(mods, last(), now()), all = mods.map(m => tally(m, now())), sum = k => all.reduce((n, x) => n + x[k], 0), L = linking && ctx.list.find(x => x.key === linking);
@@ -153,8 +153,8 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   let was = '';
   function paint(top = false) {
     if (!on) return; const m = here(), t = topic(), full = !(at.page && t);
-    const tabs = `<div class="btabs" role="tablist">${[['map', 'Map'], ['hand', 'Handoff'], ['files', 'Files']].map(([k, n]) => `<button type="button" role="tab" aria-selected="${tab === k}" data-b="tab" data-v="${k}">${n}</button>`).join('')}</div>`;
-    bar.innerHTML = full ? `${tabs}${at.chat && m && tab === 'map' ? `<i class="bsp"></i>${crumbs(...(t ? [[m.name, null, m.id === FILES], [t.title]] : [[m.name]]))}` : ''}<span class="grow"></span>${at.chat ? `<button type="button" class="btn ghost" data-b="home">${icon('x')}Close the chat</button>` : ''}`
+    hd.hidden = !full; hd.firstChild.textContent = place?.ok ? 'Brain' : 'Set up your Brain'; hd.lastChild.innerHTML = [['map', 'Map'], ['hand', 'Handoff'], ['files', 'Files']].map(([k, n]) => `<button type="button" role="tab" aria-selected="${tab === k}" data-b="tab" data-v="${k}">${n}</button>`).join('');
+    bar.innerHTML = full ? `${at.chat && m && tab === 'map' ? `${crumbs(...(t ? [[m.name, null, m.id === FILES], [t.title]] : [[m.name]]))}` : ''}<span class="grow"></span>${at.chat ? `<button type="button" class="btn ghost" data-b="home">${icon('x')}Close the chat</button>` : ''}`
       : `${crumbs(['Brain', 'map', true], [m.name, 'map'], [t.title])}<span class="grow"></span>${readLesson(text.lesson).body ? '<button type="button" class="btn ghost" data-b="quiz">Quiz me</button><button type="button" class="btn ghost" data-b="cards">Flashcards</button>' : ''}<button type="button" class="btn ghost sq" data-b="menu" title="More" aria-label="More" aria-haspopup="menu">${icon('dots')}</button>`;
     const html = full ? mapHTML() : topicHTML(m, t), typed = page.querySelector('.badd input')?.value, x = page.querySelector('.bmap')?.scrollLeft ?? mapX, f = page.contains(document.activeElement) ? document.activeElement.closest('.bnode,input,textarea') : null; // what you were typing, and where the map was, stay
     if (html !== was || top) {
@@ -230,7 +230,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     try { await bb.brainDrop(M.id); } catch (e) { bad(e); } return home();
   }
   const click = e => { const b = e.target.closest('[data-b]'); if (b) act(b); };
-  bar.addEventListener('click', click); side.addEventListener('click', click); side.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tab')) { e.preventDefault(); act(e.target); } });
+  bar.addEventListener('click', click); hd.addEventListener('click', click); side.addEventListener('click', click); side.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tab')) { e.preventDefault(); act(e.target); } });
   page.addEventListener('click', e => { const a = e.target.closest('.lesson a'); if (a) { e.preventDefault(); return bb.openLink(a.getAttribute('href')).catch(bad); } click(e); });
   page.addEventListener('input', e => { if (e.target.closest('.bset')) { first[e.target.dataset.s] = e.target.value; page.querySelector('[data-titles]').textContent = firstNames(); } });
   page.addEventListener('submit', async e => {

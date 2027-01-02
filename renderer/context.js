@@ -27,12 +27,12 @@ export function createContextPage(root, { onLink, onAdd }) {
   const flush = () => Promise.all([...wait.keys()].map(save));
   pane.addEventListener('input', e => { const b = e.target; if (!b.matches('textarea')) return; pane.querySelector('.nsaved').textContent = ''; clearTimeout(wait.get(b)); wait.set(b, setTimeout(() => save(b), 500)); });
   const own = x => OWN[x.kind] || !x.name, nameOf = x => OWN[x.kind] ?? (x.name || 'No name'), written = x => x.at && (x.text || x.working || x.decided || x.next || x.rest);
-  // the title and the line under it, and on the right the date or a button
-  const head = (title, mine, what, side) => `<header class="kxh"><div><h1${mine ? '' : ' class="pt"'}>${esc(title)}</h1><p>${what}</p></div>${side}</header>`;
+  // the name of the file, if it is one, and the line under it, and on the right the date or a button
+  const head = (title, mine, what, side) => `<header class="kxh"><div>${title ? `<h1${mine ? '' : ' class="pt"'}>${esc(title)}</h1>` : ''}<p>${what}</p></div>${side}</header>`;
   const byHTML = x => `<p class="kxb"><span class="nsaved" aria-live="polite"></span>${written(x) ? `<span>Last written by</span> <span class="${x.by === 'You' ? '' : 'pt'}">${esc(x.by || 'AI')}</span><span class="pt">, ${ago(x.at)}</span>` : '<span>Nobody has written here yet</span>'}</p>`;
-  const handHTML = h => head('Handoff', true, 'Every AI reads this before it answers.', byHTML(h)) + handFields(h)
+  const handHTML = h => head('', true, 'Every AI reads this before it answers.', byHTML(h)) + handFields(h)
     + row('Right now', 'From your Calendar, Exercises and map.', `<ul class="blist">${data.now.map(nowRow).join('')}</ul>`) + (h.rest ? row('Also in the file', '', `<p class="pt kxo">${esc(h.rest)}</p>`) : '');
-  const listHTML = () => head('Files', true, 'What the AI knows about each file.', data.ok ? `<button type="button" class="btn" data-add>${icon('plus')}Add files</button>` : '')
+  const listHTML = () => head('', true, 'What the AI knows about each file.', data.ok ? `<button type="button" class="btn" data-add>${icon('plus')}Add files</button>` : '')
     + (GROUPS.map(([n, k]) => { const l = data.list.filter(x => k.includes(x.kind)); return l.length ? `${n === 'Files' ? '' : `<h2>${n}</h2>`}<div class="kxl">${l.map(x => `<button type="button" class="kxi" data-k="${esc(x.key)}">${icon(ICONS[x.kind] ?? 'notes')}<div><span class="${own(x) ? '' : 'pt'}">${esc(nameOf(x))}</span>${gist(x.text) ? `<small class="pt">${esc(gist(x.text))}</small>` : '<small>No context yet</small>'}</div>${x.at ? `<time class="pt">${ago(x.at)}</time>` : ''}</button>`).join('')}</div>` : ''; }).join('') || '<p class="kxz">No files yet</p>');
   const fileHTML = x => head(nameOf(x), own(x), 'What the next AI needs to know.', byHTML(x))
     + row('Context', '', `<textarea class="bfill tall" id="cxText" data-key="${esc(x.key)}" rows="3" maxlength="${MAX}" spellcheck="false" placeholder="What it is:&#10;Done:&#10;Next:">${esc(x.text)}</textarea>`, 'cxText')
