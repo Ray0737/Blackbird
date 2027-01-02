@@ -173,7 +173,7 @@
     [/^(.+) is not in (.+): move it there first$/, (f, w) => `${f} ไม่ได้อยู่ใน ${w} ย้ายไปไว้ที่นั่นก่อน`],
     [/^(\d+) of (\d+) known$/, (a, b) => `รู้แล้ว ${a} จาก ${b}`], [/^Last quiz (\d+) of (\d+)$/, (a, b) => `ควิซล่าสุด ${a} จาก ${b}`], [/^Review on (.+)$/, d => `ทบทวน ${d}`],  
     [/^(\d+) questions?$/, n => `${n} ข้อ`], [/^(\d+) cards?$/, n => `${n} ใบ`], [/^(\d+) to review$/, n => `ต้องทบทวน ${n}`], [/^(\d+) cards? to review$/, n => `มี ${n} ใบให้ทบทวน`], [/^last (\d+) of (\d+)$/, (a, b) => `ล่าสุด ${a} จาก ${b}`], [/^best (\d+)(?: of (\d+))?$/, (a, b) => `ดีที่สุด ${a}${b ? ` จาก ${b}` : ''}`], [/^(\d+) of (\d+) right$/, (a, b) => `ถูก ${a} จาก ${b}`],
-    [/^Question (\d+)$/, n => `ข้อ ${n}`], [/^(\d+) of (\d+) answered$/, (a, b) => `ตอบแล้ว ${a} จาก ${b}`], [/^(\d+) left blank\. Press Submit again to finish\.$/, n => `ยังว่าง ${n} ข้อ กดส่งคำตอบอีกครั้งเพื่อจบ`],
+    [/^(\d+) of (\d+) answered$/, (a, b) => `ตอบแล้ว ${a} จาก ${b}`], [/^(\d+) left blank\. Press Submit again to finish\.$/, n => `ยังว่าง ${n} ข้อ กดส่งคำตอบอีกครั้งเพื่อจบ`],
     [/^(\d+) forgotten, they come back sooner\.$/, n => `ลืม ${n} ใบ จะกลับมาเร็วขึ้น`], [/^Round (\d+) of (\d+)$/, (a, b) => `รอบ ${a} จาก ${b}`], [/^Round (\d+) starts now\.$/, n => `เริ่มรอบ ${n} แล้ว`], [/^Rest for (\d+) minutes\.$/, n => `พัก ${n} นาที`], [/^(\d+) done today$/, n => `วันนี้เสร็จ ${n} รอบ`], [/^(Made a quiz|Made flashcards): (.+)$/, (a, s) => `${TH[a]}: ${s}`],
     [/^in (\d+) days$/, n => `อีก ${n} วัน`], [/^(\d+) days ago$/, n => `${n} วันก่อน`], [/^(\d+) of (\d+) done$/, (a, b) => `เสร็จ ${a} จาก ${b}`], [/^(\d+) days? (\d\d:\d\d:\d\d)$/, (n, t) => `${n} วัน ${t}`],
     [/^(.+ · )?(\d+) lines? · (.+)$/, (p = '', n, t) => `${p}${n} บรรทัด · ${t}`],
