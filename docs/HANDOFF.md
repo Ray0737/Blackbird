@@ -1,8 +1,8 @@
-# Blackbird handoff (2027-01-02, updated after v1.3.0)
+# Blackbird handoff (2027-01-03, updated for v1.4.0)
 
 Written for the next session on Blackbird. Read this first, then `README.md`. Ray may be editing UI components at the same time: check `git status` and `git diff` before touching `renderer/`, and never overwrite his changes.
 
-## Brain presets (2027-01-03, after v1.3.0, not released)
+## Brain presets (2027-01-03, v1.4.0)
 
 - **Split of the work**: the code and the screen are done. Others write the files in `presets/`, and `presets/HANDOFF.md` is their guide. All 24 papers are written and pass the check, but nobody has compared them line by line with the official pages yet: see the table there.
 - **Reading**: `src/presets.js`. Every mistake has its line; a file with a mistake is left out of the app and fails `check/presets.check.mjs`. No AI and no network.
@@ -12,7 +12,7 @@ Written for the next session on Blackbird. Read this first, then `README.md`. Ra
 - **Big modules**: `infoOf()` sends untouched lowest topics as names only (`unexploredUnder`) above 60 topics, or five presets would fill the AI's context.
 - After adding, chapters start folded (`bb-brain-fold`, which keeps the last 500).
 
-## Export a quiz, Settings Developer (2027-01-02, after v1.3.0, not released)
+## Export a quiz, Settings Developer (2027-01-02, v1.4.0)
 
 - Ray's choices: export only in Exercises, for quizzes and flashcards, the same look as the app, only multiple choice on the web, GitHub for developers in Settings.
 - **The page** (`src/webpage.js`) holds the real `exercises.js`, `study.js` and `style.css`, with a small stand-in for `bb` that keeps runs in localStorage. So a change to the player changes the export too. If `exercises.js` starts to use another import while it plays, add it to the stand-ins there. `webSet()` decides what leaves the PC: add no field without thinking about privacy.
@@ -98,7 +98,7 @@ Ray asked for a second brain in its own tab. The first version (suggested topics
 - **Repo:** https://github.com/Ray0737/Blackbird. Local branch `master`; push with `git push origin HEAD:main`.
 - **Pushed:** `5413264` = **v1.0.6** (Settings page, themes, Thai, the engine fix), tagged and released on GitHub with all three files.
 - **v1.0.7** (2026-12-25): tagged; Ray uploads Blackbird-Setup.exe, latest.yml and the .blockmap to the GitHub release by hand. Holds everything below: Make, folder tree + @ mention, find_files/read_file, export popup, stacked pages, rules and engines in Settings (Claude API now sits above OpenAI-style on the right; left = found on this PC).
-- **Version:** **1.3.0** (2027-01-02: the AI opens web pages and reads files on the PC, Permission, one menu for model, effort and permission, weak topics on the map). **1.2.1** (2027-01-02: Settings spacing, notes that say Notification / Caution / Error, the Calendar chat closes, a picked title on the map lets go). **1.2.0** (2027-01-02: one Notebook, the Brain map, study plans, recycle bin, search, Help, quizzes marked by the AI, the Log). 1.1.0 was the Claude desktop look, Calendar, pictures in chat, export and import. Do not bump it or move a tag without asking Ray. Ray makes releases by hand: there is no `gh` CLI.
+- **Version:** **1.4.0** (2027-01-03: Brain presets for TGAT, TPAT and A-Level, your own presets, quizzes as a web page, GitHub Pages in Settings, Developer). **1.3.0** (2027-01-02: the AI opens web pages and reads files on the PC, Permission, one menu for model, effort and permission, weak topics on the map). **1.2.1** (2027-01-02: Settings spacing, notes that say Notification / Caution / Error, the Calendar chat closes, a picked title on the map lets go). **1.2.0** (2027-01-02: one Notebook, the Brain map, study plans, recycle bin, search, Help, quizzes marked by the AI, the Log). 1.1.0 was the Claude desktop look, Calendar, pictures in chat, export and import. Do not bump it or move a tag without asking Ray. Ray makes releases by hand: there is no `gh` CLI.
 - **After v1.0.6 (pushed, no new version or tag):** features A, B+D, E and F below, a GitHub-style drop box, and Ray's UI edits: the theme picker is gone, so Settings is Language plus AI engines.
 - **Website:** a separate repo, `Website - Coder/`, deployed by Vercel to learnc0de.vercel.app. Its Blackbird page is `solution/blackbird.html` + `blackbird.css`, last commit `f78b950`. Its `hand.js` is an older copy that has drifted from the app's: it does not get engine fixes by itself.
 
