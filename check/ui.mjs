@@ -279,7 +279,11 @@ try {
   await w.mouse.move(5, 500); assert.ok(await w.isHidden('.tip')); assert.match(await w.getAttribute('#save', 'title'), /^Export the PDF/);
   assert.strictEqual(await w.textContent('#chat .chatw:not([hidden]) .you'), 'hello'); assert.match(await w.innerHTML('#chat .chatw:not([hidden]) .ai'), /<b>back<\/b>|<strong>back<\/strong>/);
   await w.click('#chat .chatw:not([hidden]) .ai .copy'); await w.waitForSelector('#chat .chatw:not([hidden]) .ai .copy [href="#i-check"]'); assert.match(await w.evaluate(() => navigator.clipboard.readText()), /\*\*back\*\*/, 'Copy takes the reply as written');
-  await w.click('#chat .chead [data-a="new"]:visible'); assert.strictEqual(await w.locator('#chat .chatw:not([hidden]) .you').count(), 0, 'New chat should be empty');
+  // a new chat leaves the PDF where it is; so does going to a chat without it and back
+  const place = () => w.evaluate(() => [document.getElementById('vc').scrollTop, __bb.nb.now.on]), key = (await place())[1]; await w.evaluate(() => { const v = document.getElementById('vc'); v.scrollTop = v.scrollHeight * .6; }); await w.waitForTimeout(300); const [top0] = await place(); assert.ok(top0 > 100, 'the PDF does not scroll');
+  await w.click('#chat .chead [data-a="new"]:visible'); await w.waitForTimeout(600); assert.deepStrictEqual(await place(), [top0, key], 'a new chat moved the PDF'); assert.strictEqual(await w.locator('#chat .chatw:not([hidden]) .you').count(), 0, 'New chat should be empty');
+  { const id = await w.evaluate(() => { __bb.nb.now.ui.box.value = 'x'; return __bb.nb.now.files.map(f => ({ ...f })); }); await w.evaluate(() => __bb.nb.fresh()); await w.waitForTimeout(300); await w.evaluate(f => __bb.nb.fresh(f, f[0].key), [id.find(f => f.key === key)]); await w.waitForSelector('.page canvas'); await w.waitForTimeout(600); const [top1] = await place(); assert.ok(Math.abs(top1 - top0) < 3, `back at ${top1}, not ${top0}`);
+    await w.evaluate(f => __bb.nb.fresh(f, f[0].key), id); await w.waitForTimeout(300); }
   await w.waitForTimeout(500);
   const saved = JSON.parse(readFileSync(join(dir, 'chats', 'a'.repeat(32) + '.json'), 'utf8'));
   assert.strictEqual(saved.title, 'Old one'); assert.ok(await w.evaluate(() => window.__bb.cur() && window.__bb.nb.now.files.length === 1 && !window.__bb.nb.now.log.length), 'a new chat keeps the files');

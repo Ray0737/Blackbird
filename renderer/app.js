@@ -53,7 +53,11 @@ const bus = new EventBus(), link = new PDFLinkService({ eventBus: bus });
 const vc = $('vc'), viewer = new PDFViewer({ container: vc, viewer: $('viewer'), eventBus: bus, linkService: link });
 link.setViewer(viewer);
 let goTo = 0; // a page to show once the PDF is on screen (a quiz's page link)
-bus.on('pagesinit', () => { viewer.currentScaleValue = 'page-width'; if (goTo) { const p = goTo; goTo = 0; jump(p); } });
+// each PDF keeps its place and zoom (t.at) while Blackbird is open. inPlace = the PDF on screen is back where it was, so scrolling counts from now on
+let inPlace = false, backAt = null;
+bus.on('pagesinit', () => { const at = drawn?.at; viewer.currentScaleValue = at?.scale ?? 'page-width'; backAt = null; if (goTo) { const p = goTo; goTo = 0; jump(p); } else if (at) { vc.scrollTop = at.top; vc.scrollLeft = at.left; backAt = { want: at.top, got: vc.scrollTop }; } inPlace = true; });
+bus.on('pagesloaded', () => { if (backAt && Math.abs(vc.scrollTop - backAt.got) < 2) vc.scrollTop = backAt.want; backAt = null; }); // pages of other sizes are only right now; not if you scrolled meanwhile
+bus.on('updateviewarea', () => { if (drawn && inPlace && vc.clientWidth) drawn.at = { scale: viewer.currentScaleValue, top: vc.scrollTop, left: vc.scrollLeft }; });
 bus.on('pagerendered', e => paintLayer(e.pageNumber));
 new ResizeObserver(() => { if (cur() && vc.clientWidth) viewer.currentScaleValue = viewer.currentScaleValue; }).observe(vc);
 // zoom: - and + step 20%, the % button fits the width again, Ctrl+scroll zooms too
@@ -122,8 +126,9 @@ async function showFile(key) {
 }
 // another chat came on screen: its files with it, the one it was on first
 async function showChat(c) {
-  guest = null;  show(-1); maker.open(null); layoutNow(); setPanel('chat');
-  const want = itemOf(c) ?? c.files[0]; c.on = null; layoutNow();
+  const want = itemOf(c) ?? c.files[0], same = want?.kind === 'pdf' && drawn && tabOf(want.key) === drawn; // the PDF on screen goes on in the new chat: it is not loaded again
+  guest = null; if (!same) show(-1); maker.open(null); layoutNow(); setPanel('chat');
+  c.on = null; layoutNow();
   for (const f of want ? [want, ...c.files.filter(f => f !== want)] : []) { if (!await load(f)) continue; if (c === NB.now && !c.on) await showFile(f.key); break; }
   trim(); if (c === NB.now) renderTabs();
 }
@@ -138,7 +143,7 @@ function show(i) {
   active = i; select(null);
   const t = cur();
   $('save').disabled = !t; $('zoom').hidden = !t;
-  if (drawn !== (t ?? null)) { drawn = t ?? null; viewer.setDocument(t?.pdf ?? null); link.setDocument(t?.pdf ?? null, null); }
+  if (drawn !== (t ?? null)) { drawn = t ?? null; inPlace = false; viewer.setDocument(t?.pdf ?? null); link.setDocument(t?.pdf ?? null, null); }
   if (panel === 'lines' && !t?.doc.lines.length) setPanel('chat');
   renderLines(); undoUI();
 }

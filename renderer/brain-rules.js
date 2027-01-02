@@ -48,6 +48,8 @@ export function checkLinks(list, m, own = '') {
 }
 
 export const stateOf = (t, now) => t.known ? t.due && t.due <= now ? 'review' : 'known' : t.seen || t.runs.length ? 'exploring' : 'new';
+// a weak spot: the last quiz left questions missed, or was not passed. A clean pass, or ticking it by hand, clears it
+export const isWeak = t => { const r = t.runs.at(-1); return t.again.length > 0 || !t.known && !!r && r.total >= LEAST && r.right / r.total < PASS; };
 // a quiz on the topic is done. Passed = Known, and it comes back later; what was missed brings it back sooner. Not passed = Exploring again, and due now
 export function score(t, { right, total, missed = [] }, now) {
   const runs = [...t.runs, { at: now, right, total }].slice(-30), again = missed.map(s => words(s, 300)).slice(0, 20), next = { ...t, seen: t.seen ?? now, runs, again };

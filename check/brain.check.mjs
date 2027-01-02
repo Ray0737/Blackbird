@@ -6,9 +6,11 @@ import { join } from 'node:path';
 import { createWork } from '../src/work.js';
 import { createBrain } from '../src/brain.js';
 import { createContext, fileKey, nowPage, readHandoff, writeHandoff } from '../src/context.js';
-import { checkLinks, checkPlaces, placeOf, places, relOf, setKnown, tree, under, readModule, checkTopics, makeLesson, readLesson, readTopic, reviewOf, score, startOver, stateOf } from '../renderer/brain-rules.js';
+import { checkLinks, checkPlaces, isWeak, placeOf, places, relOf, setKnown, tree, under, readModule, checkTopics, makeLesson, readLesson, readTopic, reviewOf, score, startOver, stateOf } from '../renderer/brain-rules.js';
 import { lessonHTML } from '../renderer/lesson.js';
 import { md } from '../renderer/md.js';
+{ const t = readTopic({ id: 'w', title: 'Waves' }), one = score(t, { right: 4, total: 5, missed: ['crest'] }, 1); // weak: missed something last time, or failed; a clean pass or a tick clears it
+  assert.deepStrictEqual([t, one, score(one, { right: 5, total: 5 }, 2), score(t, { right: 1, total: 5 }, 1), setKnown(score(t, { right: 1, total: 5 }, 1), 2)].map(isWeak), [false, true, false, true, false]); }
 
 // ---- the marks
 const DAY = 864e5, T = 1e12, t0 = readTopic({ id: 't1', title: 'Free fall' }), quiz = (t, right, total, at, missed = []) => score(t, { right, total, missed }, at);

@@ -23,6 +23,9 @@ try {
   });
   await w.reload(); await w.waitForFunction(() => window.__bb); assert.strictEqual(await w.locator('.hcard').count(), 0);
 
+  // Brain: a red bar at the end of a weak topic, and on the folded title above it
+  { await w.evaluate(async () => { const m = (await bb.brain())[0], t = m.topics.find(t => t.title === 'Waves'); await bb.brainMark(m.id, { ...t, seen: 1, runs: [{ at: 1, right: 2, total: 5 }], again: ['What is a crest?'], due: 1 }); }); await view('cal'); await view('brain'); const bar = n => w.locator(`.bnode[data-n="${n}"] .bweak`).count();
+    await w.waitForSelector('.bnode[data-n="Waves"] .bweak'); assert.deepStrictEqual([await bar('Heat'), await bar('Physics')], [0, 0]); assert.match((await texts('.bstats > span')).join(' '), /1 Weak/); await shot('weak'); await w.click('.bshut'); await w.waitForSelector('.bhead .bweak'); await shot('weak-shut'); await w.click('.bshut'); await w.waitForSelector('.bnode[data-n="Waves"]'); }
   // Calendar: one type at a time, and it stays after another view
   await view('cal'); await w.waitForSelector('.kfil'); await shot('cal'); await w.click('.kfil button:has-text("Competition")'); assert.strictEqual(await w.locator('.plan:visible').count(), 1); await view('ex'); await view('cal'); assert.strictEqual(await w.locator('.plan:visible').count(), 1); await shot('filter');
   // its chat closes and opens; closed stays closed after a restart of the page, and Ctrl+N opens it again
