@@ -24,9 +24,11 @@ const FILE_TOOLS = [
   { name: 'find_files', description: 'Find files in the work folder by part of their name or path (case ignored), for a reference file the user names without its full path.', inputSchema: obj({ match: { type: 'string' } }, ['match']) },
   { name: 'read_file', description: 'Read a text file in the work folder as reference: notes, markdown, a web page, code, CSV or JSON. path as the user pasted it, absolute or relative to the work folder.', inputSchema: obj({ path: { type: 'string' } }, ['path']) },
 ];
-// every chat: the AI's own notes, which the user can read and edit (main.js puts them in the prompt, so there is no tool to read them)
-const NOTE_TOOL = { name: 'save_notes', description: 'Replace your notes. Send only the one that changes, whole: keep what is still true and drop what is not. Short plain lines, at most 4000 characters each.',
-  inputSchema: obj({ about: { type: 'string', description: 'For every chat: how the user likes things, what they corrected, what they are studying. Keep the "## Weak topics" part as it is' }, here: { type: 'string', description: 'For the file you are working on (or for chats with no file) only, like a handoff: what is done, what was decided, what is next' } }) };
+// every chat: what the models tell each other. main.js puts the handoff and the context of this file in the prompt; read_context is for any other file
+const NOTE_TOOL = { name: 'save_notes', description: 'Update the notes that every AI model of this user reads. Send only what changes, each one whole: keep what is still true and drop what is not. Short plain lines, at most 4000 characters each.',
+  inputSchema: obj({ about: { type: 'string', description: 'For every chat: how the user likes things, what they corrected, what they are studying. Keep the "## Weak topics" part as it is' }, here: { type: 'string', description: 'The context of the file you are working on (or of chats with no file), for a model that has never seen it: what it is, what is in it, what is done, what was decided, what is next' },
+    topics: { type: 'array', items: { type: 'string' }, description: 'The topics on the Brain map that this file is about, as brain_info names them: "Module > Topic"' }, file: { type: 'string', description: 'Only when here and topics are about another file in the work folder: its path' }, handoff: { type: 'object', description: 'HANDOFF.md, for everything at once. Send only the parts that change', properties: { working: { type: 'string', description: 'What the user is working on, and for when' }, decided: { type: 'string', description: 'What is decided and should not be asked again' }, next: { type: 'string', description: 'What comes next, the first thing first' } } } }) };
+const CONTEXT_TOOL = { name: 'read_context', description: 'The context that was written for another file, module or chat, by its name.', inputSchema: obj({ name: { type: 'string' } }, ['name']) };
 // the chats in Notebook: a quiz or cards to study from. Blackbird shows them in the chat, keeps them in Exercises and marks the answers
 const STUDY_TOOLS = [
   { name: 'make_quiz', description: 'Give the user a quiz they answer in Blackbird. Mix multiple choice (choices, with answer word for word one of them) and short answers (no choices; accept lists other right ways to write it). why = one line on why it is right, shown after a wrong answer. page = the PDF page it comes from.',
@@ -45,7 +47,7 @@ export const TOOLS = [
   { name: 'delete_line', description: 'Remove a handwritten line or drawing.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
   { name: 'draw', description: DRAW, inputSchema: obj({ page, x: num('Left edge of the box, points'), y: num('Top edge of the box, points'), w: num('Box width, points'), h: num('Box height, points'),
     shapes: { type: 'array', items: { type: 'object' }, description: 'The shapes, in shares of the box (see the tool description)' }, size: num('Pen size like a writing size, 4 to 200. Default 16; labels are written at it'), color: style.color }, ['page', 'x', 'y', 'w', 'h', 'shapes']) },
-  ...FILE_TOOLS, ...STUDY_TOOLS, NOTE_TOOL,
+  ...FILE_TOOLS, ...STUDY_TOOLS, NOTE_TOOL, CONTEXT_TOOL,
 ];
 // a chat in Notebook can hold several PDFs and designs, and start a design of its own
 const CHAT_TOOLS = [
@@ -55,12 +57,12 @@ const CHAT_TOOLS = [
 ];
 // the Brain (renderer/brain.js): its tutor reads and writes the lessons; the user picks the topics
 const BRAIN_INFO = { name: 'brain_info', description: 'The modules in the user\'s Brain: every topic and how well they know it (Unexplored, Exploring, Review, Known), their last quiz and what they missed. In the Brain tab: the module on screen.', inputSchema: obj({}) };
-export const BRAIN_TOOLS = pdf => [
+export const BRAIN_TOOLS = (pdf, design) => [
   BRAIN_INFO,
   { name: 'add_topics', description: 'Put new topics on the map: under the topic this chat is about, or straight in the module when it is about the module. They show at once. Topics that are on the map already are left out.', inputSchema: obj({ topics: { type: 'array', items: { type: 'object', properties: { title: { type: 'string', description: 'A few words, in the language of the module' }, part: { type: 'string', description: 'Only for a whole module: the group it belongs to' } }, required: ['title'] } } }, ['topics']) },
   { name: 'read_topic', description: 'A topic\'s lesson, the user\'s own notes on it, and what they missed in its last quiz. The topic on screen when no title is given.', inputSchema: obj({ title: { type: 'string', description: 'A topic of this module, as brain_info names it' } }) },
   { name: 'write_lesson', description: 'Write the whole lesson of the topic on screen, as Markdown. It replaces the lesson that is there; the user\'s own notes are kept apart and stay.', inputSchema: obj({ summary: { type: 'string', description: 'One sentence that goes under the title' }, text: { type: 'string', description: 'The lesson, from the first box to the recap, without the title' } }, ['summary', 'text']) },
-  ...(pdf ? TOOLS.filter(t => ['doc_info', 'page_text', 'page_image'].includes(t.name)) : []), ...FILE_TOOLS, ...STUDY_TOOLS, NOTE_TOOL,
+  ...(pdf ? TOOLS.filter(t => ['doc_info', 'page_text', 'page_image'].includes(t.name)) : []), ...(design ? DESIGN_TOOLS.filter(t => ['design_info', 'see_page'].includes(t.name)) : []), ...FILE_TOOLS, ...STUDY_TOOLS, NOTE_TOOL, CONTEXT_TOOL,
 ];
 // a design: the AI lays out free pages from elements (renderer/make-free.js checks every value)
 const FIELDS = { type: 'object', description: 'Fixed-layout pages only: the layout\'s fields (design_info: layouts); items is a list for layouts that take one.' };
@@ -91,7 +93,7 @@ export const DESIGN_TOOLS = [
   { name: 'export_design', description: 'Write the design to the work folder\'s output folder as a PDF, or as one PNG per page. Only when the user asks for the files.', inputSchema: obj({ type: { type: 'string', enum: ['pdf', 'png'] } }, ['type']) },
 ];
 // a chat in Notebook: the design tools are always there, since a design can start in the middle of a turn; the PDF tools only with a PDF, which the user opens
-export const chatTools = pdf => [...(pdf ? TOOLS.slice(0, TOOLS.indexOf(FILE_TOOLS[0])) : []), ...CHAT_TOOLS, ...DESIGN_TOOLS, ...FILE_TOOLS, ...STUDY_TOOLS, BRAIN_INFO, NOTE_TOOL];
+export const chatTools = pdf => [...(pdf ? TOOLS.slice(0, TOOLS.indexOf(FILE_TOOLS[0])) : []), ...CHAT_TOOLS, ...DESIGN_TOOLS, ...FILE_TOOLS, ...STUDY_TOOLS, BRAIN_INFO, NOTE_TOOL, CONTEXT_TOOL];
 // Calendar: the user's plans (renderer/plans.js checks every value)
 const PLAN = { title: { type: 'string', description: 'Short name, in the user\'s language' }, date: { type: 'string', description: 'YYYY-MM-DD, common era' }, time: { type: 'string', description: 'HH:MM in 24 hours; empty = all day' }, note: { type: 'string', description: 'Anything worth keeping: place, what to bring' }, yearly: { type: 'boolean', description: 'Comes back every year, like a birthday' }, kind: { type: 'string', enum: ['admission', 'competition', 'school', 'other'], description: 'Its colour. admission = applying to a university and the tests for it (SAT, IELTS, TCAS); competition = contests and hackathons; school = lessons, homework and school exams; other = the rest' }, tasks: { type: 'array', description: 'Its checklist, in order. Replaces the whole list: to tick or add one, send every task again', items: { type: 'object', properties: { text: { type: 'string' }, done: { type: 'boolean' } }, required: ['text'] } } };
 export const PLAN_TOOLS = [
@@ -99,7 +101,7 @@ export const PLAN_TOOLS = [
   { name: 'add_plan', description: 'Add one plan to the calendar.', inputSchema: obj(PLAN, ['title', 'date']) },
   { name: 'edit_plan', description: 'Change a plan: only the values that change; an empty time or note clears it.', inputSchema: obj({ id: { type: 'string' }, ...PLAN }, ['id']) },
   { name: 'delete_plan', description: 'Delete a plan. Only when the user asks for it.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
-  ...FILE_TOOLS, NOTE_TOOL,
+  ...FILE_TOOLS, NOTE_TOOL, CONTEXT_TOOL,
 ];
 const NAMES = new Set([...TOOLS, ...CHAT_TOOLS, ...DESIGN_TOOLS, ...PLAN_TOOLS, ...BRAIN_TOOLS(true)].map(t => t.name));
 

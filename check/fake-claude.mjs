@@ -62,7 +62,12 @@ T = 2π × 0.05 s = 0.31 s
 |---|---|
 | pull back | F = −k x |
 | one trip | T = 2π √(m / k) |`;
-if (brain && /explore more: nothing/.test(t)) { say('Tell me what you want to know about it first.');
+if (/write the context/.test(t)) {
+  if (/, a pdf/.test(t)) await call('page_text', { page: 1 }); else await call('read_file', { path: 'notes/plan.md' });
+  await call('brain_info'); const r = await call('save_notes', { here: 'What it is: a two page handout on waves.\nDone: read through once.\nNext: try the exercises on page 2.', topics: ['Physics M.5 > Wave speed', 'standing waves', 'Cooking'], handoff: { next: 'Finish the waves handout' } });
+  say('Its context is written. ' + r.result.content[0].text);
+} else if (/what is this file/.test(t)) { say('CTX ' + (await call('read_context', { name: 'Waves handout.pdf' })).result.content[0].text);
+} else if (brain && /explore more: nothing/.test(t)) { say('Tell me what you want to know about it first.');
 } else if (brain && /explore more/.test(t)) {
   await call('brain_info'); await new Promise(r => setTimeout(r, 400));
   await call('add_topics', { topics: /topic "/.test(t) ? [{ title: 'Hooke\u2019s law' }, { title: 'Period and amplitude' }, { title: 'Energy in a swing' }, { title: 'Wave speed' }] : [

@@ -13,7 +13,6 @@ import { createExercises } from './exercises.js';
 import { createTimer } from './timer.js';
 import { createHistory } from './history.js';
 import { createNotes } from './notes.js';
-import { TUTOR_KEY } from './study.js';
 import { ask, dropdown, exportPop, foldBtn, icon, keyOf, mentionIn, paintFolds, shapeLines, toast, toggleDir, treeHTML } from './ui.js';
 import { pageList } from './make-layouts.js';
 
@@ -638,12 +637,14 @@ async function context(c) {
 // the Brain: its own chats, one for each module and topic, beside the lessons. Everything else about it is in brain.js
 const BN = createNotebook({ chatBox: $('chat'), brain: true, settings: () => openAiSettings(), context: c => brain.context(c), onShow: () => {}, more: () => [], hint: 'Ask about this topic, or ask for other topics in the module.' });
 const brain = createBrainView({ main: $('brainMain'), side: $('brainSide'), notesBox: $('brainNotes'), chats: BN, onLayout: () => { if (view !== 'brain') return; if (panel === 'notes' && !brain.topic) setPanel('chat'); shape(); },
-  pickFolder: () => maker.folder(() => bb.brainPick()).then(renderTree), nameOf: key => noteNames[key] ? { name: noteNames[key], own: true } : null,
+  pickFolder: () => maker.folder(() => bb.brainPick()).then(renderTree),
+  openFile: async x => { if (x.kind === 'file') return bb.showFile(x.file).catch(e => toast(String(e?.message || e), true)); setView('files'); if (!NB.now?.files.some(f => f.key === x.key)) { const id = NB.about(x.key); if (id) await NB.pick(id); else await NB.fresh([{ kind: x.kind, key: x.key, name: x.name }], x.key); } return showFile(x.key); },
   pickPdf: async () => { const [f] = await bb.openPdf(); if (!f) return null; await readIn(f); return { key: f.key, name: f.name }; } });
 async function brainTool(c, name, a) {
   if (name === 'brain_info') return brain.info(c);
   if (study[name]) { const f = c.files.find(f => f.kind === 'pdf'), s = await exercises.make(study[name], a, c.id, f ? { key: f.key, name: f.name } : null, c.brain.t ? c.brain : undefined); BN.push(c, { kind: 'set', id: s.id, type: study[name], title: s.title, n: s.items.length }); return { made: s.items.length, note: 'It is in the chat now, with a Start button.' }; }
   if (FILES[name]) return FILES[name](null, a);
+  if (name === 'design_info' || name === 'see_page') return chatTool(c, name, a);
   if (Object.hasOwn(TOOLS, name)) { const f = c.files.find(f => f.kind === 'pdf'), t = f && await load(f); if (!t) throw new Error('The PDF of this module was moved, changed or deleted: work without it and say so'); return TOOLS[name](t, a); }
   return brain.tool(c, name, a);
 }
@@ -794,16 +795,16 @@ async function refreshAI() {
   setEngines(L); return a;
 }
 $('aiBtn').onclick = () => openAiSettings();
-// Settings: one page top to bottom, like the Coder site's (big title, section headings, outlined lists of rows)
+// Settings: one page top to bottom (big title, section headings, outlined lists of rows)
 function paintPrefs() {
   const { lang } = bbPrefs.now;
   $('langSel').value = lang; dropdown($('langSel'), 'globe').paint();
 }
 $('langSel').onchange = () => { bbPrefs.lang($('langSel').value); planner.paint(); paintPrefs(); requestAnimationFrame(shapeSet); };
 const shapeSet = () => shapeLines($('aiSet').querySelectorAll('.lead,.rnote,.sr .st p'));
-// the AI's notes about you; the ones on each file are in the Brain
-const noteNames = { [TUTOR_KEY]: 'Chats without a file', [PLAN_KEY]: 'Calendar' }, notesSet = createNotes($('notesSet'));
-$('toBrain').onclick = () => { $('aiSet').close(); setView('brain'); brain.home().then(() => document.querySelector('#brainMain .prog').scrollIntoView()); };
+// what the AI knows about you; what it knows about each file is in the Brain
+const notesSet = createNotes($('notesSet'));
+$('toBrain').onclick = () => { $('aiSet').close(); setView('brain'); brain.openContext(); };
 // to = a section to show (rules), else the top
 async function openAiSettings(to) {
   paintPrefs(); loadRules();

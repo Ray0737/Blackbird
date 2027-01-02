@@ -1,6 +1,6 @@
 // The Brain's rules: no page and no files, so check/brain.check.mjs can run them alone.
-// A module is a folder in the work folder's brain/ with a module.json: { v, id, name, at, lang, src: { key, name } | null (its PDF), coder (its course on the Coder site) | null, topics }.
-// A topic is { id, title, about, part, up (the topic it grew out of, or ''), file (its lesson, a Markdown file), url?, seen, known, due, step, runs: [{ at, right, total }], again: [questions missed last] }.
+// A module is a folder in the work folder's brain/ with a module.json: { v, id, name, at, lang, src: { key, name } | null (its PDF), topics }.
+// A topic is { id, title, about, part, up (the topic it grew out of, or ''), file (its lesson, a Markdown file), seen, known, due, step, runs: [{ at, right, total }], again: [questions missed last] }.
 export const PASS = 0.8, LEAST = 3; // only a quiz with this share right, and at least this many questions, makes a topic Known
 const DAY = 864e5, BACK = [3, 7, 14, 30, 60]; // days until a Known topic is asked again, longer each time it is passed when due
 export const STATES = { new: 'Unexplored', exploring: 'Exploring', review: 'Review', known: 'Known' };
@@ -14,13 +14,13 @@ const run = r => r && Number.isInteger(r.right) && Number.isInteger(r.total) && 
 // module.json is the user's own file: whatever is in it comes out as a whole topic, or null
 export function readTopic(t) {
   if (!t || typeof t !== 'object' || !TID.test(t.id) || !words(t.title, 120)) return null;
-  return { id: t.id, title: words(t.title, 120), about: words(t.about, 300), part: words(t.part, 80), up: TID.test(t.up ?? '') ? t.up : '', file: typeof t.file === 'string' ? t.file : '', ...(/^https:\/\//.test(t.url) ? { url: words(t.url, 300) } : {}),
+  return { id: t.id, title: words(t.title, 120), about: words(t.about, 300), part: words(t.part, 80), up: TID.test(t.up ?? '') ? t.up : '', file: typeof t.file === 'string' ? t.file : '',
     seen: when(t.seen), known: when(t.known), due: when(t.due), step: Math.min(BACK.length - 1, Math.max(0, Math.trunc(+t.step) || 0)), runs: (Array.isArray(t.runs) ? t.runs : []).map(run).filter(Boolean).slice(-30), again: (Array.isArray(t.again) ? t.again : []).filter(s => typeof s === 'string').map(s => words(s, 300)).slice(0, 20) };
 }
 export function readModule(m) {
   if (!m || typeof m !== 'object' || !ID.test(m.id) || !words(m.name, 80) || !Array.isArray(m.topics)) return null;
   const ids = new Set(), topics = m.topics.map(readTopic).filter(t => t && !ids.has(t.id) && (ids.has(t.up) || (t.up = '') === '') && ids.add(t.id)); // a topic grows out of an earlier one, so there is never a loop
-  return { v: 1, id: m.id, name: words(m.name, 80), at: +m.at || 0, lang: m.lang === 'th' ? 'th' : 'en', src: m.src && /^[0-9a-f]{8,64}$/i.test(m.src.key) ? { key: m.src.key, name: words(m.src.name, 300) } : null, coder: m.coder ? words(m.coder, 80) : null, topics };
+  return { v: 1, id: m.id, name: words(m.name, 80), at: +m.at || 0, lang: m.lang === 'th' ? 'th' : 'en', src: m.src && /^[0-9a-f]{8,64}$/i.test(m.src.key) ? { key: m.src.key, name: words(m.src.name, 300) } : null, topics };
 }
 
 // the topics the AI suggests, or a list typed by hand: new ones only. A wrong value throws words the AI can act on
@@ -62,6 +62,16 @@ export function nextOf(mods, last, now) {
   if (open && stateOf(open, now) !== 'known') return { m, t: open };
   for (const s of ['exploring', 'new']) for (const x of all) { const i = Math.max(0, x === m && open ? x.topics.indexOf(open) : 0), t = [...x.topics.slice(i), ...x.topics.slice(0, i)].find(t => stateOf(t, now) === s); if (t) return { m: x, t }; }
   return null;
+}
+// which topics a file is about, in words, so its context file can be read anywhere: "Physics M.5 > Wave speed", or only the module
+export const relOf = (m, t) => t ? `${m.name} > ${t.title}` : m.name;
+export const places = mods => new Map(mods.flatMap(m => [[plain(relOf(m)), { m, t: null }], ...m.topics.map(t => [plain(relOf(m, t)), { m, t }])]));
+export const placeOf = (map, s) => map.get(plain(s)) ?? null;
+// what the AI wrote, as places that are on the map. A bare topic is fine too -> { topics, unknown }
+export function checkPlaces(list, mods) {
+  if (!Array.isArray(list)) throw new Error('topics must be a list'); const map = places(mods), topics = new Set(), unknown = [];
+  for (const x of list.slice(0, 40)) { const s = words(x, 250), p = placeOf(map, s) ?? [...map.values()].find(p => p.t && plain(p.t.title) === plain(s)); if (p) topics.add(relOf(p.m, p.t)); else if (s) unknown.push(s); }
+  return { topics: [...topics], unknown };
 }
 // what the AI may know of a module: its topics and how well the user knows each
 export const infoOf = (m, now) => ({ module: m.name, ...(m.src ? { pdf: m.src.name } : {}), topics: m.topics.map(t => ({ title: t.title, ...(t.part ? { part: t.part } : {}), ...(t.up ? { under: m.topics.find(x => x.id === t.up)?.title } : {}), state: STATES[stateOf(t, now)], ...(t.runs.length ? { lastQuiz: `${t.runs.at(-1).right} of ${t.runs.at(-1).total}` } : {}), ...(t.again.length ? { missed: t.again } : {}) })) });

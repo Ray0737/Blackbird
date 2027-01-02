@@ -26,16 +26,18 @@ Make is no longer a tab. This replaces what older notes below say about Files, M
 
 Ray asked for a second brain in its own tab. The first version (suggested topics to tick, a lesson written on opening) was not what he wanted. It is now **a map like his Coder site's Roadmap page**: he types a title, clicks it, and picks Talk with AI or Explore more.
 
-- **Folder first**: nothing is written before he chose where (`brain.home()`, `brain.use()`, `bb:brainPick`). Chosen folders are kept in `brain.json` in the app's data; a folder that has modules already counts as chosen. The chosen folder is the work folder.
+- **Folder first**: the first page has a label on every box and shows what will be made. Nothing is written before Start (`brain.home()`, `brain.use()`, `bb:brainUse`). Chosen folders are kept in `brain.json` in the app's data; a folder that has modules already counts as chosen. The chosen folder is the work folder.
 - **Files**: `brain/<module>/module.json` (the topics, their state, and `up` = the topic each grew out of), `NN Title.md` (a lesson, only when asked for) and `NN Title.notes.md` (his own notes). `src/brain.js` is the only writer and every path goes through `work.pathOf`. A `.md` he puts in a module's folder becomes a topic. Removing a topic takes the ones under it too, and moves files to the recycle bin.
 - **States** (`renderer/brain-rules.js`, pure): Unexplored, Exploring (talked about or opened), Known (a quiz of 3 or more questions with 80% right, or ticked by hand), Review (3, 7, 14, 30, 60 days after that). The AI has no tool that marks a topic.
 - **Screen**: `renderer/brain.js`. `at.chat` = a chat is open beside the map, `at.page` = a lesson in place of the map, `brain.wide` = the map alone. Its chats are a second notebook, `BN` in app.js, saved in `chats/` with `brain: { m, t }`; `brainTool` runs their tools.
 - **Explore more** runs in the topic's own chat, out of sight (`runs`). `add_topics` puts topics on the map at once. When the AI added nothing, or no AI is set up, that chat opens to show why.
 - **Prompt and tools**: `BRAIN_PROMPT` (main.js) and `BRAIN_TOOLS` (src/mcp.js). Notebook chats have only `brain_info`, so the tutor there knows what he knows.
-- **Lessons** (`renderer/lesson.js`): Coder's Markdown, with its callouts, folds and math. Interactive diagrams show a link to the site instead.
-- **Coder chapters** (`src/coder.js`): `shell.js` is read as text, never run. `BB_CODER` points it at another address in the checks.
-- **Progress notes** moved here from Settings (`createProgress` in `notes.js`); About you stays in Settings.
-- **Not done:** a run with a real model, Windows, and the interactive diagrams. The chapter list was fetched from GitHub with Node, not through the app's own `net.fetch`.
+- **Lessons** (`renderer/lesson.js`): Markdown with callouts, folds and math.
+- **The same page for every AI** (`src/context.js`, `notesOf` in main.js): `brain/HANDOFF.md` has three parts, Working on, Decided and Next; other text in it is kept. `brain/context/<file>.md` is the context of one file, with its key, the topics it is about and who wrote last in the front matter. Every chat's system prompt gets the handoff, `<app_now>` (Calendar, Exercises, map, made fresh by `nowPage`), its own file's context and one line for each other file; `read_context` gives the rest. Without a brain folder the handoff and the notes live only in the app's data; with one, the files win.
+- **Files on the map**: `FILES` in brain.js is a module that is made up from the contexts. `lines()` draws which topics a file is about; the link mode changes them, and `save_notes` can too, but only with topics that are on the map (`checkPlaces`).
+- **Context page** (`renderer/context.js`) took the place of the progress notes. About you stays in Settings.
+- **Coder is gone** on Ray's word: no import and no links to the site.
+- **Not done:** a run with a real model, and Windows.
 
 ## Where things are
 
@@ -76,7 +78,7 @@ The layout is Claude desktop style (since 2027-01-01; older notes below describe
 - **Prompts** (main.js): tools `make_quiz` and `make_cards` check every value in `study.js`, and answer with an error the AI can fix.
 - **After an explanation** chat.js shows the `next()` links (a reply of 160+ characters with nothing written or made).
 - **Quiz result**: goes to the AI with the next message, unseen (`c.note`, `NB.tell`). Missed questions go to the set `missed` and to "## Weak topics" in the notes; knowing a missed card twice takes its topic out again.
-- **Notes**: about you in Settings, AI notes; the ones on each PDF, design, chat and module in Brain (`renderer/notes.js`). `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). They are put in the system prompt on every turn, so there is no tool to read them.
+- **Notes**: about you in Settings, AI notes; the handoff and the context of each file in Brain, Context. `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). What a chat needs is in its system prompt on every turn; `read_context` is for the other files.
 - **Designs**: `set_design` takes `format` (only with no pages), `preset` and `save_as`. By hand: `o.hand`.
 - **Timer**: the page counts, main.js holds the alarm and watches for you leaving (`powerMonitor` idle time, or the window not in front). Settings in `bb-timer`.
 - **Delete my data**: `wipeData` in backup.js. A new data file is deleted only if it is listed there.

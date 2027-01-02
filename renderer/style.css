@@ -89,7 +89,7 @@ dialog.pop p{margin:0 0 18px;color:var(--dim);line-height:1.6}
 dialog.pop textarea{width:100%;border:0;border-bottom:1px solid var(--line2);outline:0;resize:vertical;padding:6px 0;font-size:14px;background:none;color:var(--fg);margin-bottom:14px}
 dialog.pop textarea:focus{border-bottom-color:var(--fg)}
 dialog.pop.wide{width:min(540px,92vw)}
-/* Settings: one page that flows down, like the Coder site's hierarchy (big title + lead, section headings).
+/* Settings: one page that flows down, (big title + lead, section headings).
    Plain: no boxes, rows of title + line | control, split by 1px lines; space between sections */
 dialog.pop.set{width:min(740px,94vw);height:min(680px,90vh)}
 dialog.set form{position:relative;padding:0;height:100%;display:flex;flex-direction:column}
@@ -602,27 +602,37 @@ dialog.planpop textarea{margin:5px 0 16px;padding:10px 12px;border:0;border-radi
 .hist h2{margin-top:24px}.hist .none{margin-top:20px;padding:0}
 
 /* ---- Brain: modules, topics by how well you know them, lessons. Unexplored = an outline, Exploring = half, Review = red, Known = filled, in the colour of its title */
-.cal.brain>*{max-width:720px}
+.cal.brain{padding:24px 28px 32px}.cal.brain>*{max-width:none}.cal.brain.bread>*{max-width:760px}
+.btabs{display:flex;gap:2px}.btabs button{height:28px;padding:0 10px;border:0;border-radius:7px;background:none;color:var(--dim);font-size:13px;cursor:pointer}.btabs button:is(:hover,:focus-visible){background:var(--hover);color:var(--fg)}.btabs [aria-selected=true]{background:var(--pick);color:var(--fg)}.bsp{width:1px;height:16px;margin:0 6px;background:var(--line2)}
+/* the map fills the window when it is alone */
+body.wide .bmap{min-height:max(300px,calc(100vh - 262px))}.brain{--near:#2b2b29}
+/* a labelled box: its name, what to write in it, then the box */
+.fld label,.lab{display:block;font-size:13px;color:var(--fg)}.fld>p{margin:2px 0 8px;font-size:12px;color:var(--dim)}.fld :is(input,textarea){display:block;width:100%;min-width:0;border:0;border-radius:8px;outline:0;background:var(--hover)}.fld input{height:36px;padding:0 12px}.fld textarea{padding:10px 12px;resize:none;field-sizing:content;min-height:64px;max-height:60vh;line-height:1.7}.fld :is(input,textarea):is(:hover,:focus){background:var(--box)}.fld ::placeholder{color:var(--mute)}
+/* the first page */
+.bset{padding-top:12px}.bsets{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;margin-top:26px;align-items:start}.bsets .fld{margin-bottom:24px}.bwhere{display:flex;align-items:center;gap:12px;padding:10px 10px 10px 14px;border:1px solid var(--line2);border-radius:10px}.bwhere>.i{color:var(--dim)}.bwn{flex:1;min-width:0;display:flex;flex-direction:column}.bwn small{font-size:11px;color:var(--mute);overflow-wrap:anywhere}
+.bmakes{padding:18px 20px;border:1px solid var(--line);border-radius:14px}.bmakes ul{margin:12px 0 0;padding:0;list-style:none}.bmakes li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:0 10px;align-items:center;padding:7px 0}.bmakes li.in{padding-left:20px}.bmakes li .i{color:var(--dim)}.bmakes small{grid-column:2;font-size:12px;color:var(--dim)}
+@container (max-width:700px){.bsets{grid-template-columns:minmax(0,1fr)}}
 .bdot{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--c,var(--dim))}
 .bdot.exploring{background:linear-gradient(to top,var(--c,var(--dim)) 50%,transparent 50%)}.bdot.known{background:var(--c,var(--dim))}.bdot.review{background:var(--red);box-shadow:none}
 .bbar{flex-wrap:nowrap}.bbar>:is(.btn,.i){flex:none}.bbar>b,.bcr{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bbar>b{font-size:13px}.bcr{flex:0 1 auto;height:28px;margin:0 -6px;padding:0 6px;border:0;border-radius:7px;background:none;color:var(--dim);cursor:pointer}.bcr:is(:hover,:focus-visible){background:var(--hover);color:var(--fg)}
 .bsep{width:10px;height:10px;color:var(--mute)}
 .brain h2{margin:34px 0 6px;font-size:12px;line-height:1.3;color:var(--dim)}.bpage>h2:first-child{margin-top:0}.bsub{margin:0;font-size:12px;color:var(--dim)}.bpage .cdown+.btn{margin-top:18px}
-/* the map: a column for each title, its topics on a line under a ring that fills as you know them */
-.cal.brain.bwide>*{max-width:none}.cal.brain.bwide .prog{max-width:720px;margin-inline:0}.bwide .badd{max-width:560px}
-.bstats{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;min-height:32px;margin-top:26px;font-size:12px;color:var(--dim)}.bstats>span:not(.grow){display:flex;align-items:center;gap:6px}.bstats b{color:var(--fg);font-variant-numeric:tabular-nums}
-.bmap{margin-top:10px;padding:20px 22px 24px;overflow-x:auto;border:1px solid var(--line);border-radius:14px;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px;cursor:grab}.bmap.drag{cursor:grabbing;user-select:none}.bpath{display:flex;width:max-content}
-.bcol{position:relative;flex:none;width:262px;padding-right:18px}.bnode{position:relative;display:flex;align-items:center;gap:9px;max-width:100%;min-height:28px;padding:3px 8px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer}.bnode:is(:hover,:focus-visible,[aria-expanded=true]),.bnode.on{background:var(--hover)}.bnode.on{background:var(--pick)}
+/* the map: your files, then a column for each title, its topics on a line under a ring that fills as you know them */
+.badd .row{flex-wrap:wrap;margin-top:8px}.badd .row input{flex:1 1 240px;width:auto}.badd .btn{height:36px}.blinking{display:flex;align-items:center;gap:16px;min-height:62px;padding:12px 12px 12px 16px;border-radius:10px;background:var(--hover)}.blinking p{flex:1;min-width:0;margin:0}.blinking b{font-weight:inherit}
+.bstats{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;min-height:32px;margin-top:18px;font-size:12px;color:var(--dim)}.bstats>span:not(.grow){display:flex;align-items:center;gap:6px}.bstats b{color:var(--fg);font-variant-numeric:tabular-nums}
+.bmap{margin-top:10px;padding:20px 22px 24px;overflow-x:auto;border:1px solid var(--line);border-radius:14px;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px;cursor:grab}.bmap.linking{cursor:default}.bmap.linking .bfiles .bnode:not(.on){opacity:.4}.bmap.drag{cursor:grabbing;user-select:none}.bpath{position:relative;display:flex;min-width:100%;width:max-content}
+.blinks{position:absolute;inset:0;pointer-events:none}.blinks path{fill:none;stroke:var(--c);stroke-width:1.5;opacity:.4}.blinks.some path{opacity:.1}.blinks.some path.is{opacity:.95}.bcol .bnode.near{background:var(--near)}
+.bempty{align-self:center;max-width:380px;margin:0 24px;color:var(--dim)}
+.bcol{position:relative;flex:1 0 258px;width:0;min-width:258px;padding-right:20px;container-type:inline-size}.bcol:not(.bfiles) .bnode:not(:hover,:focus-visible,[aria-expanded=true],.on,.near){background:var(--bg)}.bcol.bfiles{--c:var(--dim);--p:0;flex:0 0 250px;width:250px;min-width:250px;padding-right:44px}.bfh{display:flex;align-items:center;height:28px;font-size:14px}.bfi{width:13px;height:13px;color:var(--dim)}.bfiles .bnode{padding-left:7px}.bfiles ul::before{display:none}.bcol .bnoctx{display:block;padding:0 0 4px 30px;font-size:11px;color:var(--mute)}.bnode{position:relative;display:flex;align-items:center;gap:9px;max-width:100%;min-height:28px;padding:3px 8px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer}.bnode:is(:hover,:focus-visible,[aria-expanded=true]),.bnode.on{background:var(--hover)}.bnode.on{background:var(--pick)}
 .bnode .pt{min-width:0;line-height:1.4;overflow-wrap:anywhere}.bhead .pt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bhead{margin-left:-8px;font-size:14px}.bcaret{flex:none;width:9px;height:9px;color:var(--mute);opacity:0}.bhead .bcaret,.bnode:is(:hover,:focus-visible,[aria-expanded=true]) .bcaret{opacity:1}
 .bring{position:relative;display:grid;place-items:center;width:58px;height:58px;margin:10px 0 0;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),var(--line2) 0)}.bring::before{content:"";position:absolute;inset:2px;border-radius:50%;background:var(--bg)}.bring>span{position:relative;font-size:13px;color:var(--c);font-variant-numeric:tabular-nums}
-.bcol:not(:last-child) .bring::after{content:"";position:absolute;left:70px;top:calc(50% - 1px);width:178px;border-top:2px dotted var(--line2)}
-.bcol ul{position:relative;margin:0;padding:14px 0 0 15px;list-style:none}.bcol ul::before{content:"";position:absolute;left:28px;top:0;bottom:16px;width:1px;background:var(--line2)}.bcol li{position:relative;padding-left:calc(var(--d,0)*18px)}.bcol .bdot{width:11px;height:11px;background-color:var(--bg)}.bcol .bdot.known{background:var(--c)}.bcol .bdot.review{background:var(--red)}
+.bcol:not(:last-child)::after{content:"";position:absolute;left:72px;top:67px;right:-6px;border-top:2px dotted var(--line2)}
+.bparts{display:grid;grid-template-columns:repeat(auto-fit,minmax(206px,1fr));position:relative}@container (min-width:440px){.bparts:has(>:nth-child(2))::before{content:"";position:absolute;left:28px;right:0;top:0;height:1px;background:var(--line2)}}.bcol ul:not(:last-child)::before{bottom:0!important}.bcol ul{position:relative;margin:0;padding:20px 0 0 15px;list-style:none}.bcol ul::before{content:"";position:absolute;left:28px;top:0;bottom:16px;width:1px;background:var(--line2)}.bcol li{position:relative;padding-left:calc(var(--d,0)*18px)}.bcol .bdot{width:11px;height:11px;background-color:var(--bg)}.bcol .bdot.known{background:var(--c)}.bcol .bdot.review{background:var(--red)}
 .bcol li:not([style*="--d:0"],.bpart,:not([style]))::before{content:"";position:absolute;left:calc(10px + var(--d,0)*18px - 15px);top:-8px;width:12px;height:22px;border:solid var(--line2);border-width:0 0 1px 1px}
 .bcol .bpart{padding:12px 0 2px 28px;font-size:11px;color:var(--mute)!important}.bcol .bpart:first-child{padding-top:0}.bcol small.busy,.bnone{display:block;padding:4px 0 4px 28px;font-size:12px;color:var(--mute)}
 .bfold{position:absolute;left:calc(var(--d)*18px - 11px);top:5px;display:grid;place-items:center;width:18px;height:18px;padding:0;border:0;border-radius:5px;background:none;color:var(--mute);cursor:pointer}.bfold .i{width:9px;height:9px}.bfold:is(:hover,:focus-visible){background:var(--hover);color:var(--fg)}
 .grew{animation:grew .5s ease-out}@keyframes grew{from{opacity:0;transform:translateY(-6px)}}@media (prefers-reduced-motion:reduce){.grew{animation:none}}
-.bplace{flex-wrap:wrap;margin-top:20px}.bplace+.bsub{margin-top:10px;overflow-wrap:anywhere}.bsaved{margin-top:12px;color:var(--mute)}
-.badd{display:flex;gap:8px;margin-top:10px}.cdown+.badd{margin-top:22px}.badd input{flex:1;min-width:0;height:36px;padding:0 12px;border:0;border-radius:8px;outline:0;background:var(--hover)}.badd input:is(:hover,:focus){background:var(--box)}.badd input::placeholder{color:var(--mute)}.badd .btn{height:36px}.badd+.bsub{margin-top:10px}
+.bsaved{margin-top:12px;color:var(--mute)}
 /* the lesson: the chat's text, a little bigger and with more air */
 .blesson>h1{margin:0;font-size:26px;line-height:1.35;overflow-wrap:anywhere}.bsum{margin:4px 0 0;color:var(--dim)}.bstate{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:14px 0 0;font-size:12px;color:var(--dim)}
 .bagain{margin-top:20px;font-size:12px;color:var(--dim)}.bagain ul{margin:4px 0 0;padding-left:18px;color:var(--fg)}
@@ -631,19 +641,18 @@ dialog.planpop textarea{margin:5px 0 16px;padding:10px 12px;border:0;border-radi
 .call{--c:var(--mute);margin:0 0 17px;padding:2px 0 2px 16px;border-left:2px solid var(--c)}.call>span{font-size:12px;color:var(--c)}.call>:last-child{margin-bottom:0}
 .call.aha{--c:#f9e2af}.call.compare{--c:#8fb8e0}.call.tip{--c:var(--green)}.call.warn{--c:var(--red)}
 .more>summary{display:inline-block;padding:4px 0;color:var(--blue);cursor:pointer}.more>summary:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:3px}.more{margin:0 0 17px}.more>div{padding:10px 0 0 16px;border-left:2px solid var(--line2)}.more>div>:last-child{margin-bottom:0}
-.lesson .wnote{padding:14px 16px;border:1px dashed var(--line2);border-radius:10px;font-size:12px;color:var(--dim)}
 .gr{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px 22px;margin:0 0 20px}.gr dd{margin:0;font-size:13px;line-height:1.6;color:var(--dim)}
 .bfrom{margin-top:30px;color:var(--mute)}.bend{margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}.bend p{margin:0 0 12px;color:var(--dim)}.bend .row{flex-wrap:wrap}.bend .btn .pt{max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .bwait{margin-top:40px;display:flex;flex-direction:column;align-items:flex-start;gap:12px}.bwait p{margin:0}.bwait .busy{font-size:13px}
 /* in the sidebar, and your notes beside the lesson */
 #brainSide{padding:0 8px 16px}#brainSide .tab{margin-bottom:1px}#brainSide .tab>.i{width:10px;height:10px;color:var(--mute)}.btab{padding-left:calc(28px + var(--d,0)*12px);height:28px}
 #brainNotes{margin-top:var(--top);display:flex;flex-direction:column;padding:8px 20px 14px}.bnotes{flex:1;width:100%;border:0;outline:0;resize:none;background:none;line-height:1.8}.bnotes::placeholder{color:var(--mute)}#brainNotes .nsaved{min-height:18px;text-align:right}
-/* the AI's progress notes */
-.prog{margin-top:12px}.pns{margin-top:10px}.pn1{margin:0 -10px 2px;border-radius:10px}.pn1 summary{display:flex;align-items:baseline;gap:12px;padding:8px 10px;border-radius:10px;cursor:pointer;list-style:none}.pn1 summary:is(:hover,:focus-visible){background:var(--hover)}
-.pn1 summary .i{align-self:center;width:10px;height:10px;color:var(--mute)}.pn1[open] summary .i{transform:rotate(90deg)}.pname{flex:0 1 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pn1 small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--mute)}.pn1[open] small{visibility:hidden}
-.pn1 textarea{display:block;width:calc(100% - 42px);margin:2px 10px 0 32px;padding:10px 12px;border:0;border-radius:8px;outline:0;resize:none;field-sizing:content;min-height:84px;max-height:40vh;background:var(--hover);font-size:12px;line-height:1.7}.pn1 .rbar{margin:6px 10px 10px 32px}
-.bcoder{max-height:50vh;overflow:auto}.bcoder .btn{margin-right:8px}
-
+/* the Context page: what there is, then the one you picked */
+.kx{display:grid;grid-template-columns:250px minmax(0,1fr);gap:32px;align-items:start}.kx[hidden]{display:none}.kxl{display:flex;flex-direction:column;gap:1px}.kxl h2:first-child{margin-top:0}.kxl h2{padding-left:10px;margin:20px 0 4px}
+.kxi{display:flex;flex-direction:column;padding:7px 10px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer}.kxi:is(:hover,:focus-visible){background:var(--hover)}.kxi.on{background:var(--pick)}.kxi>*{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kxi small{font-size:11px;color:var(--mute)}
+.kxe h1{margin:0;font-size:24px;line-height:1.35;overflow-wrap:anywhere}.kxe p{margin:2px 0 0}.kxe .kxw{color:var(--dim)}.kxe :is(.kxb,.kxr){font-size:12px;color:var(--mute)}.kxe .fld{margin-top:22px}.kxe .fld>p{margin:2px 0 8px}.kxe .rbar{margin-top:8px;min-height:18px}
+.kxg{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:32px;align-items:start}.kxn{margin-top:22px;padding:18px 20px;border:1px solid var(--line);border-radius:14px}.kxn h2{margin-top:0;color:var(--fg);font-size:13px}.kxn ul{margin:12px 0 0;padding:0;list-style:none}.kxn li{padding:8px 0;border-top:1px solid var(--line);font-size:12px;line-height:1.6;overflow-wrap:anywhere}.kxn h2:nth-of-type(2){margin-top:16px}.kxo{white-space:pre-wrap;font-size:12px}
+@container (max-width:900px){.kxg{grid-template-columns:minmax(0,1fr);gap:0}}@container (max-width:640px){.kx{grid-template-columns:minmax(0,1fr)}}
 /* ---- the AI's notes, in Settings */
 .nh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px}.setmain .nh h3{margin:0;font-size:12px;color:var(--fg)}
 .nh .dd{min-width:0;max-width:75%;height:28px;margin-left:-8px;padding:0 8px;background:none}.nh .dd:is(:hover,[aria-expanded=true]){background:var(--hover)}.nh .dd>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
