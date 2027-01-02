@@ -67,17 +67,18 @@ export function toast(text, bad = false) {
 const CODES = { Minus: '-', Equal: '=', Backslash: '\\', Slash: '/', Comma: ',', Period: '.' };
 export const keyOf = e => { const k = e.key.toLowerCase(); return /^[\x00-\x7f]+$/.test(k) ? k : e.code?.match(/^(?:Key|Digit)(.)$/)?.[1].toLowerCase() ?? CODES[e.code] ?? k; };
 
-// turn a <select> into our dropdown; ico = optional icon name shown before the value
-export function dropdown(sel, ico) {
+// turn a <select> into our dropdown; ico = optional icon name shown before the value; also = more selects in the same menu, under its own list, each named by its aria-label (a disabled one is left out)
+export function dropdown(sel, ico, also = []) {
+  const extra = () => also.filter(s => !s.disabled), said = s => s.selectedOptions[0]?.textContent ?? ''; for (const s of also) s.hidden = true;
   if (sel.dd) return sel.dd;
   const btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'dd'; btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
   btn.setAttribute('aria-label', sel.getAttribute('aria-label') || '');
-  const paint = () => { btn.innerHTML = `${ico ? icon(ico) : ''}<span>${escT(sel.selectedOptions[0]?.textContent ?? '')}</span>${icon('down', 'chev')}`; };
+  const paint = () => { btn.innerHTML = `${ico ? icon(ico) : ''}<span>${escT(said(sel))}</span>${extra().map(s => `<span class="als">${escT(said(s))}</span>`).join('')}${icon('down', 'chev')}`; };
   sel.hidden = true; sel.after(btn); paint();
   sel.addEventListener('change', paint);
 
-  function pick(v) { closeMenu(); if (sel.value !== v) { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); } paint(); btn.focus(); }
+  function pick(v, s = sel) { closeMenu(); if (s.value !== v) { s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); } paint(); btn.focus(); }
   function open() {
     if (openMenu?.btn === btn) return closeMenu();
     closeMenu();
@@ -86,24 +87,26 @@ export function dropdown(sel, ico) {
     // options with data-group come in two steps: first the groups (data-group over data-from), then that group's own (data-name over data-about)
     const list = [...sel.options].filter(o => !o.hidden), groups = [...new Map(list.filter(o => o.dataset.group).map(o => [o.dataset.group, o.dataset.from]))], mine = sel.selectedOptions[0]?.dataset.group;
     const row = (attr, on, name, about, go = '') => `<button type="button" role="option" ${attr} aria-selected="${on}" class="${on ? 'on' : ''}">${icon('check', 'tick')}<span>${escT(name)}</span>${about ? `<small>${escT(about)}</small>` : ''}${go}</button>`;
-    menu.classList.toggle('two', !!groups.length);
+    menu.classList.toggle('two', !!groups.length || !!also.length); const one = g => g?.startsWith('\0') ? also[+g.slice(1)] : null; // \0n = the nth of also
     function show(g, from) { // g = the group to look into, null = the groups; from = the group just left
-      menu.innerHTML = groups.length && g === null ? groups.map(([n, about]) => row(`data-g="${escT(n)}"`, n === mine, n, about, icon('next', 'go'))).join('')
-        : (g ? `<button type="button" class="ddb" data-back aria-label="Back">${icon('prev')}<span>${escT(g)}</span></button>` : '') + list.filter(o => !g || o.dataset.group === g).map(o => row(`data-v="${escT(o.value)}"`, o.selected, o.dataset.name || o.textContent, o.dataset.about)).join('');
+      const s = one(g);
+      menu.innerHTML = s ? `<button type="button" class="ddb" data-back aria-label="Back">${icon('prev')}<span>${escT(s.getAttribute('aria-label'))}</span></button>` + [...s.options].map(o => row(`data-v="${escT(o.value)}"`, o.selected, o.textContent, o.dataset.about)).join('') : (groups.length && g === null ? groups.map(([n, about]) => row(`data-g="${escT(n)}"`, n === mine, n, about, icon('next', 'go'))).join('')
+        : (g ? `<button type="button" class="ddb" data-back aria-label="Back">${icon('prev')}<span>${escT(g)}</span></button>` : '') + list.filter(o => !g || o.dataset.group === g).map(o => row(`data-v="${escT(o.value)}"`, o.selected, o.dataset.name || o.textContent, o.dataset.about)).join('')) + (g === null ? extra().map((s, i) => `<button type="button" role="option" data-s="${also.indexOf(s)}" class="${i ? '' : 'sep'}" aria-selected="false"><span>${escT(s.getAttribute('aria-label'))}</span><small>${escT(said(s))}</small>${icon('next', 'go')}</button>`).join('') : '');
       const r = btn.getBoundingClientRect(); menu.style.maxHeight = `min(60vh, ${Math.max(r.top, innerHeight - r.bottom) - 16}px)`; const h = menu.offsetHeight; // never longer than the room it has
-      menu.style.minWidth = r.width + 'px';
+      menu.style.minWidth = s ? '' : r.width + 'px';
       menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + 'px';
       menu.style.top = (r.bottom + h + 16 > innerHeight ? r.top - h - 8 : r.bottom + 8) + 'px'; // flip up near the bottom edge
-      ([...menu.children].find(b => from && b.dataset.g === from) || menu.querySelector('.on') || menu.querySelector('[data-v],[data-g]'))?.focus(); menu.dataset.in = g ?? '';
+      ([...menu.children].find(b => from && (b.dataset.g === from || '\0' + b.dataset.s === from)) || menu.querySelector('.on') || menu.querySelector('[data-v],[data-g]'))?.focus(); menu.now = g;
     }
-    const back = () => show(null, menu.dataset.in);
+    const back = () => show(null, menu.now);
     (btn.closest('dialog[open]') || document.body).append(menu); // inside a modal popup, or it sits under it
-    menu.onclick = e => { const o = e.target.closest('button'); if (!o) return; if ('back' in o.dataset) back(); else if ('g' in o.dataset) show(o.dataset.g); else pick(o.dataset.v); };
+    menu.onmousemove = e => { const o = e.target.closest('button'); if (o && o !== document.activeElement) o.focus({ preventScroll: true }); }; // one row lit, by the mouse or the keys
+    menu.onclick = e => { const o = e.target.closest('button'); if (!o) return; if ('back' in o.dataset) back(); else if ('g' in o.dataset) show(o.dataset.g); else if (o.dataset.s) show('\0' + o.dataset.s); else pick(o.dataset.v, one(menu.now) ?? sel); };
     menu.onkeydown = e => {
       const items = [...menu.children], at = document.activeElement, i = items.indexOf(at);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
-      else if (e.key === 'ArrowRight' && at.dataset.g) { e.preventDefault(); show(at.dataset.g); }
-      else if ((e.key === 'ArrowLeft' || e.key === 'Backspace') && menu.dataset.in) { e.preventDefault(); back(); }
+      else if (e.key === 'ArrowRight' && (at.dataset.g || at.dataset.s)) { e.preventDefault(); at.click(); }
+      else if ((e.key === 'ArrowLeft' || e.key === 'Backspace') && menu.now) { e.preventDefault(); back(); }
       else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeMenu(); btn.focus(); }
     };
     openMenu = { menu, btn }; btn.setAttribute('aria-expanded', 'true'); show(null);

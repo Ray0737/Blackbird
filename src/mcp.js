@@ -19,10 +19,12 @@ export const DRAW = `Draw by hand in a box on the page (x, y = its top-left, w, 
 For a graph: two lines with arrows as axes, a text label with the unit at the end of each, dots for points, a poly for the curve. Returns the id; delete_line removes it.`;
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 
-// the work folder's files, for the PDF chat and the design chat: what the user mentions with @path
+// files and web pages, in every chat. Outside the work folder the user is asked first, once for each folder and each site (src/reach.js)
 const FILE_TOOLS = [
-  { name: 'find_files', description: 'Find files in the work folder by part of their name or path (case ignored), for a reference file the user names without its full path.', inputSchema: obj({ match: { type: 'string' } }, ['match']) },
-  { name: 'read_file', description: 'Read a text file in the work folder as reference: notes, markdown, a web page, code, CSV or JSON. path as the user pasted it, absolute or relative to the work folder.', inputSchema: obj({ path: { type: 'string' } }, ['path']) },
+  { name: 'find_files', description: 'Find files by part of their name (case ignored): in the work folder, or anywhere under folder when you give one.', inputSchema: obj({ match: { type: 'string' }, folder: { type: 'string', description: 'The full path of a folder on this PC, for a search outside the work folder' } }, ['match']) },
+  { name: 'read_file', description: 'Read a file as reference: text (notes, markdown, code, CSV, JSON), the words of a PDF, or a picture. path as the user pasted it: relative to the work folder, or the full path of any file on this PC.', inputSchema: obj({ path: { type: 'string' } }, ['path']) },
+  { name: 'list_folder', description: 'Look around the files on this PC: the folders and files in one folder. With no path: where to start (Desktop, Documents, Downloads...).', inputSchema: obj({ path: { type: 'string', description: 'The full path of a folder' } }) },
+  { name: 'open_page', description: 'Open a web page and read it as text with its links: an article, a GitHub repository or file, a PDF or a picture on the web. It reads only: no signing in, no forms.', inputSchema: obj({ url: { type: 'string' } }, ['url']) },
 ];
 // every chat: what the models tell each other. main.js puts the handoff and the context of this file in the prompt; read_context is for any other file
 const NOTE_TOOL = { name: 'save_notes', description: 'Update the notes that every AI model of this user reads. Send only what changes, each one whole: keep what is still true and drop what is not. Short plain lines, at most 4000 characters each.',

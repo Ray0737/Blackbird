@@ -1,6 +1,14 @@
-# Blackbird handoff (2027-01-01, updated after v1.1.0)
+# Blackbird handoff (2027-01-02, updated after v1.2.1)
 
 Written for the next session on Blackbird. Read this first, then `README.md`. Ray may be editing UI components at the same time: check `git status` and `git diff` before touching `renderer/`, and never overwrite his changes.
+
+## The web and the whole PC (2027-01-02, on main, not in a release yet)
+
+- **Description**: "The AI assistant for students" (README, package.json). It was "An AI illustrator" before.
+- **Tools** in every chat: `open_page`, `list_folder`, and `read_file` / `find_files` with a full path. Rules are in src/reach.js (check/reach.check.mjs), the popup is `reach()` in app.js, page to text is renderer/page-text.js.
+- **Asking**: main answers `{ need }` until the page calls `bb.reachAllow(id)`. **Permission** (`bb-permit`: auto by default, remember, ask) sits with model and effort in one menu (`dropdown(sel, ico, also)` in ui.js); the page tells main with `bb.reachMode`. Auto opens websites, never folders. Remember keeps answers in reach.json, listed in Settings, AI engines; the other two keep them in memory. A yes for a drive or the home folder covers the names in it, not what is below. An address in the user's own message needs no question.
+- **Never open**, even after a yes: hidden folders, AppData, Blackbird's own data, Windows, files named like keys or passwords, network shares, and addresses on this PC or the home network (checked again when it connects and after every redirect). Keep it so: a page can try to steer the AI into sending private files out.
+- Not done: search on the web, pages that need a sign-in or are drawn by a script, Word files.
 
 ## Study plan, recycle bin, search, Settings sections, Help, quizzes like Bluebook (2027-01-02, v1.2.0)
 

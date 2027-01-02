@@ -2,7 +2,7 @@
 
 # Blackbird
 
-An AI illustrator for anything you write or design: you chat, and it writes, draws and lays out the work for you.
+The AI assistant for students. It teaches you, plans your study days, and writes on your PDFs in your own handwriting. It makes slides and posters too.
 
 - **Writing.** You draw your alphabet once. Then you open a PDF and ask, "answer all the questions on page 9". The AI reads the page, finds where each answer goes and writes it in your handwriting, with circles, ticks and simple graphs where they are needed. You can move, resize or change any line yourself, then save a normal PDF.
 - **Graphic design.** In any chat in Notebook, ask for slides, a poster, a post or a story and the AI designs the pages by your rules, on a page you can also edit by hand. Export as PDF or PNG.
@@ -19,6 +19,7 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 - **Start by chatting.** Notebook opens as a chat: ask anything, with or without a file. Open or drop a PDF or a folder when you need one, and what you typed goes along.
 - **One chat for everything.** The AI explains, writes on a PDF or makes a design, whichever you ask for. A chat can hold several PDFs and designs at once ("make 6 slides from this PDF"): they are in the sidebar under Notebook files, and the bar over the page goes between them (double-click a design there to rename it). Taking a file out of a chat never deletes it.
 - **Add a file.** In the + menu: any file you pick moves into the work folder (never over another file). A PDF or a design opens in the chat; anything else is mentioned in your message, so the AI reads it. With no folder open, you pick one first.
+- **The web and your files.** The AI can open a web page (an article, a GitHub repository) and look through folders on your PC to read text files, PDFs and pictures. Permission, in the menu under the message box next to the model and effort, says when it asks. Auto (the default): websites open by themselves, each new folder asks. Remember: every new site and folder asks once, and Settings, AI engines lists your answers. Ask: the same, forgotten when Blackbird closes. A link you paste opens without asking. It only reads. Places that hold keys, passwords or system files stay closed, and so do addresses on your own network.
 - **A tutor.** In every chat in Notebook. It explains one part at a time, then offers Quiz me, Flashcards, Explain more and Next part. With a PDF open it uses the PDF and what it knows, and each question links to its page.
 - **Exercises.** Every quiz and set of flashcards, with your scores. A quiz shows one question at a time: mark it for review, cross out choices, jump with the map of questions, and check your work before Submit. Written answers are marked by the answer key, then checked by the AI you picked in the chat (the question, the key and your answer go to it). A timer is there for quizzes and flashcards; it runs only when you start it. Past runs keep the last 5 of a quiz and the last 3 of a set of flashcards, answers included, and Save run keeps one for good. The Log tab lists every run of every set. Questions you miss become cards. A card you forget comes back in ten minutes, one you know after 1, 3, 7, 14, then 30 days.
 - **Timer.** Pomodoro: 25 minutes of study, 5 of rest, a longer break after 4 rounds, all editable. It notifies you when to rest and when to come back, and reminds you when you stop using Blackbird in the middle of a round (with an off switch).
@@ -103,7 +104,7 @@ Pick the engine and model in the chat's picker: first the provider, then one of 
 
 Claude Code is the engine Blackbird is tested with end to end. The beta engines work in the checks but have had less real use.
 
-Every engine gets only Blackbird's own tools: page info, page text, page image, write, edit and delete a line, draw, and find and read files in the work folder. Claude Code runs with all its own tools turned off. OpenCode runs with its shell, file and web tools turned off.
+Every engine gets only Blackbird's own tools: page info, page text, page image, write, edit and delete a line, draw, find and read files, and open web pages. Outside the work folder Blackbird asks you first. Claude Code runs with all its own tools turned off. OpenCode runs with its shell, file and web tools turned off.
 
 On a free Gemini key, start with 3.5 Flash-Lite. Each step the AI takes is one request, and Google gives Flash-Lite many more free requests a day than its other models; your own limits are in [AI Studio](https://aistudio.google.com/rate-limit). Blackbird waits by itself when the per-minute limit is reached. Google may use what you send on a free key to improve its products, so keep private PDFs off it.
 
@@ -176,6 +177,7 @@ src/
   mcp.js server.js the document tools, served on localhost with a random port and token
   doc.js           the handwritten lines; every change goes through here
   design.js        a design's pages, with undo; every change goes through here
+  reach.js         files outside the work folder and web pages: what is asked first, what stays closed
   work.js          the work folder: designs, rules.md, images/ and output/ as files
   brain.js         the Brain's modules in the work folder
   context.js       HANDOFF.md and the context of each file, shared by every chat and model

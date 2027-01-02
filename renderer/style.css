@@ -78,6 +78,9 @@ button,select,textarea,input{font:inherit;color:inherit}
 .ddmenu.two button{display:grid;grid-template-columns:minmax(0,1fr) 12px 10px;gap:1px 10px;align-content:center;height:auto;min-height:34px;padding:9px 12px}
 .ddmenu.two .tick{grid-area:1/2/span 2/3;align-self:center;color:var(--blue)}
 .ddmenu.two button :is(span,small){grid-column:1;overflow:hidden;text-overflow:ellipsis}.ddmenu.two small{color:var(--dim);font-size:11px}
+/* rows of one line are low, and a menu with only those is as wide as its words */
+.ddmenu.two button:not(.ddb,:has(small)){display:flex;height:30px;min-height:0;padding:0 12px}.ddmenu.two button:not(:has(small)) .tick{order:1;margin-left:auto}.ddmenu.two:not(:has(small)){width:auto;min-width:160px;max-width:300px}
+.ddmenu .sep{position:relative;margin-top:13px}.ddmenu .sep::before{content:'';position:absolute;left:0;right:0;top:-7px;border-top:1px solid var(--pick)}
 .ddmenu.two .go{grid-area:1/3/span 2/4;align-self:center;width:10px;height:10px;color:var(--dim)}
 .ddmenu.two .ddb{display:flex;gap:10px;min-height:36px;margin-bottom:6px;border-bottom:1px solid var(--pick);border-radius:7px 7px 0 0;color:var(--dim)}.ddb .i{width:10px;height:10px}
 
@@ -95,6 +98,8 @@ dialog.pop::backdrop{background:#0009}
 dialog.pop form{padding:20px 20px 16px}
 .pophead{display:flex;align-items:center;gap:8px;font-size:17px;margin-bottom:6px}
 dialog.pop p{margin:0 0 18px;color:var(--dim);line-height:1.6}
+#reached{margin-top:44px}#reached h3{margin:0;font-size:12px;color:var(--fg)}#reached .setlist{margin-top:10px}#reached .sr b{overflow-wrap:anywhere}#reached .sc{width:auto}
+dialog.pop .where{display:block;margin-bottom:8px;overflow-wrap:anywhere;user-select:text}
 dialog.pop textarea{width:100%;border:0;border-bottom:1px solid var(--line2);outline:0;resize:vertical;padding:6px 0;font-size:14px;background:none;color:var(--fg);margin-bottom:14px}
 dialog.pop textarea:focus{border-bottom-color:var(--fg)}
 dialog.pop.wide{width:min(540px,92vw)}
@@ -356,7 +361,7 @@ body.grp .note .hc{display:none!important}
 .under .dd:hover,.under .dd[aria-expanded=true]{background:var(--hover)}
 .under .dd>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .under [data-k]+.dd .chev{display:none}
-.under [data-k="bb-effort"]+.dd{flex:none;color:var(--dim)}
+.under .dd>.als{flex:none;color:var(--dim)}
 /* no Chat / Lines switch yet: the chat's title starts where its text does */
 #right:has(.keys[hidden]) .chead{padding-left:18px}
 .chead{position:relative;display:flex;align-items:center;gap:2px;flex:none;height:var(--top);padding:0 6px 0 90px}

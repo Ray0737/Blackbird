@@ -9,6 +9,9 @@ const EFFORTS = ['low', 'medium', 'high'];
 let AI = [['claude:sonnet', 'Claude Code · Sonnet']];
 const all = new Set();
 export const aiNow = () => { const v = localStorage.getItem('bb-ai'), s = AI.some(a => a[0] === v) ? v : AI[0]?.[0] ?? '', i = s.indexOf(':'); return { engine: s.slice(0, i), model: s.slice(i + 1) }; }; // the one that is picked
+// what the AI may open without asking; main keeps to it (src/reach.js), and every chat shows the same
+const PERMIT = [['auto', 'Auto', 'Opens websites by itself, asks for folders'], ['remember', 'Remember', 'Asks once and keeps your answer'], ['ask', 'Ask', 'Asks again after a restart']];
+export const permitNow = () => { const v = localStorage.getItem('bb-permit'); return PERMIT.some(p => p[0] === v) ? v : 'auto'; };
 export const setEngines = list => { AI = list; all.forEach(c => c.fill()); };
 // the work folder, shown under every message box; onPlace('open' | 'close') changes it
 let place = '', placeDo = () => {};
@@ -24,13 +27,14 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const NICE = { doc_info: 'Looked at the document', page_text: 'Read page', page_image: 'Looked at page', see_page: 'Looked at page', new_design: 'Started a design', use_file: 'Switched to', write_line: 'Wrote on page', edit_line: 'Changed a line', delete_line: 'Removed a line', draw: 'Drew on page',
   exercises: 'Looked at your exercises', past_chats: 'Looked at your past chats', list_plans: 'Looked at your plans', add_plan: 'Added a plan', add_study_plan: 'Added a study plan', edit_plan: 'Changed a plan', delete_plan: 'Deleted a plan',
   design_info: 'Looked at the design', add_page: 'Added page', edit_page: 'Changed page', delete_page: 'Removed page', move_page: 'Moved page', set_design: 'Changed the design',
-  list_images: 'Looked for images', see_image: 'Looked at an image', find_files: 'Looked for files', read_file: 'Read a file', export_design: 'Saved the files',
+  list_images: 'Looked for images', see_image: 'Looked at an image', find_files: 'Looked for files', read_file: 'Read a file', list_folder: 'Looked in a folder', open_page: 'Opened a web page', export_design: 'Saved the files',
   make_quiz: 'Made a quiz', make_cards: 'Made flashcards', save_notes: 'Updated its notes', read_context: 'Read the context',
   brain_info: 'Looked at your Brain', read_topic: 'Read the lesson', write_lesson: 'Wrote the lesson', add_topics: 'Added topics', add_to_brain: 'Added topics', edit_brain: 'Changed your Brain', suggest_links: 'Suggested related topics' };
 const stepText = (name, a = {}) => {
   const n = name.replace(/^(mcp__doc__|bb_)/, ''), base = NICE[n] || n;
   if (['new_design', 'use_file'].includes(n) && a.name) return `${base}: ${String(a.name).slice(0, 40)}`;
   if (['add_plan', 'make_quiz', 'make_cards'].includes(n) && a.title) return `${base}: ${String(a.title).slice(0, 40)}`;
+  const on = n === 'open_page' ? String(a.url ?? '').replace(/^https?:\/\/(www\.)?/, '') : ['read_file', 'list_folder'].includes(n) ? String(a.path ?? '').split(/[\\/]/).filter(Boolean).pop() : ''; if (on) return `${base}: ${on.slice(0, 60)}`;
   return a.page ? `${base} ${a.page}${a.text ? ': ' + String(a.text).slice(0, 40) : ''}` : base;
 };
 
@@ -70,13 +74,13 @@ export function friendly(e = '') {
 export function createChat(parent, { send, stop, pick: pickChat, fresh, settings, hint, more = () => [], home, next, loose }) {
   const HINT = `<p class="hint">${esc(hint ?? '')}</p>`; // what to ask, shown in an empty chat
   const el = document.createElement('div');
-  const pick = (id, list, key, def) => `<select data-k="${key}" aria-label="${id}">${list.map(([v, t]) => `<option value="${v}"${(localStorage.getItem(key) || def) === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+  const pick = (id, list, key, def) => `<select data-k="${key}" aria-label="${id}">${list.map(([v, t, about = '']) => `<option value="${v}" data-about="${about}"${(localStorage.getItem(key) || def) === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
   el.innerHTML = `<div class="chead"><b class="ctitle">New chat</b><button class="btn ghost sq" data-a="hist" title="Chat history" aria-label="Chat history" aria-expanded="false">${icon('clock')}</button><button class="btn ghost sq" data-a="new" title="New chat" aria-label="New chat">${icon('plus')}</button><button class="btn ghost sq" data-a="ai" title="AI settings: engines and API keys" aria-label="AI settings">${icon('gear')}</button>
     <div class="hpop" hidden><div class="hsearch">${icon('search')}<input type="search" placeholder="Search chats…" aria-label="Search chats" spellcheck="false"></div><div class="hlist" role="listbox" aria-label="Chats"></div></div></div>
     <div class="log">${HINT}</div>
     ${home ? `<h1 class="ask">${esc(home.title)}</h1>` : ''}<div class="box"><div class="csel" hidden></div><div class="tray"></div><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
     <div class="row"><select class="more" aria-label="Add"></select><button type="button" class="btn ghost sq bhist" title="Chat history" aria-label="Chat history" aria-expanded="false">${icon('clock')}</button><span class="grow"></span><button class="btn primary sq send" title="Send (Enter)">${icon('send')}</button></div></div>
-    <div class="under"><select class="place" aria-label="Folder"></select>${home?.menu ? `<select class="begin" aria-label="${esc(home.menu)}"></select>` : ''}<span class="grow"></span><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}</div>${home && !home.menu ? `<div class="chips">${(home.chips ?? []).map(([ico, t], i) => `<button type="button" class="btn ghost" data-hc="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</div>` : ''}${home?.note ? `<p class="hnote">${home.note.map((t, i) => typeof t === 'string' ? `<span>${esc(t)}</span>` : `<button type="button" class="link" data-hn="${i}">${esc(t[0])}</button>`).join(' ')}</p>` : ''}`;
+    <div class="under"><select class="place" aria-label="Folder"></select>${home?.menu ? `<select class="begin" aria-label="${esc(home.menu)}"></select>` : ''}<span class="grow"></span><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}${pick('Permission', PERMIT, 'bb-permit', 'auto')}</div>${home && !home.menu ? `<div class="chips">${(home.chips ?? []).map(([ico, t], i) => `<button type="button" class="btn ghost" data-hc="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</div>` : ''}${home?.note ? `<p class="hnote">${home.note.map((t, i) => typeof t === 'string' ? `<span>${esc(t)}</span>` : `<button type="button" class="link" data-hn="${i}">${esc(t[0])}</button>`).join(' ')}</p>` : ''}`;
   el.className = 'chatw'; parent.append(el);
   const log = el.querySelector('.log'), ta = el.querySelector('textarea'), btn = el.querySelector('.send');
   const histBtn = el.querySelector('[data-a="hist"]'), boxHist = el.querySelector('.bhist'), newBtn = el.querySelector('[data-a="new"]'), pop = el.querySelector('.hpop'), hq = pop.querySelector('input');
@@ -98,7 +102,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   addEventListener('click', () => { if (!pop.hidden) openHist(false); });
   newBtn.onclick = () => fresh();
   el.querySelector('[data-a="ai"]').onclick = () => settings();
-  const aiSel = el.querySelector('[data-k="bb-ai"]'); dropdown(aiSel);
+  const aiSel = el.querySelector('[data-k="bb-ai"]'); const effSel = el.querySelector('[data-k="bb-effort"]'), perSel = el.querySelector('[data-k="bb-permit"]'); dropdown(aiSel, '', [effSel, perSel]); // one button for all three
   // a dropdown used as a menu: picking runs something and the button keeps its face. After the menu's own focus, so what runs can take it
   const menu = (sel, ico, opts, run, name) => { // name = what the button says; it is not in the list
     const dd = dropdown(sel, ico), fill = () => { sel.innerHTML = (name ? `<option value="" hidden>${esc(name)}</option>` : '') + opts().map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join(''); sel.value = ''; dd.paint(); };
@@ -128,10 +132,9 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   const fill = () => { // effort is a Claude Code setting only
     aiSel.innerHTML = AI.map(([v, t, group = '', name = t, about = '', from = '']) => `<option value="${esc(v)}" data-group="${esc(group)}" data-from="${esc(from)}" data-name="${esc(name)}" data-about="${esc(about)}">${esc(t)}</option>`).join('');
     aiSel.value = localStorage.getItem('bb-ai'); if (!aiSel.value && AI.length) aiSel.value = AI[0][0];
-    aiSel.dd.paint(); effortBtn().hidden = !aiSel.value.startsWith('claude:');
+    effSel.disabled = !aiSel.value.startsWith('claude:'); aiSel.dd.paint();
   };
-  const effortBtn = () => el.querySelector('[data-k="bb-effort"]').nextElementSibling;
-  all.add({ fill, where }); dropdown(el.querySelector('[data-k="bb-effort"]'));
+  all.add({ fill, where, permit: () => { perSel.value = permitNow(); aiSel.dd.paint(); } });
   // the mascot stands over the hint while the chat is empty: one bird per chat, put back each time the hint is
   const bird = document.createElement('button'); bird.type = 'button'; bird.className = 'bird'; bird.setAttribute('aria-label', 'Blackbird'); createBird(bird);
   const greet = () => log.querySelector('.hint')?.prepend(bird); greet();
@@ -174,7 +177,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
     const d = put('next', l.map(([t], i) => `<button type="button" class="link" data-n="${i}">${esc(t)}</button>`).join('')); d.onclick = e => { const n = e.target.closest('[data-n]')?.dataset.n; if (n) l[n][1] ? say(l[n][1]) : d.remove(); };
   };
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } });
-  el.querySelectorAll('select[data-k]').forEach(s => s.onchange = () => { localStorage.setItem(s.dataset.k, s.value); if (s === aiSel) effortBtn().hidden = !s.value.startsWith('claude:'); });
+  el.querySelectorAll('select[data-k]').forEach(s => s.onchange = () => { localStorage.setItem(s.dataset.k, s.value); effSel.disabled = !aiSel.value.startsWith('claude:'); aiSel.dd.paint(); if (s === perSel) { bb.reachMode(s.value); all.forEach(c => c.permit()); } });
   fill();
 
   function add(it) {

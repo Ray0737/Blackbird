@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, renameSync, realpathSync, copyFileSync, unlinkSync, constants, watch } from 'node:fs';
 import { join, basename, dirname, extname, sep, relative, isAbsolute } from 'node:path';
 import { isRef, IMG_FILE } from '../renderer/make-free.js';
+import { isSecret } from './reach.js';
 
 const EXT = '.blackbird.json', DEPTH = 4, MOST = 500, SKIP = new Set(['node_modules', 'dist', '__pycache__', 'target', 'build']), TEXT = 200e3;
 const kindOf = n => n.endsWith(EXT) ? 'design' : IMG_FILE.test(n) ? 'image' : /\.pdf$/i.test(n) ? 'pdf' : n === 'rules.md' ? 'rules' : 'file';
@@ -120,7 +121,9 @@ export function createWork({ file, onChange = () => {} }) {
       const rel = relOfPath(path), p = inside(rel);
       if (!existsSync(p) || !statSync(p).isFile()) throw new Error(`There is no file ${rel} in the folder; find_files looks for it by name`);
       if (IMG_FILE.test(rel)) return { file: rel, note: `A picture: use see_image with src "${rel}"` };
-      const b = readFileSync(p); if (b.subarray(0, 8000).includes(0)) throw new Error(`${rel} is not a text file`);
+      if (isSecret(basename(p))) throw new Error(`${rel} can hold keys or passwords, so Blackbird keeps it closed`);
+      const b = readFileSync(p); if (/\.pdf$/i.test(rel)) return { file: rel, type: 'pdf', bytes: b }; // the page reads its words
+      if (b.subarray(0, 8000).includes(0)) throw new Error(`${rel} is not a text file`);
       const t = b.toString('utf8'); return t.length > TEXT ? { file: rel, text: t.slice(0, TEXT), note: `Only the first ${TEXT} characters of ${t.length}` } : { file: rel, text: t };
     },
     rules: () => { const p = inside('rules.md'); return existsSync(p) ? readFileSync(p, 'utf8') : null; },

@@ -66,6 +66,6 @@ export function wipeData(dir) {
   }
   for (const d of ['designs', 'design-chats', 'bin']) rmSync(join(dir, d), { recursive: true, force: true });
   rmSync(join(dir, 'notes'), { recursive: true, force: true });
-  for (const n of readdirSync(dir)) if (/^(handwriting|plans|exercises|settings|ai|recent|work|before-import)\.json(\.tmp|\.\d+\.bad)?$|^rules\.md$/.test(n)) rmSync(join(dir, n), { force: true });
+  for (const n of readdirSync(dir)) if (/^(handwriting|plans|exercises|settings|ai|recent|work|reach|before-import)\.json(\.tmp|\.\d+\.bad)?$|^rules\.md$/.test(n)) rmSync(join(dir, n), { force: true });
   writeFileSync(join(dir, 'settings.json'), JSON.stringify({ wiped: true })); // a handwriting export still in Downloads is not picked up again by itself
 }

@@ -18,7 +18,7 @@ assert.strictEqual(init.result.serverInfo.name, 'blackbird');
 assert.strictEqual(await handleRpc({ jsonrpc: '2.0', method: 'notifications/initialized' }, call), null);
 
 const list = await rpc('tools/list');
-assert.deepStrictEqual(list.result.tools.map(t => t.name), ['doc_info', 'page_text', 'page_image', 'write_line', 'edit_line', 'delete_line', 'draw', 'find_files', 'read_file', 'make_quiz', 'make_cards', 'save_notes', 'read_context']);
+assert.deepStrictEqual(list.result.tools.map(t => t.name), ['doc_info', 'page_text', 'page_image', 'write_line', 'edit_line', 'delete_line', 'draw', 'find_files', 'read_file', 'list_folder', 'open_page', 'make_quiz', 'make_cards', 'save_notes', 'read_context']);
 assert.ok(TOOLS.every(t => t.description && t.inputSchema?.type === 'object'));
 assert.ok(TOOLS.find(t => t.name === 'write_line').inputSchema.properties.spacing, 'no spacing on write_line');
 

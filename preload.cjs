@@ -28,6 +28,13 @@ contextBridge.exposeInMainWorld('bb', {
   workImage: rel => call('workImage', rel),
   findFiles: match => call('findFiles', match),
   readFile: path => call('readFile', path),
+  findAway: (folder, match) => call('findAway', folder, match), // outside the work folder: { need } until the user says yes (src/reach.js)
+  listFolder: path => call('listFolder', path),
+  openPage: url => call('openPage', url),
+  reachAllow: id => call('reachAllow', id),
+  reachMode: m => call('reachMode', m), // auto, remember or ask
+  reached: () => call('reached'), // what was allowed for good
+  reachForget: id => call('reachForget', id),
   addImage: (name, bytes) => call('addImage', name, bytes),
   openFile: rel => call('openFile', rel),
   showFile: rel => call('showFile', rel),

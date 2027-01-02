@@ -2,7 +2,7 @@
 // Lines change only through each tab's doc (src/doc.js), so the AI's writes and the user's drags never clash.
 import { layout, sketch, pathD, readExport, fixThai, CELL, STYLE } from './hand.js';
 import { createDoc } from '../src/doc.js';
-import { onSet, setEngines, setPlace } from './chat.js';
+import { onSet, permitNow, setEngines, setPlace } from './chat.js';
 import { createHandEditor } from './hand-editor.js';
 import { createMaker, DEFAULT_RULES } from './make.js';
 import { createPlanner } from './calendar.js';
@@ -16,6 +16,7 @@ import { createHistory } from './history.js';
 import { createNotes } from './notes.js';
 import { ask, dropdown, exportPop, foldBtn, icon, keyOf, mentionIn, menu, popup, closeMenu, putIn, paintFolds, shapeLines, toast, toggleDir, treeHTML } from './ui.js';
 import { pageList } from './make-layouts.js';
+import { webText } from './page-text.js';
 
 const PDFJS = '../node_modules/pdfjs-dist/';
 const pdfjsLib = await import(PDFJS + 'build/pdf.mjs');
@@ -613,7 +614,7 @@ if (localStorage.getItem('bb-fold')) foldSide(true);
 let folded = false; // by us, not by you: a wide window opens it again
 let wasWide = innerWidth > NARROW; addEventListener('resize', () => { const wide = innerWidth > NARROW; if (wasWide && !wide) roomy(); if (wide && !wasWide && folded && onDesign()) foldSide(false); if (wide) folded = false; wasWide = wide; });
 // Calendar: the year, a countdown and the plans, with its own chat; the sidebar keeps the files
-const planner = createPlanner({ main: $('calMain'), chatBox: $('chat'), settings: () => openAiSettings('ai'), onChat: () => layoutNow(), more: () => adds(() => planner.chat.box), files: { find_files: a => FILES.find_files(null, a), read_file: a => FILES.read_file(null, a), brain_info: () => brain.info(), add_to_brain: a => brain.addTo(a), make_quiz: a => planSet('quiz', a), make_cards: a => planSet('cards', a) } });
+const planner = createPlanner({ main: $('calMain'), chatBox: $('chat'), settings: () => openAiSettings('ai'), onChat: () => layoutNow(), more: () => adds(() => planner.chat.box), files: { ...Object.fromEntries(['find_files', 'read_file', 'list_folder', 'open_page'].map(n => [n, a => FILES[n](null, a)])), brain_info: () => brain.info(), add_to_brain: a => brain.addTo(a), make_quiz: a => planSet('quiz', a), make_cards: a => planSet('cards', a) } });
 // the chats. One with no file on screen has the whole window, and an empty one is the start page
 const begin = (en, th) => () => { const b = NB.now.ui.box; b.value = bbPrefs.now.lang === 'th' ? th : en; b.focus(); b.selectionStart = b.value.length; };
 // + Add a file: any file moves into the work folder. A PDF or a design opens in the chat, anything else is mentioned in the message. With no folder open, that is asked first
@@ -773,9 +774,36 @@ const TOOLS = {
   edit_line: (t, a) => { const { id, ...c } = a; return t.doc.edit(id, c, 'ai'); },
   delete_line: (t, a) => t.doc.remove(a.id),
 };
+bb.reachMode(permitNow());
+// what the AI reads outside the work folder and on the web: main answers { need } until the user says yes for that folder or site. One question at a time
+let asking = Promise.resolve();
+function reach(get) {
+  const run = async () => {
+    for (let i = 0; i < 6; i++) {
+      const r = await get().catch(fileErr); if (!r?.need) return readable(r);
+      const { id, kind, name, what, wide, kept } = r.need, site = kind === 'site';
+      const yes = await ask({ title: site ? 'The AI wants to open a website' : 'The AI wants to look in a folder', ok: 'Allow', cancel: 'Not now', wait: 50000, // the AI waits a minute at most
+        text: `<b class="pt where">${esc(name)}</b>${what ? `<span class="pt where">${esc(what.slice(0, 300))}</span>` : ''}<span>${kept ? (site ? 'It can read pages on this site from now on. Settings, AI engines lists what you allowed.' : wide ? 'It sees the names in this folder from now on. Folders inside ask again.' : 'It can read everything in this folder from now on. Settings, AI engines lists what you allowed.') : site ? 'It can read pages on this site until you close Blackbird.' : wide ? 'It sees the names in this folder until you close Blackbird. Folders inside ask again.' : 'It can read everything in this folder until you close Blackbird. It changes nothing.'}</span>` });
+      if (!yes) throw new Error(`The user did not allow ${name}. Do not ask again in this turn: go on without it, and say in one line what you could not read`);
+      await bb.reachAllow(id);
+    }
+    throw new Error('That address keeps pointing to other sites');
+  };
+  const p = asking.then(run); asking = p.catch(() => {}); return p;
+}
+// pictures as a PNG at most 1600 px wide or tall, a PDF as its words, a web page as text
+async function readable(r) {
+  if (r.html !== undefined) return webText(r.html, r.url); if (!r.bytes) return r; const { bytes, type, ...at } = r;
+  if (type === 'image') { let im; try { im = await createImageBitmap(new Blob([bytes])); } catch { throw new Error('That picture cannot be read'); } const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = Object.assign(document.createElement('canvas'), { width: Math.max(1, im.width * k | 0), height: Math.max(1, im.height * k | 0) }); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return { image: c.toDataURL('image/png').split(',')[1] }; }
+  let pdf; try { pdf = await pdfjsLib.getDocument({ data: new Uint8Array(bytes), ...LOAD }).promise; } catch { throw new Error('That PDF cannot be read: it may be locked or broken'); }
+  try { let text = '', n = 0; while (n < pdf.numPages && text.length < 200000) { const c = await (await pdf.getPage(++n)).getTextContent(); text += `\n--- page ${n} ---\n${c.items.map(i => i.str + (i.hasEOL ? '\n' : '')).join('')}`; }
+    return { ...at, pages: pdf.numPages, text, ...(n < pdf.numPages ? { note: `Only the first ${n} pages` } : text.replace(/--- page \d+ ---|\s/g, '') ? {} : { note: 'This PDF has no text, only pictures: ask the user to open it in the chat with the + button, where you can see its pages' }) }; } finally { pdf.destroy(); }
+}
 const FILES = {
-  find_files: async (t, a) => { const files = await bb.findFiles(String(a.match ?? '')).catch(fileErr); return files.length ? { files } : { files, note: 'Nothing in the work folder matches; ask the user for the path' }; },
-  read_file: (t, a) => bb.readFile(String(a.path ?? '')).catch(fileErr),
+  find_files: async (t, a) => { if (a.folder) return reach(() => bb.findAway(String(a.folder), String(a.match ?? ''))); const files = await bb.findFiles(String(a.match ?? '')).catch(fileErr); return files.length ? { files } : { files, note: 'Nothing in the work folder matches; ask the user for the path' }; },
+  read_file: (t, a) => reach(() => bb.readFile(String(a.path ?? ''))),
+  list_folder: (t, a) => reach(() => bb.listFolder(String(a.path ?? ''))),
+  open_page: (t, a) => reach(() => bb.openPage(String(a.url ?? ''))),
 };
 async function planSet(type, a) { const s = await exercises.make(type, a, PLAN_KEY, null); planner.item({ kind: 'set', id: s.id, type, title: s.title, n: s.items.length }); return { made: s.items.length, note: 'It is in the chat now, with a Start button.' }; } // a quiz or cards in the Calendar's chat
 const study = { make_quiz: 'quiz', make_cards: 'cards' };
@@ -889,9 +917,15 @@ $('fontSel').onchange = async () => {
   localStorage.setItem('bb-font', await setFont(v) ? v : 'seed'); paintPrefs();
 };
 $('toBrain').onclick = () => { $('aiSet').close(); setView('brain'); brain.openContext(); };
+// what you allowed for good (Permission: Remember), each with a button that takes it back
+async function paintReached() {
+  const l = await bb.reached(); $('reached').hidden = !l.length;
+  $('reached').querySelector('.setlist').innerHTML = l.map(id => `<div class="sr"><div class="st"><b class="pt">${esc(id.replace(/^(dir|site):/, ''))}</b></div><div class="sc"><button class="btn soft danger sq" type="button" data-un="${esc(id)}" title="Remove" aria-label="Remove">${icon('trash')}</button></div></div>`).join('');
+}
+$('reached').onclick = async e => { const b = e.target.closest('[data-un]'); if (b) { await bb.reachForget(b.dataset.un); paintReached(); } };
 // to = the section to show
 async function openAiSettings(to = 'gen') {
-  paintPrefs(); loadRules();
+  paintPrefs(); loadRules(); paintReached();
   const [a] = await Promise.all([refreshAI(), notesSet.show()]), d = $('aiSet');
   $('kA').value = $('kG').value = $('kO').value = ''; delete $('kA').dataset.rm; delete $('kG').dataset.rm; delete $('kO').dataset.rm;
   $('kA').placeholder = a.anthropic ? 'Saved: type a new key to replace it' : 'sk-ant-…';

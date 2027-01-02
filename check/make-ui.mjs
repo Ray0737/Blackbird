@@ -93,7 +93,7 @@ try {
   await w.keyboard.press('ArrowRight'); await w.keyboard.press('Escape'); await w.waitForSelector('.show', { state: 'detached' }); assert.strictEqual(await at(), 1, 'Esc did not leave on the page shown'); assert.ok(p0 >= 1);
   if (back !== await at()) await w.click(`.pframe[data-i="${back}"]`); await w.waitForSelector('#makeMain .ctx');
   writeFileSync(join(wk, 'brief.md'), 'Plastic facts'); assert.deepStrictEqual((await tool('find_files', { match: 'BRIEF' })).files, ['brief.md']); assert.strictEqual((await tool('read_file', { path: join(wk, 'brief.md') })).text, 'Plastic facts');
-  await assert.rejects(tool('read_file', { path: join(dir, 'data', 'x.json') }), /not in the work folder/); await w.waitForSelector('.frame.free [data-el="title"]'); await shot('page');
+  await assert.rejects(tool('read_file', { path: join(dir, 'data', 'work.json') }), /keeps that place closed/); await w.waitForSelector('.frame.free [data-el="title"]'); await shot('page');
   // + Page: say what it is for, pick a layout
   await w.click('[data-a="add"]'); assert.ok(await w.locator('.st').count() >= 12); await shot('add'); await w.click('[data-start="steps"]'); await w.click('[data-a="addempty"]'); await w.waitForSelector('[data-el="step1-title"]'); assert.strictEqual((await data()).pages.length, 3);
   // Thai menus never change the words on the page
