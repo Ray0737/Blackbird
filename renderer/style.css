@@ -213,7 +213,8 @@ body.solo .blank .under{padding-inline:0}
 body.solo .blank .hbtn{display:flex;gap:6px}
 body.solo .blank .hbtn .btn{background:var(--pick)}body.solo .blank .hbtn .btn:hover{background:#4a4a47}
 body.solo .blank .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:14px;margin-bottom:auto;padding-bottom:10vh}
-.chips .dd{height:28px;padding:0 10px;background:none;color:var(--dim)}.chips .dd:is(:hover,[aria-expanded=true]){background:var(--hover);color:var(--fg)}
+body:not(.solo) .begin+.dd,.chatw:not(.blank) .begin+.dd{display:none}
+body.solo .blank .under:last-child{margin-bottom:auto;padding-bottom:10vh} /* Start with is in this row, so there are no chips under it */
 /* the mascot stands on the box, left of the question (bird.js) */
 .bird{padding:0;border:0;background:none;cursor:pointer}
 body.solo .blank .hbird{display:block;position:absolute;left:22px;bottom:100%}
