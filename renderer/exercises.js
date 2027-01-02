@@ -25,30 +25,31 @@ export function createExercises({ main, openSource, onDone = () => {} }) {
     const quiz = set?.type === 'quiz', list = quiz ? set.items.slice() : cards.slice(), total = list.length, missed = []; let i = 0, right = 0, shown = false;
     const box = document.createElement('div'); box.className = 'play'; box.tabIndex = -1; el.replaceChildren(box);
     const src = () => { const x = quiz ? list[i] : list[i].card, s = quiz ? set.src : x.src ?? list[i].set.src; return s && x.page ? `<button type="button" class="link" data-p="src">Page ${x.page}</button>` : ''; };
-    const foot = (more = '') => `<div class="row pfoot"><span class="pn">${Math.min(i + 1, list.length)} / ${list.length}</span>${shown ? src() : ''}<span class="grow"></span>${more}<button type="button" class="btn ghost sq" data-p="close" title="Close" aria-label="Close">${icon('x')}</button></div>`;
+    const key = k => `<kbd>${k}</kbd>`, foot = (more = '', hint = '') => `<div class="row pfoot">${shown ? src() : ''}${hint ? `<span class="phint">${hint}</span>` : ''}<span class="grow"></span>${more}</div>`;
+    const head = text => `${bar()}<div class="phead"><p class="pq">${text}</p><span class="pn">${Math.min(i + 1, list.length)} / ${list.length}</span><button type="button" class="btn ghost sq sm" data-p="close" title="Close" aria-label="Close">${icon('x')}</button></div>`;
     const bar = () => `<i class="pbar"><i style="width:${i / list.length * 100}%"></i></i>`;
     function draw() {
       if (i >= list.length) return end();
       requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest' }));
       if (quiz) {
         const q = list[i];
-        box.innerHTML = `${bar()}<p class="pq pt">${esc(q.q)}</p>${q.choices ? `<div class="opts" role="group">${q.choices.map((c, n) => `<button type="button" class="opt" data-c="${n}"><span>${'ABCDEF'[n]}</span><b class="pt">${esc(c)}</b></button>`).join('')}</div>`
-          : `<div class="short"><input class="sin" autocomplete="off" spellcheck="false" maxlength="600" placeholder="Your answer" aria-label="Your answer"></div>`}<div class="pwhy" aria-live="polite"></div>${foot(q.choices ? '' : '<button type="button" class="btn primary" data-p="check">Check</button>')}`;
+        box.innerHTML = `${head(`<span class="pt">${esc(q.q)}</span>`)}${q.choices ? `<div class="opts" role="group">${q.choices.map((c, n) => `<button type="button" class="opt" data-c="${n}">${key(n + 1)}<b class="pt">${esc(c)}</b></button>`).join('')}</div>`
+          : `<div class="short"><input class="sin" autocomplete="off" spellcheck="false" maxlength="600" placeholder="Your answer" aria-label="Your answer"></div>`}<div class="pwhy" aria-live="polite"></div>${foot(q.choices ? '' : `<button type="button" class="btn primary" data-p="check">Check${key('↵')}</button>`, q.choices ? 'Press a number to answer' : '')}`;
         box.querySelector('.sin')?.focus(); if (q.choices) box.focus();
       } else {
         const { card } = list[i];
-        box.innerHTML = `${bar()}<button type="button" class="fcard${shown ? ' back' : ''}" data-p="flip" aria-label="${shown ? 'Back' : 'Front'}"><span class="pt">${esc(shown ? card.back : card.front)}</span>${shown ? `<small class="pt">${esc(card.front)}</small>` : ''}</button>
-          ${foot(shown ? '<button type="button" class="btn" data-p="no">Forgot</button><button type="button" class="btn primary" data-p="yes">Knew it</button>' : '<button type="button" class="btn primary" data-p="flip">Show the answer</button>')}`;
+        box.innerHTML = `${head(list[i].set.id === MISSED ? '<span>Missed questions</span>' : `<span class="pt">${esc(list[i].set.title)}</span>`)}<button type="button" class="fcard${shown ? ' back' : ''}" data-p="flip" aria-label="${shown ? 'Back' : 'Front'}"><span class="pt">${esc(card.front)}</span>${shown ? `<span class="fback pt">${esc(card.back)}</span>` : ''}</button>
+          ${foot(shown ? `<button type="button" class="btn" data-p="no"><span>Forgot</span>${key(1)}</button><button type="button" class="btn primary" data-p="yes"><span>Knew it</span>${key(2)}</button>` : `<button type="button" class="btn primary" data-p="flip"><span>Show the answer</span>${key('Space')}</button>`)}`;
         box.focus();
       }
     }
     // the answer is in: what was right, why, and on to the next. A short answer in other words can be counted by hand
     function answered(ok, given, n) {
       const q = list[i]; shown = true; if (ok) right++; else missed.push(q);
-      box.querySelectorAll('.opt').forEach((b, k) => { b.disabled = true; b.classList.toggle('good', q.choices[k] === q.answer); b.classList.toggle('bad', !ok && k === n); });
+      box.querySelectorAll('.opt').forEach((b, k) => { b.disabled = true; b.classList.toggle('good', q.choices[k] === q.answer); b.classList.toggle('bad', !ok && k === n); if (q.choices[k] === q.answer || k === n) b.insertAdjacentHTML('beforeend', icon(q.choices[k] === q.answer ? 'check' : 'x')); });
       const s = box.querySelector('.sin'); if (s) s.disabled = true;
       box.querySelector('.pwhy').innerHTML = `<p class="${ok ? 'good' : 'bad'}">${ok ? 'Right' : 'Not quite'}</p>${ok && q.choices ? '' : q.choices ? '' : `<p class="pt">${esc(q.answer)}</p>`}${q.why && !ok ? `<p class="pt">${esc(q.why)}</p>` : ''}`;
-      box.querySelector('.pfoot').outerHTML = foot(`${!ok && !q.choices && given ? '<button type="button" class="btn" data-p="count">Count it as right</button>' : ''}<button type="button" class="btn primary" data-p="next">${i + 1 < list.length ? 'Next' : 'Finish'}</button>`);
+      box.querySelector('.pfoot').outerHTML = foot(`${!ok && !q.choices && given ? '<button type="button" class="btn" data-p="count">Count it as right</button>' : ''}<button type="button" class="btn primary" data-p="next"><span>${i + 1 < list.length ? 'Next' : 'Finish'}</span>${key('↵')}</button>`);
       box.querySelector('[data-p="next"]').focus();
     }
     const step = () => { i++; shown = false; draw(); };
@@ -68,7 +69,7 @@ export function createExercises({ main, openSource, onDone = () => {} }) {
         save(); onDone(set, `The user just took your quiz "${set.title}": ${right} of ${total} right.${missed.length ? ' They missed: ' + missed.map(q => q.q.slice(0, 160)).join(' | ') : ''}`, { right, total, missed: missed.map(q => q.q) });
       }
       box.innerHTML = `<div class="pend"><h2>${quiz ? `${right} of ${total} right` : 'All done'}</h2><p>${quiz ? missed.length ? 'What you missed is now in Missed questions, and comes back soon.' : 'Nothing missed.' : missed.length ? `${missed.length} forgotten, they come back sooner.` : 'You knew every one.'}</p>
-        <div class="row">${quiz ? '<button type="button" class="btn" data-p="again">Try again</button>' : ''}<button type="button" class="btn primary" data-p="close">Done</button></div></div>`;
+        ${quiz && missed.length ? `<ul class="pmiss pt">${missed.map(q => `<li><span>${esc(q.q)}</span><small>${esc(q.answer)}</small></li>`).join('')}</ul>` : ''}<div class="row">${quiz ? '<button type="button" class="btn" data-p="again">Try again</button>' : ''}<button type="button" class="btn primary" data-p="close">Done</button></div></div>`;
       box.querySelector('.btn.primary').focus(); drawAll(); if (on && !playing) paint();
     }
     box.onclick = e => {
@@ -99,26 +100,32 @@ export function createExercises({ main, openSource, onDone = () => {} }) {
   function draw(el, it) { inChat.add({ el, it }); card(el, it); }
   const drawAll = () => { for (const x of inChat) if (!x.el.isConnected) inChat.delete(x); else if (!x.el.playing) card(x.el, x.it); };
 
-  // ---- the view: what is due, then every set
-  main.innerHTML = `<div class="mbar"><b>Exercises</b></div><div class="cal exs"></div>`;
-  const box = main.querySelector('.exs');
+  // ---- the view, like the list of chats in Claude Code: what is due in a box, then one line for each set, what is still to do first
+  main.innerHTML = `<div class="mbar bbar"></div><div class="cal exs"></div>`;
+  const bar = main.querySelector('.bbar'), box = main.querySelector('.exs'), TABS = { all: 'All', quiz: 'Quizzes', cards: 'Flashcards' }; let tab = 'all';
+  const dueIn = s => s.type === 'cards' ? s.items.filter(c => c.due <= Date.now()).length : 0, todo = s => s.type === 'quiz' ? !s.runs.length : dueIn(s) > 0;
+  const name = s => `<span${s.id === MISSED ? '' : ' class="pt"'}>${esc(s.title)}</span>`;
   const row = s => {
-    const due = s.type === 'cards' ? s.items.filter(c => c.due <= Date.now()).length : 0, last = s.runs.at(-1), best = s.runs.length ? Math.max(...s.runs.map(r => r.right)) : 0;
-    const info = [count(s), s.type === 'quiz' ? last ? `last ${last.right} of ${last.total}` : 'Not taken yet' : due ? `${due} to review` : '', last && s.runs.length > 1 ? `best ${best}` : ''].filter(Boolean);
-    return `<div class="exrow" data-id="${esc(s.id)}"><button type="button" class="exgo">${icon(ICO[s.type])}<span class="pb"><span${s.id === MISSED ? '' : ' class="pt"'}>${esc(s.title)}</span><small>${info.map(t => `<span>${t}</span>`).join('')}${s.src ? `<span class="pt">${esc(s.src.name)}</span>` : ''}</small></span><span class="pl">${day(s.at)}</span></button><button type="button" class="btn ghost sq" data-x="del" title="Delete" aria-label="Delete">${icon('trash')}</button></div>`;
+    const due = dueIn(s), last = s.runs.at(-1), info = s.type === 'quiz' ? last ? `last ${last.right} of ${last.total}` : '' : due ? `${due} to review` : '';
+    return `<div class="exrow" data-id="${esc(s.id)}"><button type="button" class="exgo">${icon(ICO[s.type])}<span class="exn">${name(s)}${s.src ? `<small class="pt">${esc(s.src.name)}</small>` : ''}</span><small>${info}</small><small>${count(s)}</small><small>${day(s.at)}</small></button><button type="button" class="btn ghost sq sm" data-x="del" title="Delete" aria-label="Delete">${icon('trash')}</button></div>`;
   };
   function paint() {
-    if (!on || playing) return;
-    const due = dueOf(sets, Date.now()), q = sets.filter(s => s.type === 'quiz').reverse(), c = sets.filter(s => s.type === 'cards').reverse();
-    const sec = (name, l) => l.length ? `<h2>${name}</h2>${l.map(row).join('')}` : '';
-    box.innerHTML = !sets.length ? `<div class="cdown"><h1>Nothing to practise yet</h1><p>Ask for an explanation in a chat in Notebook, then press Quiz me or Flashcards.</p></div><button type="button" class="btn" data-x="chat">${icon('chat')}Start a chat</button>`
-      : `<div class="cdown"><h1>${due.length ? `${due.length} card${due.length === 1 ? '' : 's'} to review` : 'Nothing to review now'}</h1><p>${due.length ? 'Cards you forget come back sooner, the ones you know come back later.' : 'Cards come back here when it is time to see them again.'}</p></div>${due.length ? '<button type="button" class="btn primary" data-x="due">Review</button>' : ''}<div class="exlist">${sec('Quizzes', q)}${sec('Flashcards', c)}</div>`;
+    if (!on || playing) return; bar.innerHTML = '';
+    const due = dueOf(sets, Date.now()), l = sets.filter(s => tab === 'all' || s.type === tab).reverse(), sec = (title, l) => l.length ? `<h2>${title}</h2>${l.map(row).join('')}` : '';
+    const top = !sets.length ? ['Nothing to practise yet', 'Ask for an explanation in a chat in Notebook, then press Quiz me or Flashcards.', `<button type="button" class="btn primary" data-x="chat">Start a chat</button>`]
+      : due.length ? [`${due.length} card${due.length === 1 ? '' : 's'} to review`, 'Cards you forget come back sooner, the ones you know come back later.', '<button type="button" class="btn primary" data-x="due">Review</button>'] : ['Nothing to review now', 'Cards come back here when it is time to see them again.', ''];
+    box.innerHTML = `<header class="bhd"><h1>Exercises</h1>${sets.length ? `<div class="btabs" role="tablist">${Object.entries(TABS).map(([k, n]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-x="tab" data-v="${k}">${n}</button>`).join('')}</div>` : ''}</header>
+      ${tab === 'quiz' ? '' : `<div class="exdue"><div><b>${top[0]}</b><p>${top[1]}</p></div>${top[2]}</div>`}<div class="exlist">${sec('To do', l.filter(todo))}${sec('Done', l.filter(s => !todo(s))) || (l.length || !sets.length ? '' : `<p class="exnone">${tab === 'quiz' ? 'No quizzes yet' : 'No flashcards yet'}</p>`)}</div>`;
   }
-  const run = o => { playing = () => { playing = null; paint(); }; play(box, { ...o, close: playing }); };
+  const run = o => { // the player in place of the list, with the way back in the bar
+    playing = () => { playing = null; paint(); }; bar.innerHTML = `<button type="button" class="bcr">Exercises</button>${icon('next', 'bsep')}<b>${o.set ? name(o.set) : 'Review'}</b>`; bar.querySelector('button').onclick = playing;
+    const el = document.createElement('div'); box.replaceChildren(el); play(el, { ...o, close: playing });
+  };
   box.addEventListener('click', async e => {
     if (playing) return; const x = e.target.closest('[data-x]')?.dataset.x, s = get(e.target.closest('.exrow')?.dataset.id);
     if (x === 'due') return run({ cards: dueOf(sets, Date.now()) });
     if (x === 'chat') return openSource(null);
+    if (x === 'tab') { tab = e.target.closest('[data-v]').dataset.v; paint(); return box.querySelector(`[data-v="${tab}"]`).focus(); }
     if (x === 'del' && s) { if (await ask({ title: s.type === 'quiz' ? 'Delete this quiz' : 'Delete these flashcards', text: `<b class="pt">${esc(s.title)}</b> will be deleted. This can't be undone.`, ok: 'Delete', danger: true })) { sets.splice(sets.indexOf(s), 1); save(); paint(); drawAll(); } return; }
     if (s && s.items.length) run({ set: s, cards: s.items.map(c => ({ set: s, card: c })) });
   });

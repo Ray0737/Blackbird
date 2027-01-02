@@ -24,7 +24,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   const runs = new Map(), fresh = new Set(); // runs = the chats that are exploring now: id -> { m, t, n: topics added }; fresh = topics that just grew
   const folds = new Set((() => { try { return JSON.parse(localStorage.getItem(FOLD)) ?? []; } catch { return []; } })());
   const fold = (id, v) => { if (v) folds.add(id); else folds.delete(id); localStorage.setItem(FOLD, JSON.stringify([...folds].slice(-500))); };
-  let ctx = { ok: false, handoff: {}, now: [], list: [] }, tab = 'map', linking = null, first = { working: '', title: '' }; // ctx = what the models share, see bb.ctx. tab = the map, the handoff or the files. linking = the file whose topics are being picked. first = what is typed on the first page
+  let ctx = { ok: false, handoff: {}, now: [], list: [] }, tab = 'map', linking = null, adding = null, first = { working: '', title: '' }; // ctx = what the models share, see bb.ctx. tab = the map, the handoff or the files. linking = the file whose topics are being picked. adding = where a topic is being typed on the map: { m, up, part, text }. first = what is typed on the first page
   // the files are a module of their own here, with a topic for each, so they can be talked about in the same way
   const FILE = new Set(['pdf', 'design', 'file']), files = () => ctx.list.filter(x => FILE.has(x.kind)), fid = x => x.key.slice(0, 32);
   const fileMod = () => ({ id: FILES, name: 'Files', lang: lang(), topics: files().map(x => ({ id: fid(x), title: x.name || 'No name', about: '', part: '', up: '', runs: [], again: [], seen: 1, known: null, due: null, x })) });
@@ -73,6 +73,13 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     if (say(hand ? askOf(m).hand() : id === FILES ? askOf(m).context(topic().x.file) : askOf(m)[what](tid ? topic().title : m.name))) { if (c.turn) runs.set(c.id, { m: id, t: tid ?? null, n: 0, was }); else at.chat = true; } paint(); // no turn = no AI is set up, and the chat says so
     reveal();
   }
+  // the plus at a tip of the map: type a topic there, or let the AI add some. The box stays for the next one
+  function grow(m, up, part) { if (up) fold(up, false); adding = { m, up, part, text: '' }; paint(); page.querySelector('#bnew')?.focus(); }
+  function growEnd() { if (!adding) return; adding = null; page.querySelector('.bnew')?.remove(); was = ''; lines(); }
+  async function growAdd() {
+    const a = adding, M = modOf(a.m), title = a.text.replace(/\s+/g, ' ').trim(); if (!title || !M) return growEnd(); let l; try { l = checkTopics([{ title, part: a.part }], M.topics); } catch { return toast('This topic is there already.', true); }
+    a.text = ''; try { for (const id of await bb.brainAdd(a.m, l, a.up)) fresh.add(id); } catch (e) { a.text = title; return bad(e); } await load(); paint(); page.querySelector('#bnew')?.scrollIntoView({ block: 'nearest' });
+  }
   // its place on the map, with its drop down open
   async function focus(id, tid) {
     await saveNote(); tab = 'map'; if (at.m !== id || at.t !== (tid ?? null)) at = { m: id, t: tid ?? null, chat: false, page: false }; else at.page = false;
@@ -107,20 +114,21 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   // the lines of one title: out of its ring, across to each part, from dot to dot, and a bend to each topic under another. Every end is 1px inside a ring or a dot, and the dots are on top, so no joint shows a gap
   const UL = 10; // the space left of the topics, as in style.css
   function treeOf(col, box) {
-    const ring = spot(col.querySelector('.bring'), box), ends = [], cols = new Map(); let d = '';
+    const ring = spot(col.querySelector('.bring'), box), ends = [], tips = [], cols = new Map(); let d = '';
     let faint = '';
     for (const ul of col.querySelectorAll('ul')) { const up = []; for (const li of ul.children) {
-      const b = li.querySelector('.bdot'), k = Number(li.style.getPropertyValue('--d')) || 0; if (!b) { if (!li.matches('.bpart')) ends.push(li); continue; }
+      const b = li.querySelector('.bdot'), k = Number(li.style.getPropertyValue('--d')) || 0; if (!b) { if (li.matches('.btip')) tips.push(li.firstChild); else if (!li.matches('.bpart')) ends.push(li); continue; }
       const p = spot(b, box); up.length = Math.min(up.length, k); p.t++; p.b--; const from = up.findLast(Boolean); if (li.matches('.bsug')) { faint += road([[from.x, from.b], [from.x, p.y], [p.l + 1, p.y]], 6); continue; } up[k] = p;
       if (from && k) d += road([[from.x, from.b], [from.x, p.y], [p.l + 1, p.y]], 7); else cols.set(p.x, [...cols.get(p.x) ?? [], p]);
     } }
     const rail = ring.b + 10; // one line down from the ring, and along it to the parts beside the first
     for (const [x, l] of cols) { l.sort((a, b) => a.y - b.y); d += x === ring.x ? `M${x} ${ring.b - 1}V${l[0].t}` : road([[ring.x, rail], [x, rail], [x, l[0].t]], 7); for (let i = 1; i < l.length; i++) d += `M${x} ${l[i - 1].b}V${l[i].t}`; }
     for (const li of ends) { const p = spot(li, box), x = ring.x + Math.round(p.l - spot(col.querySelector('ul'), box).l - UL), l = cols.get(x); d += road([[x, l ? l.at(-1).b : ring.b - 1], [x, p.y], [x + 10, p.y]], 7); } // a line of words, such as Exploring…
-    return `<path class="faint" d="${faint}"/><path d="${d}"/>`;
+    let tip = ''; for (const b of tips) { const p = spot(b, box), l = cols.get(p.x); tip += l ? `M${p.x} ${l.at(-1).b}V${p.t + 1}` : p.x === ring.x ? `M${p.x} ${ring.b - 1}V${p.t + 1}` : ''; } // on to the plus at the end, while you point at the title
+    return `<g><path class="tip" d="${tip}"/><path class="faint" d="${faint}"/><path d="${d}"/></g>`;
   }
   function lines() {
-    const svg = page.querySelector('.blinks'), box = page.querySelector('.bpath'); if (!svg) return; const o = box.getBoundingClientRect(), map = places(mods), pick = linking ? { m: FILES, t: linking.slice(0, 32) } : hot ?? (at.m ? { m: at.m, t: at.t } : null), near = new Set(); const tree = page.querySelector('.btree'), over = page.querySelector('.blinks.over'), all = [svg, tree, over]; for (const v of all) { v.setAttribute('width', 0); v.setAttribute('height', 0); } const size = [box.scrollWidth, box.scrollHeight]; for (const v of all) { v.setAttribute('width', size[0]); v.setAttribute('height', size[1]); } tree.innerHTML = [...page.querySelectorAll('.bcol:not(.bfiles)')].map(c => treeOf(c, box)).join(''); /* measured without the lines: they would keep the map as wide as it once was */ let html = '', high = ''; // high = the lines that go around, in front of the ones they cross
+    const svg = page.querySelector('.blinks'), box = page.querySelector('.bpath'); if (!svg) return; const o = box.getBoundingClientRect(), map = places(mods), pick = linking ? { m: FILES, t: linking.slice(0, 32) } : hot ?? (at.m ? { m: at.m, t: at.t } : null), near = new Set(); const tree = page.querySelector('.btree'), over = page.querySelector('.blinks.over'), all = [svg, tree, over]; for (const v of all) { v.setAttribute('width', 0); v.setAttribute('height', 0); } const size = [box.scrollWidth, box.scrollHeight]; for (const v of all) { v.setAttribute('width', size[0]); v.setAttribute('height', size[1]); } tree.innerHTML = [...page.querySelectorAll('.bcol:not(.bfiles)')].map(c => treeOf(c, box)).join(''); tree.children[tipOn]?.classList.add('on'); /* measured without the lines: they would keep the map as wide as it once was */ let html = '', high = ''; // high = the lines that go around, in front of the ones they cross
     const gap = page.querySelector('.bcol:not(.bfiles)')?.getBoundingClientRect().left - o.left - 10;
     for (const x of files()) for (const r of x.topics) {
       const p = placeOf(map, r), a = nodeOf(FILES, fid(x)); if (!p || !a) continue; let t = p.t, b; while (!(b = nodeOf(p.m.id, t?.id)) && t) t = p.m.topics.find(y => y.id === t.up); if (!b) continue;
@@ -129,8 +137,11 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     }
     svg.innerHTML = html; over.innerHTML = high; for (const v of [svg, over]) v.classList.toggle('some', near.size > 0); for (const b of page.querySelectorAll('.bnode')) b.classList.toggle('near', near.has(b));
   }
+  let tipOn = -1; // the title you point at shows the plus at its tips
+  const tipsOf = e => { const c = e.target.closest?.('.bcol:not(.bfiles)'), i = c ? [...page.querySelectorAll('.bcol:not(.bfiles)')].indexOf(c) : -1; if (i === tipOn) return; tipOn = i; [...page.querySelector('.btree')?.children ?? []].forEach((g, k) => g.classList.toggle('on', k === i)); };
+  page.addEventListener('pointerover', tipsOf); page.addEventListener('focusin', tipsOf);
   page.addEventListener('pointerover', e => { const b = e.target.closest('.bnode'), h = b ? { m: b.dataset.m, t: b.dataset.t ?? null } : null; if (h?.m === hot?.m && h?.t === hot?.t) return; hot = h; lines(); });
-  page.addEventListener('pointerleave', () => { hot = null; lines(); });
+  page.addEventListener('pointerleave', () => { hot = null; tipOn = -1; lines(); });
   new ResizeObserver(() => lines()).observe(view);
 
   // ---- painting
@@ -146,8 +157,8 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   const startHTML = () => `<form class="bset">
       <div class="brow bwhere"><div class="fld"><h2>Folder</h2><p>${place ? `<span class="pt">${esc(place.path)}</span>` : 'No folder chosen'}</p></div><button type="button" class="btn" data-b="folder">${place ? 'Choose another folder' : 'Choose a folder'}</button></div>
       ${handFields({ working: first.working || ctx.handoff.working }, 1)}${row('Learn first', 'One title on each line.', `<textarea class="bfill" id="bfirst" data-s="title" rows="3" maxlength="800" placeholder="Physics M.5&#10;Python&#10;Linear algebra" spellcheck="false">${esc(first.title)}</textarea>`, 'bfirst')}
-      ${row('What it makes', 'Everything stays in one folder on your computer.', `<div class="bmake"><ul>${made('open', 'brain', '')}${made('notes', 'HANDOFF.md', 'What you are doing, for every AI to read', 1)}${made('open', 'context', 'A page on each file you add', 1)}</ul><ul data-titles>${madeTitles()}</ul>
-        <div class="bmf"><p>${place ? 'Nothing is saved until you press this.' : 'Choose a folder at the top first.'}</p><button class="btn primary"${place ? '' : ' disabled'}>Create my Brain</button></div></div>`)}</form>`;
+      ${row('What it makes', 'Everything stays in one folder on your computer.', `<div class="bmake"><ul>${made('open', 'brain', '')}${made('notes', 'HANDOFF.md', 'What you are doing, for every AI to read', 1)}${made('open', 'context', 'A page on each file you add', 1)}</ul><ul data-titles>${madeTitles()}</ul></div>
+        <div class="bmf"><p>${place ? 'Nothing is saved until you press this.' : 'Choose a folder at the top first.'}</p><button class="btn primary"${place ? '' : ' disabled'}>Create my Brain</button></div>`)}</form>`;
   function mapHTML() {
     if (!place?.ok) return startHTML();
     const due = reviewOf(mods, now())[0], next = due ?? nextOf(mods, last(), now()), all = mods.map(m => tally(m, now())), sum = k => all.reduce((n, x) => n + x[k], 0), L = linking && ctx.list.find(x => x.key === linking);
@@ -162,16 +173,18 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   }
   function colHTML(m, i) {
     const n = tally(m, now()), got = n.known + n.review, all = m.topics.length, map = places(mods); let part = '', hide = Infinity;
-    const parts = [], faded = []; // a wide column puts its parts side by side. faded = the suggestions, which come after the topics under the same one
+    const parts = [], names = [], faded = [], plus = (t, name) => `<button type="button" class="bplus" data-b="grow" data-m="${m.id}" ${t ? `data-t="${esc(t)}"` : `data-part="${esc(name)}"`} title="${t ? 'Add a topic under this one' : 'Add a topic here'}" aria-label="${t ? 'Add a topic under this one' : 'Add a topic here'}">${icon('plus')}</button>`;
+    const fresh1 = deep => `<li class="bnew" style="--d:${Math.min(deep, 5)}"><div><i class="bdot new"></i><input id="bnew" class="bfill" maxlength="120" placeholder="New topic" aria-label="New topic" autocomplete="off" spellcheck="false"><button type="button" data-b="growai" title="Let the AI add topics" aria-label="Let the AI add topics">${icon('spark')}</button></div></li>`, typing = adding?.m === m.id ? adding : null; // a wide column puts its parts side by side. faded = the suggestions, which come after the topics under the same one
     for (const { t, deep, kids } of tree(m)) {
-      while (faded.length && faded.at(-1).deep >= deep) parts.at(-1).push(faded.pop().html); if (deep > hide) continue; hide = folds.has(t.id) ? deep : Infinity; const s = stateOf(t, now()); if (!parts.length || !deep && t.part !== part) { part = t.part; parts.push([part ? `<li class="bpart pt">${esc(part)}</li>` : '']); }
-      parts.at(-1).push(`<li style="--d:${Math.min(deep, 5)}"${fresh.has(t.id) ? ' class="grew"' : ''}>${kids || t.links.length ? `<button type="button" class="bfold" data-b="fold" data-t="${esc(t.id)}" aria-label="Fold or unfold" aria-expanded="${!folds.has(t.id)}">${icon(folds.has(t.id) ? 'next' : 'down')}</button>` : ''}<button type="button" class="bnode${m.id === at.m && t.id === at.t ? ' on' : ''}" data-b="drop" data-m="${m.id}" data-t="${esc(t.id)}" aria-haspopup="menu" data-n="${esc(t.title)}"><i class="bdot ${s}" role="img" aria-label="${STATES[s]}"></i><span class="pt">${esc(t.title)}</span>${icon('down', 'bcaret')}</button>${busyAt(m.id, t.id) ? '<small class="busy">Exploring…</small>' : ''}</li>`);
+      while (faded.length && faded.at(-1).deep >= deep) parts.at(-1).push(faded.pop().html); if (deep > hide) continue; hide = folds.has(t.id) ? deep : Infinity; const s = stateOf(t, now()); if (!parts.length || !deep && t.part !== part) { part = t.part; names.push(part); parts.push([part ? `<li class="bpart pt">${esc(part)}</li>` : '']); }
+      parts.at(-1).push(`<li style="--d:${Math.min(deep, 5)}"${fresh.has(t.id) ? ' class="grew"' : ''}>${kids || t.links.length ? `<button type="button" class="bfold" data-b="fold" data-t="${esc(t.id)}" aria-label="Fold or unfold" aria-expanded="${!folds.has(t.id)}">${icon(folds.has(t.id) ? 'next' : 'down')}</button>` : ''}<div class="bnl"><button type="button" class="bnode${m.id === at.m && t.id === at.t ? ' on' : ''}" data-b="drop" data-m="${m.id}" data-t="${esc(t.id)}" aria-haspopup="menu" data-n="${esc(t.title)}"><i class="bdot ${s}" role="img" aria-label="${STATES[s]}"></i><span class="pt">${esc(t.title)}</span>${icon('down', 'bcaret')}</button>${plus(t.id)}</div>${busyAt(m.id, t.id) ? '<small class="busy">Exploring…</small>' : ''}</li>`);
       if (!folds.has(t.id) && t.links.length) faded.push({ deep, html: t.links.map((l, i) => { const j = l.to.indexOf(' > '), p = placeOf(map, l.to); return `<li class="bsug${p ? ' there' : ''}" style="--d:${Math.min(deep + 1, 5)}${p ? `;--c:${COLORS[mods.indexOf(p.m) % COLORS.length]}` : ''}"><button type="button" data-b="sug" data-m="${m.id}" data-t="${esc(t.id)}" data-i="${i}" aria-haspopup="menu" title="${esc(l.why)}"><i class="bdot ${p?.t ? stateOf(p.t, now()) : 'new'}"></i><span class="pt">${esc(l.to.slice(j + 3))}</span><small class="pt">${esc(l.to.slice(0, j))}</small></button></li>`; }).join('') });
+      if (typing?.up === t.id) faded.push({ deep, html: fresh1(deep + 1) });
     }
     while (faded.length) parts.at(-1).push(faded.pop().html);
-    if (busyAt(m.id, null)) parts.push(['<li><small class="busy">Exploring…</small></li>']); else if (!all) parts.push(['<li class="bnone">Click the title to explore it</li>']);
+    if (busyAt(m.id, null)) parts.push(['<li><small class="busy">Exploring…</small></li>']); else if (!all && !typing) parts.push(['<li class="bnone">Click the title to explore it</li>']); if (!parts.length) parts.push([]);
     return `<section class="bcol" style="--c:${COLORS[i % COLORS.length]};--p:${all ? got / all * 100 : 0}"><button type="button" class="bnode bhead${m.id === at.m && !at.t ? ' on' : ''}" data-b="drop" data-m="${m.id}" aria-haspopup="menu" data-n="${esc(m.name)}"${m.name.length > 28 ? ` title="${esc(m.name)}"` : ''}><span class="pt">${esc(m.name)}</span>${icon('down', 'bcaret')}</button><div class="bring"><span>${got}/${all}</span></div>
-      <div class="bparts">${parts.map(p => `<ul>${p.join('')}</ul>`).join('')}</div></section>`;
+      <div class="bparts">${parts.map((p, i) => `<ul>${p.join('')}${typing && !typing.up && typing.part === (names[i] ?? '') ? fresh1(0) : ''}${i < names.length || !all ? `<li class="btip">${plus(null, names[i] ?? '')}</li>` : ''}</ul>`).join('')}</div></section>`;
   }
   function topicHTML(m, t) {
     const s = stateOf(t, now()), l = readLesson(text.lesson), i = m.topics.indexOf(t), nx = m.topics[i + 1];
@@ -190,7 +203,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
       : `${crumbs(['Brain', 'map', true], [m.name, 'map'], [t.title])}<span class="grow"></span>${readLesson(text.lesson).body ? '<button type="button" class="btn ghost" data-b="quiz">Quiz me</button><button type="button" class="btn ghost" data-b="cards">Flashcards</button>' : ''}<button type="button" class="btn ghost sq" data-b="menu" title="More" aria-label="More" aria-haspopup="menu">${icon('dots')}</button>`;
     const html = full ? mapHTML() : topicHTML(m, t), typed = page.querySelector('.badd input')?.value, x = page.querySelector('.bmap')?.scrollLeft ?? mapX, f = page.contains(document.activeElement) ? document.activeElement.closest('.bnode,input,textarea') : null; // what you were typing, and where the map was, stay
     if (html !== was || top) {
-      was = html; page.innerHTML = html; fresh.clear(); mapX = x; const box = page.querySelector('.bmap'), i = page.querySelector('.badd input'); if (box) box.scrollLeft = x; if (typed && i) i.value = typed;
+      was = html; page.innerHTML = html; fresh.clear(); mapX = x; const box = page.querySelector('.bmap'), i = page.querySelector('.badd input'); if (box) box.scrollLeft = x; if (typed && i) i.value = typed; const nb = page.querySelector('#bnew'); if (nb) nb.value = adding.text;
       if (f?.matches('input,textarea')) { const b = f.id && page.querySelector('#' + f.id); b?.focus(); b?.setSelectionRange?.(f.selectionStart, f.selectionEnd); } else if (f) nodeOf(f.dataset.m, f.dataset.t)?.focus({ preventScroll: true });
     }
     const c = full && tab !== 'map'; page.hidden = c; cx.hidden = !c; if (c) shared.set(ctx, tab, x => busyAt(FILES, x ? fid(x) : null)); view.classList.toggle('bread', !full); lines(); if (top) view.scrollTop = 0; paintSide(); onLayout();
@@ -237,6 +250,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     const { m, t } = b.dataset, M = here();
     switch (b.dataset.b) {
       case 'home': return home(); case 'map': at.page = false; await saveNote(); paint(true); return reveal(); case 'at': return focus(m, t); case 'drop': return drop(b); case 'sug': return linking ? null : sugMenu(b); case 'topic': return openTopic(m, t);
+      case 'grow': return grow(m, t ?? '', b.dataset.part ?? ''); case 'growai': { const a = adding; growEnd(); return explore(a.m, a.up || undefined); }
       case 'fold': fold(t, !folds.has(t)); return paint();
       case 'folder': return pickFolder(); case 'tab': await shared.flush(); await saveNote(); linking = null; tab = b.dataset.v; if (tab !== 'map') at = { m: at.m, t: at.t, chat: false, page: false }; await load(); return paint(true);
       case 'linked': linking = null; return paint(); case 'addfiles': return addFiles();
@@ -264,7 +278,9 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   const click = e => { const b = e.target.closest('[data-b]'); if (b) act(b); };
   bar.addEventListener('click', click); hd.addEventListener('click', click); side.addEventListener('click', click); side.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tab')) { e.preventDefault(); act(e.target); } });
   page.addEventListener('click', e => { const a = e.target.closest('.lesson a'); if (a) { e.preventDefault(); return bb.openLink(a.getAttribute('href')).catch(bad); } click(e); });
-  page.addEventListener('input', e => { if (e.target.closest('.bset')) { first[e.target.dataset.s] = e.target.value; page.querySelector('[data-titles]').innerHTML = madeTitles(); } });
+  page.addEventListener('keydown', e => { if (e.target.id !== 'bnew' || e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); growAdd(); } else if (e.key === 'Escape') { e.stopPropagation(); growEnd(); } });
+  document.addEventListener('click', e => { if (adding && !adding.text.trim() && !e.target.closest('.bnew,.bplus')) growEnd(); });
+  page.addEventListener('input', e => { if (e.target.id === 'bnew') adding.text = e.target.value; if (e.target.closest('.bset')) { first[e.target.dataset.s] = e.target.value; page.querySelector('[data-titles]').innerHTML = madeTitles(); } });
   page.addEventListener('submit', async e => {
     e.preventDefault(); if (e.target.matches('.bset')) { const { working } = first, l = titles(); try { await bb.brainUse(); if (working.trim()) await bb.setHandoff({ working }); } catch (e) { return bad(e); } first = { working: '', title: '' }; await load(); for (const name of l.slice(1)) if (!mods.some(m => m.name.toLowerCase() === name.toLowerCase())) await bb.brainNew({ name, src: null, lang: lang(), topics: [] }).catch(bad); if (l.length > 1) await load(); paint(true); return l.length ? begin(l[0]) : page.querySelector('.badd input')?.focus(); }
     const i = e.target.querySelector('input'), v = i.value.trim(); if (!v) return i.focus(); i.value = ''; begin(v);

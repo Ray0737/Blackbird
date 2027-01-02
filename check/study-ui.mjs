@@ -40,7 +40,8 @@ try {
   assert.ok(!(await chat().locator('.you').last().textContent()).includes('2 of 3')); await w.click('.scard >> nth=1 >> .btn'); await w.keyboard.press(' '); await w.waitForSelector('.fcard.back'); await shot('cards'); await w.click('[data-p="yes"]'); await w.click('.play [data-p="close"]');
 
   // Exercises keeps both, and the missed question as a card
-  await w.click('#act [data-v="ex"]'); assert.ok(await w.evaluate(() => document.body.classList.contains('wide'))); assert.strictEqual(await w.locator('.exrow').count(), 3); assert.match(await w.locator('.exs h1').textContent(), /2 cards to review/); await shot('exercises');
+  await w.click('#act [data-v="ex"]'); assert.ok(await w.evaluate(() => document.body.classList.contains('wide'))); assert.strictEqual(await w.locator('.exrow').count(), 3); assert.match(await w.locator('.exdue').textContent(), /2 cards to review/); assert.deepStrictEqual(await w.locator('.exlist h2').allTextContents(), ['To do', 'Done']); await shot('exercises');
+  await w.click('.exs [data-v="quiz"]'); assert.strictEqual(await w.locator('.exrow').count(), 1); assert.match(await w.locator('.exrow').textContent(), /last 2 of 3/); await w.click('.exs [data-v="all"]'); await w.click('.exrow:has-text("Photosynthesis") .exgo'); await w.waitForSelector('.opt'); await w.click('#exMain .bcr'); assert.strictEqual(await w.locator('.exrow').count(), 3);
   await w.click('.exs [data-x="due"]'); await w.keyboard.press(' '); await w.keyboard.press('1'); await shot('review'); await w.click('.play [data-p="close"]');
   await w.click('.exrow >> nth=2 >> [data-x="del"]'); await w.click('dialog.pop[open] .danger'); await w.waitForFunction(() => document.querySelectorAll('.exrow').length === 2);
 
