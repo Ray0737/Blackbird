@@ -26,7 +26,7 @@ try {
 
   // Files opens as a chat with the whole window
   assert.ok(await w.evaluate(() => document.body.classList.contains('solo'))); assert.strictEqual(await w.locator('.ask:visible').textContent(), 'What are we working on?'); assert.ok(!await w.locator('#docPane').isVisible()); await shot('files');
-  await chat().locator('.chips [data-hc="0"]').click(); assert.strictEqual(await chat().locator('textarea').inputValue(), 'Teach me about ');
+  await chat().locator('.chips .dd').click(); assert.strictEqual(await w.locator('.ddmenu button').count(), 5); await shot('start-with'); await w.click('.ddmenu button >> nth=0'); await w.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA'); assert.strictEqual(await chat().locator('textarea').inputValue(), 'Teach me about ');
   // the tutor explains, then offers what is next
   await send('Teach me about photosynthesis'); assert.strictEqual(await w.locator('.ask:visible').count(), 0); await w.waitForSelector('.next button'); assert.strictEqual(await w.locator('.next button').count(), 4); await shot('tutor');
   assert.match(sent()[0].prompt, /patient tutor/); assert.match(sent()[0].prompt, /<notes_about_the_user>\nnone yet/);

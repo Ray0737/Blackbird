@@ -38,7 +38,7 @@ const picsHTML = (list, del) => list?.length ? `<div class="pics">${list.map((p,
 // send(text, { engine, model, effort, images, pics }) starts a turn (images = base64 JPEGs for the AI, pics = small ones to keep in the log); stop() ends it. pick(cid) / fresh() switch chats from the history list;
 // settings() opens the AI settings.
 // more() lists what the + button offers: [[label, run], ...].
-// home = the start page this chat is while it is empty and has the window to itself: { title, ask, buttons, chips: [[icon, label, run(button)], ...] }.
+// home = the start page this chat is while it is empty and has the window to itself: { title, ask, buttons, chips: [[icon, label, run()], ...], menu: the chips go in one dropdown with this name }.
 // start(text, pics) takes the first message instead of send (Make: it has no design yet). next() lists what to press after an explanation: [[label, message], ...].
 // Returns { el, add(item), load(items), setHist(chats, cid), say(text, pics) }. add() takes parse.js items plus { kind: 'you', text }.
 const PDF_HINT = '<p class="hint">Ask about this PDF, or say what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."</p>';
@@ -70,7 +70,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
     <div class="log">${HINT}</div>
     ${home ? `<h1 class="ask">${esc(home.title)}</h1>` : ''}<div class="box"><div class="tray"></div><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
     <div class="row"><select class="more" aria-label="Add"></select>${home ? `<span class="hbtn">${(home.buttons ?? []).map(([ico, t], i) => `<button type="button" class="btn" data-hb="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</span>` : ''}<span class="grow"></span><button class="btn primary sq send" title="Send (Enter)">${icon('send')}</button></div></div>
-    <div class="under"><select class="place" aria-label="Folder"></select><span class="grow"></span><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}</div>${home ? `<div class="chips">${(home.chips ?? []).map(([ico, t], i) => `<button type="button" class="btn ghost" data-hc="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</div>` : ''}`;
+    <div class="under"><select class="place" aria-label="Folder"></select><span class="grow"></span><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}</div>${home?.menu ? `<div class="chips"><select class="begin" aria-label="${esc(home.menu)}"></select></div>` : home ? `<div class="chips">${(home.chips ?? []).map(([ico, t], i) => `<button type="button" class="btn ghost" data-hc="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</div>` : ''}`;
   el.className = 'chatw'; parent.append(el);
   const log = el.querySelector('.log'), ta = el.querySelector('textarea'), btn = el.querySelector('.send');
   const histBtn = el.querySelector('[data-a="hist"]'), newBtn = el.querySelector('[data-a="new"]'), pop = el.querySelector('.hpop'), hq = pop.querySelector('input');
@@ -90,8 +90,8 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   el.querySelector('[data-a="ai"]').onclick = () => settings();
   const aiSel = el.querySelector('[data-k="bb-ai"]'); dropdown(aiSel);
   // a dropdown used as a menu: picking runs something and the button keeps its face. After the menu's own focus, so what runs can take it
-  const menu = (sel, ico, opts, run) => {
-    const dd = dropdown(sel, ico), fill = () => { sel.innerHTML = opts().map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join(''); sel.value = ''; dd.paint(); };
+  const menu = (sel, ico, opts, run, name) => { // name = what the button says; it is not in the list
+    const dd = dropdown(sel, ico), fill = () => { sel.innerHTML = (name ? `<option value="" hidden>${esc(name)}</option>` : '') + opts().map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join(''); sel.value = ''; dd.paint(); };
     sel.addEventListener('change', () => { const v = sel.value; setTimeout(() => { fill(); if (v) run(v); }); });
     fill(); return fill;
   };
@@ -112,6 +112,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   el.addEventListener('drop', e => { const f = [...e.dataTransfer.files].filter(isPic); if (f.length) { e.preventDefault(); addPics(f); } }); // the window's own drop opens the PDFs
   const adds = () => [['Add a picture', pickPics], ...more()];
   menu(el.querySelector('.more'), 'plus', () => adds().map(([t], i) => [String(i), t]), i => adds()[i][1]());
+  if (home?.menu) menu(el.querySelector('.begin'), '', () => home.chips.map(([, t], i) => [String(i), t]), i => home.chips[i][2](), home.menu);
   const where = menu(el.querySelector('.place'), '', () => [['', place || 'No folder'], ['open', place ? 'Open another folder' : 'Open a folder'], ...(place ? [['close', 'Close folder']] : [])], v => placeDo(v));
   const fill = () => { // effort is a Claude Code setting only
     aiSel.innerHTML = AI.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');

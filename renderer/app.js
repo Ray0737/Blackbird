@@ -558,7 +558,7 @@ const begin = (en, th) => () => { const b = tutor.chat.box; b.value = bbPrefs.no
 const tutor = createTutor({ chatBox: $('chat'), settings: () => openAiSettings(), more: () => [['Open a PDF', openPdf], ['Open a folder', () => $('openDir').click()]],
   home: { title: 'What are we working on?', ask: 'Ask anything, or drop a PDF or a folder here',
     buttons: [['page', 'Open a PDF', openPdf], ['open', 'Open a folder', () => $('openDir').click()]],
-    chips: [['learn', 'Teach me something', begin('Teach me about ', 'สอนเรื่อง ')], ['exam', 'Quiz me', begin('Quiz me on ', 'ออกข้อสอบเรื่อง ')], ['cards', 'Make flashcards', begin('Make flashcards on ', 'ทำแฟลชการ์ดเรื่อง ')], ['make', 'Make slides or a poster', () => setView('make')], ['pen', 'Draw my handwriting', () => setView('hand')]] } });
+    menu: 'Start with', chips: [['learn', 'Teach me something', begin('Teach me about ', 'สอนเรื่อง ')], ['exam', 'Quiz me', begin('Quiz me on ', 'ออกข้อสอบเรื่อง ')], ['cards', 'Make flashcards', begin('Make flashcards on ', 'ทำแฟลชการ์ดเรื่อง ')], ['make', 'Make slides or a poster', () => setView('make')], ['pen', 'Draw my handwriting', () => setView('hand')]] } });
 function startChat() { setView('files'); show(-1); tutor.fresh(); }
 $('newChat').onclick = startChat;
 // quizzes and flashcards: in the chat that made them, and kept in Exercises
