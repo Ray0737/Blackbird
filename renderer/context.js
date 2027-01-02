@@ -47,8 +47,8 @@ export function createContextPage(root, { onLink, onAdd, onGo, onWrite, onOpen }
   const fileHTML = x => { const f = isFile(x), t = x.topics.map(t => esc(t.split(' > ').pop())).join(', ');
     return part(`<h1${own(x) ? '' : ' class="pt"'}>${esc(nameOf(x))}</h1>`, byHTML(x), f ? `<button type="button" class="btn" data-open>${icon('open')}Open file</button>` : '')
       + (f && data.ok ? part('<h2>Topics</h2>', `<p>${t ? `<span class="pt">${t}</span>` : 'Not linked to the map yet'}</p>`, `<button type="button" class="btn" data-link>${icon('link')}${t ? 'Change topics' : 'Link to topics'}</button>`) : '')
-      + part('<label for="cxText">What the AI knows</label>', '<p>What it is, what is done and what is next.</p>', f && data.ok ? aiBtn(x, x.text) : '')
-      + `<textarea class="bfill tall" id="cxText" data-key="${esc(x.key)}" maxlength="${MAX}" spellcheck="false" placeholder="What it is:&#10;Done:&#10;Next:">${esc(x.text)}</textarea>`; };
+      + part('<label for="cxText">What the AI knows</label>', '<p>What it is, what is done and what is next.</p>')
+      + `<textarea class="bfill tall" id="cxText" data-key="${esc(x.key)}" maxlength="${MAX}" spellcheck="false" placeholder="What it is:&#10;Done:&#10;Next:">${esc(x.text)}</textarea>${f && data.ok ? `<div class="kxe">${aiBtn(x, x.text)}</div>` : ''}`; };
   function paint() {
     const x = view === 'hand' ? null : of(id) ?? first(), html = view === 'hand' ? handHTML(data.handoff) : filesHTML(x); if (view !== 'hand') id = x?.key ?? null;
     if (html !== shown && !wait.size && !(pane.contains(document.activeElement) && document.activeElement.matches('textarea'))) { shown = html; pane.innerHTML = html; } // what you are typing is never replaced, and a list that did not change keeps its click
