@@ -1,6 +1,6 @@
 // The Brain's rules: no page and no files, so check/brain.check.mjs can run them alone.
 // A module is a folder in the work folder's brain/ with a module.json: { v, id, name, at, lang, src: { key, name } | null (its PDF), topics }.
-// A topic is { id, title, about, part, up (the topic it grew out of, or ''), file (its lesson, a Markdown file), seen, known, due, step, runs: [{ at, right, total }], again: [questions missed last] }.
+// A topic is { id, title, about, part, up (the topic it grew out of, or ''), file (its lesson, a Markdown file), seen, known, due, step, runs: [{ at, right, total }], again: [questions missed last], links: [{ to: "Math > Trigonometry", why }] (topics of other subjects it goes with) }.
 export const PASS = 0.8, LEAST = 3; // only a quiz with this share right, and at least this many questions, makes a topic Known
 const DAY = 864e5, BACK = [3, 7, 14, 30, 60]; // days until a Known topic is asked again, longer each time it is passed when due
 export const STATES = { new: 'Unexplored', exploring: 'Exploring', review: 'Review', known: 'Known' };
@@ -15,7 +15,8 @@ const run = r => r && Number.isInteger(r.right) && Number.isInteger(r.total) && 
 export function readTopic(t) {
   if (!t || typeof t !== 'object' || !TID.test(t.id) || !words(t.title, 120)) return null;
   return { id: t.id, title: words(t.title, 120), about: words(t.about, 300), part: words(t.part, 80), up: TID.test(t.up ?? '') ? t.up : '', file: typeof t.file === 'string' ? t.file : '',
-    seen: when(t.seen), known: when(t.known), due: when(t.due), step: Math.min(BACK.length - 1, Math.max(0, Math.trunc(+t.step) || 0)), runs: (Array.isArray(t.runs) ? t.runs : []).map(run).filter(Boolean).slice(-30), again: (Array.isArray(t.again) ? t.again : []).filter(s => typeof s === 'string').map(s => words(s, 300)).slice(0, 20) };
+    seen: when(t.seen), known: when(t.known), due: when(t.due), step: Math.min(BACK.length - 1, Math.max(0, Math.trunc(+t.step) || 0)), runs: (Array.isArray(t.runs) ? t.runs : []).map(run).filter(Boolean).slice(-30), again: (Array.isArray(t.again) ? t.again : []).filter(s => typeof s === 'string').map(s => words(s, 300)).slice(0, 20),
+    links: (Array.isArray(t.links) ? t.links : []).map(l => ({ to: words(l?.to, 210), why: words(l?.why, 160) })).filter(l => / > ./.test(l.to)).slice(0, 4) };
 }
 export function readModule(m) {
   if (!m || typeof m !== 'object' || !ID.test(m.id) || !words(m.name, 80) || !Array.isArray(m.topics)) return null;
@@ -33,6 +34,17 @@ export function checkTopics(list, have = []) {
   });
   if (!out.length) throw new Error('The module already has all of these topics');
   return out;
+}
+
+// what the AI suggests from other subjects -> { found: topic id -> its links, unknown: topics that are not here }. own = the topic the chat is about
+export function checkLinks(list, m, own = '') {
+  if (!Array.isArray(list) || !list.length || list.length > 20) throw new Error('links must be a list of 1 to 20'); const found = new Map(), unknown = [];
+  for (const x of list) {
+    const title = words(x?.title, 120).replaceAll(' > ', ' '), subject = words(x?.subject, 80).replaceAll(' > ', ' '), from = words(x?.topic, 120), t = from ? m.topics.find(t => plain(t.title) === plain(from)) : m.topics.find(t => t.id === own);
+    if (!title || !subject) throw new Error('each link needs a subject and a title'); if (plain(subject) === plain(m.name)) throw new Error(`${title}: links go to another subject than ${m.name}; use add_topics for this one`);
+    if (!t) { unknown.push(from || title); continue; } const l = found.get(t.id) ?? [...t.links], to = `${subject} > ${title}`; if (l.length < 4 && !l.some(y => plain(y.to) === plain(to))) l.push({ to, why: words(x?.why, 160) }); found.set(t.id, l);
+  }
+  return { found, unknown };
 }
 
 export const stateOf = (t, now) => t.known ? t.due && t.due <= now ? 'review' : 'known' : t.seen || t.runs.length ? 'exploring' : 'new';
@@ -74,7 +86,7 @@ export function checkPlaces(list, mods) {
   return { topics: [...topics], unknown };
 }
 // what the AI may know of a module: its topics and how well the user knows each
-export const infoOf = (m, now) => ({ module: m.name, ...(m.src ? { pdf: m.src.name } : {}), topics: m.topics.map(t => ({ title: t.title, ...(t.part ? { part: t.part } : {}), ...(t.up ? { under: m.topics.find(x => x.id === t.up)?.title } : {}), state: STATES[stateOf(t, now)], ...(t.runs.length ? { lastQuiz: `${t.runs.at(-1).right} of ${t.runs.at(-1).total}` } : {}), ...(t.again.length ? { missed: t.again } : {}) })) });
+export const infoOf = (m, now) => ({ module: m.name, ...(m.src ? { pdf: m.src.name } : {}), topics: m.topics.map(t => ({ title: t.title, ...(t.part ? { part: t.part } : {}), ...(t.up ? { under: m.topics.find(x => x.id === t.up)?.title } : {}), state: STATES[stateOf(t, now)], ...(t.runs.length ? { lastQuiz: `${t.runs.at(-1).right} of ${t.runs.at(-1).total}` } : {}), ...(t.again.length ? { missed: t.again } : {}), ...(t.links.length ? { goesWith: t.links.map(l => l.to) } : {}) })) });
 
 // a lesson file: the part between --- lines on top, then the words
 export function readLesson(text) {

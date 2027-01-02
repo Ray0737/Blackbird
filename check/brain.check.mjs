@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createWork } from '../src/work.js';
 import { createBrain } from '../src/brain.js';
 import { createContext, fileKey, nowPage, readHandoff, writeHandoff } from '../src/context.js';
-import { checkPlaces, placeOf, places, relOf, setKnown, tree, under, readModule, checkTopics, makeLesson, nextOf, readLesson, readTopic, reviewOf, score, startOver, stateOf } from '../renderer/brain-rules.js';
+import { checkLinks, checkPlaces, placeOf, places, relOf, setKnown, tree, under, readModule, checkTopics, makeLesson, nextOf, readLesson, readTopic, reviewOf, score, startOver, stateOf } from '../renderer/brain-rules.js';
 import { lessonHTML } from '../renderer/lesson.js';
 import { md } from '../renderer/md.js';
 
@@ -16,6 +16,10 @@ assert.strictEqual(stateOf(t0, T), 'new'); assert.strictEqual(stateOf({ ...t0, s
 const k = quiz(t0, 5, 5, T); assert.strictEqual(stateOf(k, T), 'known'); assert.strictEqual(k.due, T + 3 * DAY); assert.strictEqual(stateOf(k, k.due), 'review');
 assert.strictEqual(stateOf(quiz(t0, 2, 2, T), T), 'exploring', 'two questions are too few'); assert.strictEqual(stateOf(quiz(t0, 3, 5, T), T), 'exploring');
 const part = quiz(t0, 4, 5, T, ['Why?']); assert.deepStrictEqual([stateOf(part, T), part.due, part.again], ['known', T + DAY, ['Why?']], 'a missed question brings it back sooner');
+{ // topics of other subjects: a few for each, never the same twice, never the module's own
+  const m = { name: 'Physics', topics: [readTopic({ id: 'a1', title: 'Waves', links: [{ to: 'Math > Trigonometry', why: 'x' }, { to: 'nothing' }, 3] })] }; assert.deepStrictEqual(m.topics[0].links, [{ to: 'Math > Trigonometry', why: 'x' }]);
+  const r = checkLinks([{ topic: 'waves', subject: 'Math', title: 'trigonometry', why: '' }, { subject: 'Music', title: 'Pitch', why: 'sound' }, { topic: 'Gone', subject: 'Math', title: 'Area' }], m, 'a1'); assert.deepStrictEqual([r.found.get('a1').map(l => l.to), r.unknown], [['Math > Trigonometry', 'Music > Pitch'], ['Gone']]); assert.throws(() => checkLinks([{ subject: 'physics', title: 'Light' }], m, 'a1'), /another subject/); assert.throws(() => checkLinks([], m), /1 to 20/);
+}
 assert.strictEqual(quiz(k, 5, 5, T + 1).step, 0, 'again the same day does not push it away'); assert.strictEqual(quiz(k, 5, 5, k.due).due, k.due + 7 * DAY);
 const lost = quiz(k, 1, 5, k.due, ['g?']); assert.deepStrictEqual([stateOf(lost, k.due), lost.known, lost.due], ['exploring', null, k.due]); assert.strictEqual(stateOf(startOver(lost), T), 'new');
 const M = { id: 'a'.repeat(32), topics: [k, { ...t0, id: 't2', seen: T }, { ...t0, id: 't3' }] };

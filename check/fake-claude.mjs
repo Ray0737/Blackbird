@@ -62,7 +62,9 @@ T = 2π × 0.05 s = 0.31 s
 |---|---|
 | pull back | F = −k x |
 | one trip | T = 2π √(m / k) |`;
-if (/write the context/.test(t)) {
+if (/write the handoff/.test(t)) { await call('brain_info'); await new Promise(r => setTimeout(r, 400)); await call('save_notes', { handoff: { working: 'Science fair report on waves, due 20 January', next: 'Finish the waves handout\nThen quiz on wave speed' } }); say('The handoff is up to date.');
+} else if (/suggest related topics/.test(t)) { await call('suggest_links', { links: [{ subject: 'Math', title: 'Square roots', why: 'The period has one' }] }); say('One more to look at.');
+} else if (/write the context/.test(t)) {
   if (/, a pdf/.test(t)) await call('page_text', { page: 1 }); else await call('read_file', { path: 'notes/plan.md' });
   await call('brain_info'); const r = await call('save_notes', { here: 'What it is: a two page handout on waves.\nDone: read through once.\nNext: try the exercises on page 2.', topics: ['Physics M.5 > Wave speed', 'standing waves', 'Cooking'], handoff: { next: 'Finish the waves handout' } });
   say('Its context is written. ' + r.result.content[0].text);
@@ -72,6 +74,7 @@ if (/write the context/.test(t)) {
   await call('brain_info'); await new Promise(r => setTimeout(r, 400));
   await call('add_topics', { topics: /topic "/.test(t) ? [{ title: 'Hooke\u2019s law' }, { title: 'Period and amplitude' }, { title: 'Energy in a swing' }, { title: 'Wave speed' }] : [
     { title: 'Simple harmonic motion', part: 'Oscillation' }, { title: 'Springs and pendulums', part: 'Oscillation' }, { title: 'Wave speed', part: 'Waves' }, { title: 'Standing waves', part: 'Waves' }, { title: 'Sound level', part: 'Sound' }, { title: 'Doppler effect', part: 'Sound' }] });
+  if (!/topic "/.test(t)) await call('suggest_links', { links: [{ topic: 'Simple harmonic motion', subject: 'Math', title: 'Trigonometry', why: 'Sine describes the swing' }, { topic: 'Cooking', subject: 'Math', title: 'Area', why: 'x' }] });
   say('They are on your map.');
 } else if (brain && /write the lesson/.test(t)) {
   await call('read_topic'); await call('write_lesson', { summary: 'Why a swing always comes back to the middle, and how long one trip takes.', text: LESSON }); say('Look at the swing first, then the formula will make sense.');

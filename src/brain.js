@@ -71,6 +71,8 @@ export function createBrain(work, file) {
     add(id, topics, up = '') { const m = find(id), had = m.topics.length; if (up) topicOf(m, up); if (!Array.isArray(topics) || m.topics.length + topics.length > 300) throw new Error('That is too many topics for one module'); adding(m, topics, up); save(m); return m.topics.slice(had).map(t => t.id); },
     // how far you are in a topic; its file and name stay
     mark(id, t) { const m = find(id), i = m.topics.indexOf(topicOf(m, t?.id)), { seen, known, due, step, runs, again } = t; m.topics[i] = { ...readTopic({ ...m.topics[i], seen, known, due, step, runs, again }), file: m.topics[i].file }; save(m); },
+    // the topics of other subjects it goes with
+    link(id, tid, links) { const m = find(id), t = topicOf(m, tid); t.links = readTopic({ ...t, links }).links; save(m); },
     read(id, tid) { const m = find(id), f = topicOf(m, tid).file; return f ? { lesson: get(`${TOP}/${m.dir}/${f}`), notes: get(`${TOP}/${m.dir}/${notesFile(f)}`), rel: `${TOP}/${m.dir}/${f}` } : { lesson: '', notes: '', rel: '' }; },
     write(id, tid, text) { const m = find(id), t = topicOf(m, tid); if (typeof text !== 'string' || text.length > MAX) throw new Error('That lesson is too long'); if (!t.file) throw new Error('That topic has no file'); put(`${TOP}/${m.dir}/${t.file}`, text); },
     note(id, tid, text) {

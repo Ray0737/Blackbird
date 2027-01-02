@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('bb', {
   setHandoff: parts => call('setHandoff', parts), ctxTopics: (key, topics, f) => call('ctxTopics', key, topics, f), ctxDrop: key => call('ctxDrop', key),
   ctxAdd: () => call('ctxAdd'), // the user picks files -> { added: [key], failed: [words] }
   brainMark: (id, topic) => call('brainMark', id, topic),
+  brainLink: (id, tid, links) => call('brainLink', id, tid, links),
   brainRead: (id, tid) => call('brainRead', id, tid), // { lesson, notes, rel }
   brainWrite: (id, tid, text) => call('brainWrite', id, tid, text),
   brainNote: (id, tid, text) => call('brainNote', id, tid, text),
