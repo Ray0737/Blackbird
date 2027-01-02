@@ -35,7 +35,7 @@ Ray asked for a second brain in its own tab. The first version (suggested topics
 - **Lessons** (`renderer/lesson.js`): Markdown with callouts, folds and math.
 - **The same page for every AI** (`src/context.js`, `notesOf` in main.js): `brain/HANDOFF.md` has three parts, Working on, Decided and Next; other text in it is kept. `brain/context/<file>.md` is the context of one file, with its key, the topics it is about and who wrote last in the front matter. Every chat's system prompt gets the handoff, `<app_now>` (Calendar, Exercises, map, made fresh by `nowPage`), its own file's context and one line for each other file; `read_context` gives the rest. Without a brain folder the handoff and the notes live only in the app's data; with one, the files win.
 - **Files on the map**: `FILES` in brain.js is a module that is made up from the contexts. `lines()` draws which topics a file is about; the link mode changes them, and `save_notes` can too, but only with topics that are on the map (`checkPlaces`).
-- **Context page** (`renderer/context.js`) took the place of the progress notes. About you stays in Settings.
+- **Tabs**: Map, Handoff and Files (`renderer/context.js`), which took the place of the progress notes. Laid out after Claude Desktop: one track of tabs, a question over each box, boxes at least 3 lines tall that grow, a card beside them. On the first page each line of the last box is a title. About you stays in Settings.
 - **Coder is gone** on Ray's word: no import and no links to the site.
 - **Not done:** a run with a real model, and Windows.
 
@@ -78,7 +78,7 @@ The layout is Claude desktop style (since 2027-01-01; older notes below describe
 - **Prompts** (main.js): tools `make_quiz` and `make_cards` check every value in `study.js`, and answer with an error the AI can fix.
 - **After an explanation** chat.js shows the `next()` links (a reply of 160+ characters with nothing written or made).
 - **Quiz result**: goes to the AI with the next message, unseen (`c.note`, `NB.tell`). Missed questions go to the set `missed` and to "## Weak topics" in the notes; knowing a missed card twice takes its topic out again.
-- **Notes**: about you in Settings, AI notes; the handoff and the context of each file in Brain, Context. `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). What a chat needs is in its system prompt on every turn; `read_context` is for the other files.
+- **Notes**: about you in Settings, AI notes; the handoff and the context of each file in Brain, Handoff and Files. `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). What a chat needs is in its system prompt on every turn; `read_context` is for the other files.
 - **Designs**: `set_design` takes `format` (only with no pages), `preset` and `save_as`. By hand: `o.hand`.
 - **Timer**: the page counts, main.js holds the alarm and watches for you leaving (`powerMonitor` idle time, or the window not in front). Settings in `bb-timer`.
 - **Delete my data**: `wipeData` in backup.js. A new data file is deleted only if it is listed there.

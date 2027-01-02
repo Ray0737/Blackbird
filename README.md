@@ -24,7 +24,7 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 - **Timer.** Pomodoro: 25 minutes of study, 5 of rest, a longer break after 4 rounds, all editable. It notifies you when to rest and when to come back, and reminds you when you stop using Blackbird in the middle of a round (with an off switch).
 - **History.** Every past chat in one list, each with the files it works with. Search by title or file name. Opening a chat opens its files too; if one was moved or deleted, the chat still goes on without it.
 - **Brain.** Your second brain, as a map. Choose the folder it is saved in first; nothing is written before that. Type a title, like Physics M.5, and it is on the map. Click any title for its menu: Talk with AI opens the chat beside the map, and Explore more grows new topics under it, as deep as you like. Each topic is Unexplored, Exploring, Review or Known. A quiz with at least 80% right makes it Known, or you tick it yourself, and it comes back for review after 3, 7, 14, 30, then 60 days. You can also keep your own notes on a topic, and ask for a written lesson. Start from a PDF if you like. Add files from your work folder too: lines show which topics each one is about, and you change them by clicking. Everything is files in a `brain` folder.
-- **One page for every AI.** Brain, Context. `HANDOFF.md` says what you are working on, what is decided and what comes next. Every chat (Notebook, Calendar, Brain) and every model reads it before it answers, with what your Calendar, Exercises and map say right now, so you can switch model and go on. Each file also has its own context: what it is, what is done, what is next. The AI keeps them up to date and you can change anything. The notes about you are in Settings, under AI notes.
+- **One page for every AI.** Brain, Handoff. `HANDOFF.md` says what you are working on, what is decided and what comes next. Every chat (Notebook, Calendar, Brain) and every model reads it before it answers, with what your Calendar, Exercises and map say right now, so you can switch model and go on. Under Brain, Files, each file also has its own context: what it is, what is done, what is next. The AI keeps them up to date and you can change anything. The notes about you are in Settings, under AI notes.
 - **Chat that writes on the page.** Say "answer questions 1 to 5 on page 2" and the lines land in your handwriting.
 - **Math written properly.** `x^2`, `x_i` and `{top}/{bottom}` come out as raised and lowered letters and stacked fractions with a straight bar. Math, physics and chemistry answers follow a fixed layout: the given values, then one equation per line, then a one-line answer with its unit.
 - **Thai done right.** Vowels and tone marks are measured so they sit clear of the letter below them.
@@ -179,7 +179,7 @@ renderer/
   exercises.js     the quiz and card player and the Exercises view
   timer.js         the Timer; pomo.js its rules
   history.js       every past chat; notes.js the AI's notes
-  brain.js         the Brain; brain-rules.js its topics, quizzes and review days; lesson.js draws a lesson; context.js its Context page
+  brain.js         the Brain; brain-rules.js its topics, quizzes and review days; lesson.js draws a lesson; context.js its Handoff and Files pages
   make.js          designs: start by hand, the editor, the AI's tools
   make-canvas.js   picking, dragging, typing and the bar over the page
   make-free.js     what can be on a page, the opening layouts, text styles; make-layouts.js formats and palettes; make.css the page style
