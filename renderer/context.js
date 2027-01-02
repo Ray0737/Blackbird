@@ -11,12 +11,18 @@ export const row = (name, what, body, id = '') => `<div class="brow"><div class=
 export const handFields = (h, only = PARTS.length) => PARTS.slice(0, only).map(([k, n, what, eg]) => row(n, what, `<textarea class="bfill" id="hf-${k}" data-s="${k}" rows="3" maxlength="${MAX}" spellcheck="false" placeholder="${eg}">${esc(h?.[k] ?? '')}</textarea>`, `hf-${k}`)).join('');
 const gist = t => { const l = t.split('\n').map(x => x.replace(/^[\s#*-]+/, '').trim()).filter(Boolean); return l.find(x => /^(next|ต่อไป|ถัดไป)/i.test(x)) ?? l[0] ?? ''; }; // where it was left, if it says so
 
-// one line of what the app knows, "Calendar: nothing planned" -> its icon, its name, what it says
-const NOW = { Calendar: 'cal', Exercises: 'exam', Map: 'brain' };
-const nowRow = l => { const [, k, of = '', v] = l.match(/^(Calendar|Exercises|Map)(?:, (.+?))?: ([\s\S]*)$/) ?? [, '', '', l]; return `<li>${icon(NOW[k] ?? 'clock')}<span class="${of ? 'pt' : ''}">${esc(of || k || 'Today')}</span><small>${esc(k ? v : v.replace(/^Today is /, ''))}</small></li>`; };
+// full width lines: an icon, a name, and under it what it means. go = where a click leads
+export const line = (ic, name, body, go = '') => `<${go ? `button type="button" data-go="${go}"` : 'div'} class="bline">${icon(ic)}<div>${name}${body}</div>${go ? icon('next', 'bgo') : ''}</${go ? 'button' : 'div'}>`;
+// what the app knows, "Calendar: nothing planned" -> its icon, its name, each thing it says, and the page where you change it
+const NOW = { Calendar: ['cal', 'cal', 'Your plans, so the AI knows what is due.'], Exercises: ['exam', 'ex', 'Your quizzes and flashcards, so it knows what to practise.'], Map: ['brain', 'map', 'How far you are, so it does not repeat what you know.'] };
+const nowRow = l => {
+  const [, k, of = '', v] = l.match(/^(Calendar|Exercises|Map)(?:, (.+?))?: ([\s\S]*)$/) ?? [];
+  if (!k) { const d = new Date(`${l.match(/\d{4}-\d\d-\d\d/)?.[0]}T12:00`); return line('clock', '<span>Today</span>', `<small class="pt">${isNaN(d) ? esc(l) : d.toLocaleDateString(document.documentElement.lang === 'th' ? 'th-TH' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</small>`); }
+  const [ic, go, why] = NOW[k]; return line(ic, `<span${of ? ' class="pt"' : ''}>${esc(of || k)}</span>`, `<small>${why}</small>${v.split('; ').map(x => `<small class="bval">${esc(x)}</small>`).join('')}`, go);
+};
 
-// onLink(entry) goes to the map to change the topics a file is about; onAdd() picks files
-export function createContextPage(root, { onLink, onAdd }) {
+// onLink(entry) goes to the map to change the topics a file is about; onAdd() picks files, onGo(page) opens the Calendar, Exercises or the map
+export function createContextPage(root, { onLink, onAdd, onGo }) {
   let data = { ok: false, handoff: {}, now: [], list: [] }, view = 'hand', id = null, shown = ''; const wait = new Map(); // view = the page on screen, id = the file that is open on the Files page, null = the list. wait = a box being typed in -> its timer
   const pane = root;
   const ago = at => new Date(at).toLocaleDateString(document.documentElement.lang === 'th' ? 'th-TH' : 'en-GB', { day: 'numeric', month: 'short' }), of = k => data.list.find(x => x.key === k);
@@ -31,7 +37,7 @@ export function createContextPage(root, { onLink, onAdd }) {
   const head = (title, mine, what, side) => `<header class="kxh"><div>${title ? `<h1${mine ? '' : ' class="pt"'}>${esc(title)}</h1>` : ''}<p>${what}</p></div>${side}</header>`;
   const byHTML = x => `<p class="kxb"><span class="nsaved" aria-live="polite"></span>${written(x) ? `<span>Last written by</span> <span class="${x.by === 'You' ? '' : 'pt'}">${esc(x.by || 'AI')}</span><span class="pt">, ${ago(x.at)}</span>` : '<span>Nobody has written here yet</span>'}</p>`;
   const handHTML = h => head('', true, 'Every AI reads this before it answers.', byHTML(h)) + handFields(h)
-    + row('Right now', 'From your Calendar, Exercises and map.', `<ul class="blist">${data.now.map(nowRow).join('')}</ul>`) + (h.rest ? row('Also in the file', '', `<p class="pt kxo">${esc(h.rest)}</p>`) : '');
+    + row('Right now', 'Every AI also gets this with each message. It fills in by itself. Click a line to change it.', `<div class="kxl">${data.now.map(nowRow).join('')}</div>`) + (h.rest ? row('Also in the file', '', `<p class="pt kxo">${esc(h.rest)}</p>`) : '');
   const listHTML = () => head('', true, 'What the AI knows about each file.', data.ok ? `<button type="button" class="btn" data-add>${icon('plus')}Add files</button>` : '')
     + (GROUPS.map(([n, k]) => { const l = data.list.filter(x => k.includes(x.kind)); return l.length ? `${n === 'Files' ? '' : `<h2>${n}</h2>`}<div class="kxl">${l.map(x => `<button type="button" class="kxi" data-k="${esc(x.key)}">${icon(ICONS[x.kind] ?? 'notes')}<div><span class="${own(x) ? '' : 'pt'}">${esc(nameOf(x))}</span>${gist(x.text) ? `<small class="pt">${esc(gist(x.text))}</small>` : '<small>No context yet</small>'}</div>${x.at ? `<time class="pt">${ago(x.at)}</time>` : ''}</button>`).join('')}</div>` : ''; }).join('') || '<p class="kxz">No files yet</p>');
   const fileHTML = x => head(nameOf(x), own(x), 'What the next AI needs to know.', byHTML(x))
@@ -43,6 +49,6 @@ export function createContextPage(root, { onLink, onAdd }) {
     if (html !== shown && !wait.size && !(pane.contains(document.activeElement) && document.activeElement.matches('textarea'))) { shown = html; pane.innerHTML = html; } // what you are typing is never replaced, and a list that did not change keeps its click
   }
   async function pick(k) { await flush(); if (pane.contains(document.activeElement)) document.activeElement.blur(); view = 'files'; id = k; paint(); root.parentElement.scrollTop = 0; } // null = the list
-  root.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) return pick(b.dataset.k); if (e.target.closest('[data-all]')) return pick(null); if (e.target.closest('[data-link]')) onLink(of(id)); if (e.target.closest('[data-add]')) onAdd(); });
+  root.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) return pick(b.dataset.k); const g = e.target.closest('[data-go]'); if (g) return flush().then(() => onGo(g.dataset.go)); if (e.target.closest('[data-all]')) return pick(null); if (e.target.closest('[data-link]')) onLink(of(id)); if (e.target.closest('[data-add]')) onAdd(); });
   return { set(d, v) { data = d; if (v !== view && pane.contains(document.activeElement)) document.activeElement.blur(); view = v; paint(); }, pick, flush };
 }

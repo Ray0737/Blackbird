@@ -2,7 +2,7 @@
 // You type a title and it is on the map; clicking it drops down what you can do: talk with the AI beside the map, or explore more, and new topics grow under it.
 // The marks (Unexplored, Exploring, Review, Known) are in brain-rules.js. Everything is files in the folder you chose first (src/brain.js, src/context.js).
 import { ask, icon, menu, toast } from './ui.js';
-import { createContextPage, handFields, row } from './context.js';
+import { createContextPage, handFields, line, row } from './context.js';
 import { lessonHTML } from './lesson.js';
 import { checkTopics, infoOf, makeLesson, nextOf, placeOf, places, readLesson, relOf, reviewOf, score, setKnown, startOver, stateOf, STATES, tally, tree, under } from './brain-rules.js';
 
@@ -34,7 +34,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
 
   main.innerHTML = '<div class="mbar bbar"></div><div class="cal brain"><header class="bhd"><h1></h1><div class="btabs" role="tablist"></div></header><div class="bpage"></div><section class="kx" hidden></section></div>';
   const bar = main.querySelector('.bbar'), hd = main.querySelector('.bhd'), view = main.querySelector('.cal'), page = main.querySelector('.bpage'), cx = main.querySelector('.kx');
-  const shared = createContextPage(cx, { onLink: x => link(x), onAdd: () => addFiles(true) });
+  const shared = createContextPage(cx, { onLink: x => link(x), onAdd: () => addFiles(true), onGo: v => document.querySelector(v === 'map' ? '.btabs [data-v="map"]' : `#act [data-v="${v}"]`).click() });
   bb.onNotes(async () => { if (!on) return; ctx = await bb.ctx(); paint(); });
 
   // ---- reading the folder: at the start, when it changes on disk, and after every change made here
@@ -92,15 +92,30 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   let hot = null;
   // next to the files a line is a short curve. Farther away it goes around the other topics: up in the gap beside the files, along under the titles and down beside its own part
   const road = (pts, r = 9) => { let d = `M${pts[0]}`; for (let i = 1; i < pts.length - 1; i++) { const [p, c, n] = [pts[i - 1], pts[i], pts[i + 1]], go = q => { const l = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1, k = Math.min(r, l / 2) / l; return [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k]; }; d += `L${go(p)}Q${c} ${go(n)}`; } return d + `L${pts.at(-1)}`; };
+  // where something is on the map, from its layout: a topic that is still sliding in counts as already there
+  const spot = (el, box) => { let x = 0, y = 0; const w = el.offsetWidth, h = el.offsetHeight; for (; el && el !== box; el = el.offsetParent) { x += el.offsetLeft; y += el.offsetTop; } return { l: x, r: x + w, t: y, b: y + h, x: x + w / 2, y: y + h / 2 }; };
+  // the lines of one title: out of its ring, across to each part, from dot to dot, and a bend to each topic under another. Every end is 1px inside a ring or a dot, and the dots are on top, so no joint shows a gap
+  function treeOf(col, box) {
+    const ring = spot(col.querySelector('.bring'), box), ends = [], cols = new Map(); let d = '';
+    for (const ul of col.querySelectorAll('ul')) { const up = []; for (const li of ul.children) {
+      const b = li.querySelector('.bdot'), k = Number(li.style.getPropertyValue('--d')) || 0; if (!b) { if (!li.matches('.bpart')) ends.push(li); continue; }
+      const p = spot(b, box); up.length = Math.min(up.length, k); p.t++; p.b--; const from = up.findLast(Boolean); up[k] = p;
+      if (from && k) d += road([[from.x, from.b], [from.x, p.y], [p.l + 1, p.y]], 7); else cols.set(p.x, [...cols.get(p.x) ?? [], p]);
+    } }
+    const rail = ring.b + 10; // one line down from the ring, and along it to the parts beside the first
+    for (const [x, l] of cols) { l.sort((a, b) => a.y - b.y); d += x === ring.x ? `M${x} ${ring.b - 1}V${l[0].t}` : road([[ring.x, rail], [x, rail], [x, l[0].t]], 7); for (let i = 1; i < l.length; i++) d += `M${x} ${l[i - 1].b}V${l[i].t}`; }
+    for (const li of ends) { const p = spot(li, box), x = p.l + 14, l = cols.get(x); d += road([[x, l ? l.at(-1).b : ring.b - 1], [x, p.y], [p.l + 24, p.y]], 7); } // a line of words, such as Exploring…
+    return `<path d="${d}"/>`;
+  }
   function lines() {
-    const svg = page.querySelector('.blinks'), box = page.querySelector('.bpath'); if (!svg) return; const o = box.getBoundingClientRect(), map = places(mods), pick = linking ? { m: FILES, t: linking.slice(0, 32) } : hot ?? (at.m ? { m: at.m, t: at.t } : null), near = new Set(); svg.setAttribute('width', 0); svg.setAttribute('height', 0); const size = [box.scrollWidth, box.scrollHeight]; svg.setAttribute('width', size[0]); svg.setAttribute('height', size[1]); /* measured without the lines: they would keep the map as wide as it once was */ let html = '';
+    const svg = page.querySelector('.blinks'), box = page.querySelector('.bpath'); if (!svg) return; const o = box.getBoundingClientRect(), map = places(mods), pick = linking ? { m: FILES, t: linking.slice(0, 32) } : hot ?? (at.m ? { m: at.m, t: at.t } : null), near = new Set(); const tree = page.querySelector('.btree'), over = page.querySelector('.blinks.over'), all = [svg, tree, over]; for (const v of all) { v.setAttribute('width', 0); v.setAttribute('height', 0); } const size = [box.scrollWidth, box.scrollHeight]; for (const v of all) { v.setAttribute('width', size[0]); v.setAttribute('height', size[1]); } tree.innerHTML = [...page.querySelectorAll('.bcol:not(.bfiles)')].map(c => treeOf(c, box)).join(''); /* measured without the lines: they would keep the map as wide as it once was */ let html = '', high = ''; // high = the lines that go around, in front of the ones they cross
     const gap = page.querySelector('.bcol:not(.bfiles)')?.getBoundingClientRect().left - o.left - 10;
     for (const x of files()) for (const r of x.topics) {
       const p = placeOf(map, r), a = nodeOf(FILES, fid(x)); if (!p || !a) continue; let t = p.t, b; while (!(b = nodeOf(p.m.id, t?.id)) && t) t = p.m.topics.find(y => y.id === t.up); if (!b) continue;
-      const is = pick && (pick.m === FILES ? pick.t === fid(x) : pick.m === p.m.id && (pick.t ? pick.t === p.t?.id : true)), A = a.getBoundingClientRect(), B = b.getBoundingClientRect(), x1 = A.right - o.left + 4, y1 = A.top + A.height / 2 - o.top, x2 = B.left - o.left - 2, y2 = B.top + B.height / 2 - o.top, k = Math.max(30, (x2 - x1) * .45), ul = b.closest('ul'), top = page.querySelector('.bparts')?.getBoundingClientRect().top - o.top + 8, side = ul ? ul.getBoundingClientRect().left - o.left + 7 : B.left - o.left - 14, far = top && side - gap > 60;
-      if (is) near.add(a).add(b); html += `<path d="${far ? road([[x1, y1], [gap, y1], [gap, top], [side, top], [side, y2], [x2, y2]]) : `M${x1} ${y1}C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}`}" style="--c:${COLORS[mods.indexOf(p.m) % COLORS.length]}"${is ? ' class="is"' : ''}/>`;
+      const is = pick && (pick.m === FILES ? pick.t === fid(x) : pick.m === p.m.id && (pick.t ? pick.t === p.t?.id : true)), A = spot(a.querySelector('.pt'), box), B = spot(b.querySelector('.bdot') ?? b, box), x1 = A.r + 6, y1 = spot(a, box).y, x2 = B.l, y2 = B.y, /* from the name to the dot, behind both */ k = Math.max(30, (x2 - x1) * .45), ul = b.closest('ul'), top = page.querySelector('.bparts')?.getBoundingClientRect().top - o.top + 21, side = ul ? ul.getBoundingClientRect().left - o.left + 7 : B.l - 14, far = top && side - gap > 60;
+      if (is) near.add(a).add(b); const one = `<path d="${far ? road([[is ? spot(a, box).r : x1, y1], [gap, y1], [gap, top], [side, top], [side, y2], [x2, y2]]) : `M${x1} ${y1}C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}`}" style="--c:${COLORS[mods.indexOf(p.m) % COLORS.length]}"${is ? ' class="is"' : ''}/>`; if (far) high += one; else html += one;
     }
-    svg.innerHTML = html; svg.classList.toggle('some', near.size > 0); for (const b of page.querySelectorAll('.bnode')) b.classList.toggle('near', near.has(b));
+    svg.innerHTML = html; over.innerHTML = high; for (const v of [svg, over]) v.classList.toggle('some', near.size > 0); for (const b of page.querySelectorAll('.bnode')) b.classList.toggle('near', near.has(b));
   }
   page.addEventListener('pointerover', e => { const b = e.target.closest('.bnode'), h = b ? { m: b.dataset.m, t: b.dataset.t ?? null } : null; if (h?.m === hot?.m && h?.t === hot?.t) return; hot = h; lines(); });
   page.addEventListener('pointerleave', () => { hot = null; lines(); });
@@ -116,14 +131,14 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   const startHTML = () => `<form class="bset">
       <div class="brow bwhere"><div class="fld"><h2>Folder</h2><p>${place ? `<span class="pt">${esc(place.path)}</span>` : 'No folder chosen'}</p></div><button type="button" class="btn" data-b="folder">${place ? 'Choose another folder' : 'Choose a folder'}</button></div>
       ${handFields({ working: first.working || ctx.handoff.working }, 1)}${row('Learn first', 'One title on each line.', `<textarea class="bfill" id="bfirst" data-s="title" rows="3" maxlength="800" placeholder="Physics M.5&#10;Python&#10;Linear algebra" spellcheck="false">${esc(first.title)}</textarea>`, 'bfirst')}
-      ${row('What it makes', '', `<ul class="blist"><li>${icon('notes')}<span class="pt">HANDOFF.md</span><small>What every AI reads first</small></li><li>${icon('open')}<span class="pt">context</span><small>One page for each file</small></li><li>${icon('open')}<span class="pt" data-titles>${esc(firstNames())}</span><small>Topics and your notes</small></li></ul>`)}
-      <div class="brow end"><button class="btn primary"${place ? '' : ' disabled'}>Start</button><p>${place ? 'Nothing is written before you press Start.' : 'Choose a folder to start'}</p></div></form>`;
+      ${row('What it makes', 'These go in a new folder named brain, inside the folder above.', `<div class="kxl">${line('notes', '<span class="pt">HANDOFF.md</span>', '<small>What you are working on, what you decided and what comes next. Every AI reads it first, so you never explain twice.</small>')}${line('open', '<span class="pt">context</span>', '<small>A short page for each file you add: what it is, what is done and what is next. Any AI can carry on from there.</small>')}${line('open', `<span class="pt" data-titles>${esc(firstNames())}</span>`, '<small>A folder for each title, with its topics, the lessons you ask for and your own notes.</small>')}</div>`)}
+      <div class="brow"><button class="btn primary bstart"${place ? '' : ' disabled'}>${place ? 'Make these files and open my map' : 'Choose a folder first'}</button><p class="bhint">${place ? 'Your titles go on the map. Click one to talk with the AI or explore more. Nothing is written before you press this, and you can change it all later.' : 'Your files need a place to go. Pick one at the top of this page.'}</p></div></form>`;
   function mapHTML() {
     if (!place?.ok) return startHTML();
     const due = reviewOf(mods, now())[0], next = due ?? nextOf(mods, last(), now()), all = mods.map(m => tally(m, now())), sum = k => all.reduce((n, x) => n + x[k], 0), L = linking && ctx.list.find(x => x.key === linking);
     return `<div class="btop">${L ? `<div class="blinking"><p><span>Click every topic this file is about:</span> <b class="pt">${esc(L.name)}</b></p><button type="button" class="btn primary" data-b="linked">Done</button></div>` : `<form class="badd"><label for="btitle">What do you want to know?</label><div class="row"><input class="bfill" id="btitle" maxlength="80" placeholder="e.g. Physics M.5, Python, Linear algebra" autocomplete="off" spellcheck="false"><button class="btn primary">Add to the map</button><button type="button" class="btn" data-b="pdf">${icon('page')}From a PDF</button><button type="button" class="btn" data-b="addfiles">${icon('plus')}Add files</button></div></form>`}</div>
       <div class="bstats">${Object.entries(STATES).map(([k, n]) => `<span><i class="bdot ${k}"></i><b>${sum(k)}</b> <span>${n}</span></span>`).join('')}<span class="grow"></span>${next ? `<button type="button" class="btn" data-b="at" data-m="${next.m.id}" data-t="${esc(next.t.id)}">${due ? 'Review' : next.t.seen ? 'Continue learning' : 'Start learning'}${icon('arrow')}</button>` : ''}</div>
-      <div class="bmap${L ? ' linking' : ''}"><div class="bpath"><svg class="blinks" aria-hidden="true"></svg>${filesHTML()}${mods.map(colHTML).join('') || '<p class="bempty">Type a title above. It goes here, and you click it to talk with the AI or explore more.</p>'}</div></div>
+      <div class="bmap${L ? ' linking' : ''}"><div class="bpath"><svg class="blinks" aria-hidden="true"></svg><svg class="btree" aria-hidden="true"></svg><svg class="blinks over" aria-hidden="true"></svg>${filesHTML()}${mods.map(colHTML).join('') || '<p class="bempty">Type a title above. It goes here, and you click it to talk with the AI or explore more.</p>'}</div></div>
       <p class="bsub bsaved"><span>Saved in</span> <span class="pt">${esc(place.name)}/brain</span> <button type="button" class="link" data-b="folder">Change folder</button></p>`;
   }
   function filesHTML() {
