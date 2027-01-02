@@ -50,7 +50,7 @@
     'Nothing noted yet': 'ยังไม่มีโน้ต', 
     'Done': 'เสร็จ', 'Clear': 'ล้าง', 'Nothing to practise yet': 'ยังไม่มีอะไรให้ฝึก', 'Ask for an explanation in a chat in Notebook, then press Quiz me or Flashcards.': 'ให้ AI อธิบายในแชทของสมุดโน้ต แล้วกดทดสอบฉันหรือแฟลชการ์ด', 'Start a chat': 'เริ่มแชท', 'Nothing to review now': 'ตอนนี้ไม่มีอะไรต้องทบทวน',
     'Cards you forget come back sooner, the ones you know come back later.': 'การ์ดที่ลืมจะกลับมาเร็วขึ้น ที่จำได้จะกลับมาช้าลง', 'Cards come back here when it is time to see them again.': 'การ์ดจะกลับมาที่นี่เมื่อถึงเวลาทบทวน', 'Review': 'ทบทวน', 'Quizzes': 'ควิซ', 'Flashcards': 'แฟลชการ์ด', 'Missed questions': 'ข้อที่ตอบผิด',
-    'Add a topic here': 'เพิ่มหัวข้อตรงนี้', 'Add a topic under this one': 'เพิ่มหัวข้อย่อยใต้หัวข้อนี้', 'New topic': 'หัวข้อใหม่', 'Let the AI add topics': 'ให้ AI เพิ่มหัวข้อ', 'This topic is there already.': 'มีหัวข้อนี้อยู่แล้ว',
+    'Full screen': 'เต็มจอ', 'Exit full screen': 'ออกจากเต็มจอ', 'Add a topic here': 'เพิ่มหัวข้อตรงนี้', 'Add a topic under this one': 'เพิ่มหัวข้อย่อยใต้หัวข้อนี้', 'New topic': 'หัวข้อใหม่', 'Let the AI add topics': 'ให้ AI เพิ่มหัวข้อ', 'This topic is there already.': 'มีหัวข้อนี้อยู่แล้ว',
     'Submit': 'ส่งคำตอบ', 'To do': 'ต้องทำ', 'No quizzes yet': 'ยังไม่มีควิซ', 'No flashcards yet': 'ยังไม่มีแฟลชการ์ด',
 'Delete this quiz': 'ลบควิซนี้', 'Delete these flashcards': 'ลบแฟลชการ์ดชุดนี้', 'will be deleted. This can\'t be undone.': 'จะถูกลบ และย้อนกลับไม่ได้', 'Deleted': 'ลบแล้ว', 'Again': 'ทำอีกครั้ง',
     'Start': 'เริ่ม', 'Right': 'ถูกต้อง', 'Next': 'ถัดไป',

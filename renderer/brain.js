@@ -24,7 +24,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   const runs = new Map(), fresh = new Set(); // runs = the chats that are exploring now: id -> { m, t, n: topics added }; fresh = topics that just grew
   const folds = new Set((() => { try { return JSON.parse(localStorage.getItem(FOLD)) ?? []; } catch { return []; } })());
   const fold = (id, v) => { if (v) folds.add(id); else folds.delete(id); localStorage.setItem(FOLD, JSON.stringify([...folds].slice(-500))); };
-  let ctx = { ok: false, handoff: {}, now: [], list: [] }, tab = 'map', linking = null, adding = null, first = { working: '', title: '' }; // ctx = what the models share, see bb.ctx. tab = the map, the handoff or the files. linking = the file whose topics are being picked. adding = where a topic is being typed on the map: { m, up, part, text }. first = what is typed on the first page
+  let ctx = { ok: false, handoff: {}, now: [], list: [] }, tab = 'map', linking = null, adding = null, big = false, first = { working: '', title: '' }; // ctx = what the models share, see bb.ctx. tab = the map, the handoff or the files. linking = the file whose topics are being picked. big = the map fills the window. adding = where a topic is being typed on the map: { m, up, part, text }. first = what is typed on the first page
   // the files are a module of their own here, with a topic for each, so they can be talked about in the same way
   const FILE = new Set(['pdf', 'design', 'file']), files = () => ctx.list.filter(x => FILE.has(x.kind)), fid = x => x.key.slice(0, 32);
   const fileMod = () => ({ id: FILES, name: 'Files', lang: lang(), topics: files().map(x => ({ id: fid(x), title: x.name || 'No name', about: '', part: '', up: '', runs: [], again: [], seen: 1, known: null, due: null, x })) });
@@ -161,7 +161,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     if (!place?.ok) return startHTML();
     const all = mods.map(m => tally(m, now())), sum = k => all.reduce((n, x) => n + x[k], 0), L = linking && ctx.list.find(x => x.key === linking);
     return `<div class="btop">${L ? `<div class="blinking"><p><span>Click every topic this file is about:</span> <b class="pt">${esc(L.name)}</b></p><button type="button" class="btn primary" data-b="linked">Done</button></div>` : `<form class="badd"><label for="btitle">What do you want to know?</label><div class="row"><input class="bfill" id="btitle" maxlength="80" placeholder="e.g. Physics M.5, Python, Linear algebra" autocomplete="off" spellcheck="false"><button type="button" class="btn" data-b="pdf">${icon('page')}From a PDF</button><button type="button" class="btn" data-b="addfiles">${icon('plus')}Add files</button><button class="btn primary">Add to the map</button></div></form>`}</div>
-      <div class="bstats">${Object.entries(STATES).map(([k, n]) => `<span><i class="bdot ${k}"></i><b>${sum(k)}</b> <span>${n}</span></span>`).join('')}</div>
+      <div class="bstats">${Object.entries(STATES).map(([k, n]) => `<span><i class="bdot ${k}"></i><b>${sum(k)}</b> <span>${n}</span></span>`).join('')}<span class="grow"></span><button type="button" class="btn" data-b="big" aria-pressed="${big}">${icon(big ? 'x' : 'fit')}<span>${big ? 'Exit full screen' : 'Full screen'}</span></button></div>
       <div class="bmap${L ? ' linking' : ''}"><div class="bpath"><svg class="blinks" aria-hidden="true"></svg><svg class="btree" aria-hidden="true"></svg><svg class="blinks over" aria-hidden="true"></svg>${filesHTML()}${mods.map(colHTML).join('') || '<p class="bempty">Type a title above. It goes here, and you click it to talk with the AI or explore more.</p>'}</div></div>
       <p class="bsub bsaved"><span>Saved in</span> <span class="pt">${esc(place.name)}/brain</span> <button type="button" class="link" data-b="folder">Change folder</button></p>`;
   }
@@ -196,12 +196,13 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   let was = '';
   function paint(top = false) {
     if (!on) return; const m = here(), t = topic(), full = !(at.page && t);
+    if (big && !(full && tab === 'map' && place?.ok)) big = false; view.classList.toggle('big', big); document.body.classList.toggle('bigmap', big);
     hd.hidden = !full; hd.firstChild.textContent = place?.ok ? 'Brain' : 'Set up your Brain'; hd.lastChild.innerHTML = [['map', 'Map'], ['hand', 'Handoff'], ['files', 'Files']].map(([k, n]) => `<button type="button" role="tab" aria-selected="${tab === k}" data-b="tab" data-v="${k}">${n}</button>`).join('');
     bar.innerHTML = full ? `${at.chat && m && tab === 'map' ? `${crumbs(...(t ? [[m.name, null, m.id === FILES], [t.title]] : [[m.name]]))}` : ''}<span class="grow"></span>${at.chat ? `<button type="button" class="btn ghost" data-b="home">${icon('x')}Close the chat</button>` : ''}`
       : `${crumbs(['Brain', 'map', true], [m.name, 'map'], [t.title])}<span class="grow"></span>${readLesson(text.lesson).body ? '<button type="button" class="btn ghost" data-b="quiz">Quiz me</button><button type="button" class="btn ghost" data-b="cards">Flashcards</button>' : ''}<button type="button" class="btn ghost sq" data-b="menu" title="More" aria-label="More" aria-haspopup="menu">${icon('dots')}</button>`;
-    const html = full ? mapHTML() : topicHTML(m, t), typed = page.querySelector('.badd input')?.value, x = page.querySelector('.bmap')?.scrollLeft ?? mapX, f = page.contains(document.activeElement) ? document.activeElement.closest('.bnode,input,textarea') : null; // what you were typing, and where the map was, stay
+    const html = full ? mapHTML() : topicHTML(m, t), typed = page.querySelector('.badd input')?.value, x = page.querySelector('.bmap')?.scrollLeft ?? mapX, y = page.querySelector('.bmap')?.scrollTop ?? 0, f = page.contains(document.activeElement) ? document.activeElement.closest('.bnode,input,textarea') : null; // what you were typing, and where the map was, stay
     if (html !== was || top) {
-      was = html; page.innerHTML = html; fresh.clear(); mapX = x; const box = page.querySelector('.bmap'), i = page.querySelector('.badd input'); if (box) box.scrollLeft = x; if (typed && i) i.value = typed; const nb = page.querySelector('#bnew'); if (nb) nb.value = adding.text;
+      was = html; page.innerHTML = html; fresh.clear(); mapX = x; const box = page.querySelector('.bmap'), i = page.querySelector('.badd input'); if (box) { box.scrollLeft = x; box.scrollTop = y; } if (typed && i) i.value = typed; const nb = page.querySelector('#bnew'); if (nb) nb.value = adding.text;
       if (f?.matches('input,textarea')) { const b = f.id && page.querySelector('#' + f.id); b?.focus(); b?.setSelectionRange?.(f.selectionStart, f.selectionEnd); } else if (f) nodeOf(f.dataset.m, f.dataset.t)?.focus({ preventScroll: true });
     }
     const c = full && tab !== 'map'; page.hidden = c; cx.hidden = !c; if (c) shared.set(ctx, tab, x => busyAt(FILES, x ? fid(x) : null)); view.classList.toggle('bread', !full); lines(); if (top) view.scrollTop = 0; paintSide(); onLayout();
@@ -213,8 +214,8 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   }
   // dragging the empty part of the map moves it
   page.addEventListener('pointerdown', e => {
-    const box = e.target.closest('.bmap'); if (!box || e.button || e.pointerType === 'touch' || e.target.closest('button') || e.offsetY > box.clientHeight) return; const x = e.clientX + box.scrollLeft, y = e.clientY + view.scrollTop; box.setPointerCapture(e.pointerId); box.classList.add('drag');
-    const move = e => { box.scrollLeft = x - e.clientX; view.scrollTop = y - e.clientY; }, up = () => { box.classList.remove('drag'); box.removeEventListener('pointermove', move); }; box.addEventListener('pointermove', move); box.addEventListener('lostpointercapture', up, { once: true });
+    const box = e.target.closest('.bmap'); if (!box || e.button || e.pointerType === 'touch' || e.target.closest('button') || e.offsetY > box.clientHeight) return; const x = e.clientX + box.scrollLeft, y = e.clientY + view.scrollTop + box.scrollTop; box.setPointerCapture(e.pointerId); box.classList.add('drag');
+    const move = e => { box.scrollLeft = x - e.clientX; (big ? box : view).scrollTop = y - e.clientY; }, up = () => { box.classList.remove('drag'); box.removeEventListener('pointermove', move); }; box.addEventListener('pointermove', move); box.addEventListener('lostpointercapture', up, { once: true });
   });
 
   // ---- your notes on the topic: a file beside the lesson, saved as you type
@@ -249,6 +250,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     switch (b.dataset.b) {
       case 'home': return home(); case 'map': at.page = false; await saveNote(); paint(true); return reveal(); case 'at': return focus(m, t); case 'drop': return drop(b); case 'sug': return linking ? null : sugMenu(b); case 'topic': return openTopic(m, t);
       case 'grow': return grow(m, t ?? '', b.dataset.part ?? ''); case 'growai': { const a = adding; growEnd(); return explore(a.m, a.up || undefined); }
+      case 'big': big = !big; paint(true); reveal(); return page.querySelector('[data-b="big"]').focus({ preventScroll: true });
       case 'fold': fold(t, !folds.has(t)); return paint();
       case 'folder': return pickFolder(); case 'tab': await shared.flush(); await saveNote(); linking = null; tab = b.dataset.v; if (tab !== 'map') at = { m: at.m, t: at.t, chat: false, page: false }; await load(); return paint(true);
       case 'linked': linking = null; return paint(); case 'addfiles': return addFiles();
@@ -283,14 +285,14 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     e.preventDefault(); if (e.target.matches('.bset')) { const { working } = first, l = titles(); try { await bb.brainUse(); if (working.trim()) await bb.setHandoff({ working }); } catch (e) { return bad(e); } first = { working: '', title: '' }; await load(); for (const name of l.slice(1)) if (!mods.some(m => m.name.toLowerCase() === name.toLowerCase())) await bb.brainNew({ name, src: null, lang: lang(), topics: [] }).catch(bad); if (l.length > 1) await load(); paint(true); return l.length ? begin(l[0]) : page.querySelector('.badd input')?.focus(); }
     const i = e.target.querySelector('input'), v = i.value.trim(); if (!v) return i.focus(); i.value = ''; begin(v);
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && linking && on) { linking = null; paint(); } });
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !on || e.defaultPrevented || e.target.closest?.('textarea,dialog')) return; if (linking) { linking = null; paint(); } else if (big) { big = false; paint(true); reveal(); } });
 
 
   return {
     chats, reload, flush: () => Promise.all([saveNote(), shared.flush()]),
     get topic() { return on && (at.chat || at.page) ? topic() : null; }, get wide() { return !at.chat; }, get at() { return at; }, get mods() { return mods; },
     async show(v) {
-      if (v === on) return; on = v; if (!v) { saveNote(); shared.flush(); linking = null; return; }
+      if (v === on) return; on = v; if (!v) { big = false; document.body.classList.remove('bigmap'); saveNote(); shared.flush(); linking = null; return; }
       await load(); if (on) paint(); if (on) reload();
     },
     openTopic, talk, home,

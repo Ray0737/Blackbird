@@ -34,6 +34,7 @@ Ray asked for a second brain in its own tab. The first version (suggested topics
 - **Write with AI** on the Handoff page runs in a chat of its own, out of sight, with `brain: { m: FILES, t: null }`.
 - **Files** (`filesHTML` in context.js): a folder tree on the left (`.ftree`, the same lines as What it makes), the picked entry on the right with its topics and what the AI knows, in a box to edit. One screen, no second page.
 - **Lines on the map** are drawn by `lines()` from where the rings and dots are (`treeOf` for the topics, `.btree`; files in `.blinks`), not with CSS borders, so every end meets its dot. `check/brain-ui.mjs` tests each joint.
+- **Full screen** (`big` in brain.js, `body.bigmap`): the map over the whole window with no sidebar or title. Everything on it works the same, and the chat opens beside it. Esc or the same button leaves, and so does going anywhere else.
 - **The plus** (`plus`, `grow`, `growAdd` in brain.js): beside a topic he points at it adds one under it; at the end of a part's line (`.btip`) it adds to that part. He types, Enter adds and the box stays for the next one; the spark button asks the AI instead (Explore more).
 - **Explore more** runs in the topic's own chat, out of sight (`runs`). `add_topics` puts topics on the map at once. When the AI added nothing, or no AI is set up, that chat opens to show why.
 - **Prompt and tools**: `BRAIN_PROMPT` (main.js) and `BRAIN_TOOLS` (src/mcp.js). Notebook chats have only `brain_info`, so the tutor there knows what he knows.
