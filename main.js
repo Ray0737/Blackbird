@@ -3,8 +3,8 @@
 import { app, BrowserWindow, ipcMain, dialog, safeStorage, Menu, shell, Notification, powerMonitor } from 'electron';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync, unlinkSync } from 'node:fs';
-import { join, basename, dirname, isAbsolute, relative, sep } from 'node:path';
+import { copyFileSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync, unlinkSync } from 'node:fs';
+import { join, resolve, basename, dirname, isAbsolute, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore, NOTE_MAX } from './src/store.js';
 import { runTurn, findClaude, findCli } from './src/agent.js';
@@ -13,10 +13,13 @@ import { parseOc, ocError } from './src/parse.js';
 import { GRADE, gradeText, readGrades } from './src/grade.js';
 import { createWork, fileName } from './src/work.js';
 import { createReach } from './src/reach.js';
+import { createGitHub } from './src/github.js';
+import { webPage, webSet } from './src/webpage.js';
 import { makeBackup, readBackup, wipeData, writeBackup } from './src/backup.js';
 import { startServer } from './src/server.js';
 import { createBin } from './src/bin.js';
 import { createBrain } from './src/brain.js';
+import { listPresets, ownId, presetIn, presetModule, readFile } from './src/presets.js';
 import { searchAll } from './src/search.js';
 import { createContext, fileKey, nowPage, PARTS, readHandoff, writeHandoff } from './src/context.js';
 import { checkPlaces, renamed, under } from './renderer/brain-rules.js';
@@ -148,7 +151,7 @@ const has = (key, kind) => ctxOf(key).files.some(f => f.kind === kind);
 const promptOf = key => (key === PLAN_KEY ? PLAN_PROMPT : ctxOf(key).brain ? BRAIN_PROMPT : CHAT_PROMPT + (has(key, 'pdf') ? PROMPT + PDF_PROMPT : '') + (has(key, 'design') ? '\n\n' + MAKE_PROMPT : '')) + notesOf(key);
 const toolsOf = key => key === PLAN_KEY ? PLAN_TOOLS : ctxOf(key).brain ? BRAIN_TOOLS(has(key, 'pdf'), has(key, 'design')) : chatTools(has(key, 'pdf'));
 
-let win = null, server = null, store = null, work = null, reach = null, brain = null, context = null, bin = null;
+let win = null, server = null, store = null, work = null, reach = null, brain = null, context = null, bin = null, github = null;
 const token = randomBytes(24).toString('hex');
 const turns = new Map();   // tab key -> running turn
 const pending = new Map(); // tool call id -> { res, rej }
@@ -223,6 +226,18 @@ ipcMain.handle('bb:plans', () => store.plans());
 ipcMain.handle('bb:savePlans', (e, list) => moving || store.savePlans(list));
 ipcMain.handle('bb:sets', () => store.sets());
 ipcMain.handle('bb:saveSets', (e, list) => moving || store.saveSets(list));
+// a quiz or a set of cards as a web page (src/webpage.js): saved as a file, or on the user's GitHub Pages (src/github.js). Only buttons of the page call these, never the AI
+const webOf = (id, lang) => { const s = readSets(store.sets()).find(s => s.id === id); if (!s) throw new Error('That exercise was deleted'); const { set, left } = webSet(s); return { set, left, html: webPage(set, { dir: join(HERE, 'renderer'), lang }) }; };
+ipcMain.handle('bb:webSave', async (e, id, lang) => {
+  const { set, left, html } = webOf(id, lang), r = await dialog.showSaveDialog(win, { defaultPath: join(app.getPath('downloads'), fileName(set.title, 'quiz') + '.html'), filters: [{ name: 'Web page', extensions: ['html'] }] });
+  if (r.canceled) return null; writeFileSync(r.filePath, html); return { path: r.filePath, left };
+});
+ipcMain.handle('bb:gitNow', () => github.now());
+ipcMain.handle('bb:gitStatus', () => github.status());
+ipcMain.handle('bb:gitSignIn', () => github.signIn());
+ipcMain.handle('bb:gitSignOut', () => github.signOut());
+ipcMain.handle('bb:gitPublish', (e, id, lang) => { const { set, html } = webOf(id, lang); return github.publish(set, html); });
+ipcMain.handle('bb:gitDown', (e, path) => github.unpublish(String(path)));
 ipcMain.handle('bb:notes', (e, key) => ({ about: store.note('about'), here: key ? noteOf({ key }) : '', max: NOTE_MAX }));
 ipcMain.handle('bb:setNotes', (e, key, text) => { if (moving) return; if (key === 'about') return store.setNote(key, text); const x = allNotes().find(x => x.key === key); setHere(x ?? { key, file: 'Notes', kind: 'chat' }, { text, by: 'You' }); });
 ipcMain.handle('bb:ctx', () => { const { text, by, at } = handoff(); return { ok: shared(), handoff: { ...readHandoff(text), by, at }, now: appNow(), list: allNotes() }; });
@@ -336,7 +351,7 @@ ipcMain.handle('bb:importAll', (e, prefs) => {
 ipcMain.handle('bb:wipe', () => {
   for (const t of turns.values()) t.stop();
   moving = true; win.webContents.once('did-navigate', () => { moving = false; });
-  try { store.moveChats(); work.forget(); reach.clear(); wipeData(app.getPath('userData')); } catch (err) { moving = false; throw err; }
+  try { store.moveChats(); work.forget(); reach.clear(); github.signOut(); wipeData(app.getPath('userData')); } catch (err) { moving = false; throw err; }
   setAlarm(null); watchAway(0);
 });
 ipcMain.handle('bb:reload', () => win.webContents.reload());
@@ -374,15 +389,31 @@ ipcMain.handle('bb:showFile', (e, rel) => shell.showItemInFolder(rel ? work.path
 // ---- the Brain (src/brain.js): modules, lessons and your notes on them, as files in the work folder
 ipcMain.handle('bb:brain', () => brain.list());
 ipcMain.handle('bb:brainNew', (e, m) => brain.create(m));
+// presets/: a ready map for an exam. One that is there already, or has the name of a module, is left out -> the ids of the new modules
+const myPresets = () => work.pathOf('brain/presets'), allPresets = () => { const a = listPresets(join(HERE, 'presets')), b = work.root ? listPresets(myPresets(), true) : { list: [], bad: [] }, bad = [...a.bad, ...b.bad]; if (bad.length) console.warn(bad.join('\n')); return [...a.list, ...b.list]; };
+ipcMain.handle('bb:presets', allPresets);
+// the user's own .md files, kept in brain/presets when they can be read -> { added: [id], failed: [{ file, lines }] }
+ipcMain.handle('bb:presetAdd', async () => {
+  if (!brain.home()?.ok) throw new Error('Choose the folder for your Brain first'); const added = [], failed = [], r = await dialog.showOpenDialog(win, { filters: [{ name: 'Markdown', extensions: ['md'] }], properties: ['openFile', 'multiSelections'] });
+  for (const p of r.canceled ? [] : r.filePaths) { const f = basename(p), to = join(myPresets(), f); try { readFile(p, ownId(f), true); mkdirSync(myPresets(), { recursive: true }); if (resolve(p) !== resolve(to)) copyFileSync(p, to); added.push(ownId(f)); } catch (e) { failed.push({ file: f, lines: e.message.split('\n') }); } }
+  return { added, failed };
+});
+ipcMain.handle('bb:presetDrop', (e, id) => { const p = allPresets().find(p => p.own && p.id === id); if (p) return shell.trashItem(join(myPresets(), p.file)); });
+ipcMain.handle('bb:brainPreset', (e, ids, lang) => [].concat(ids).flatMap(id => {
+  const p = allPresets().find(p => p.id === id); if (!p) throw new Error('That preset is gone'); const m = presetModule(p, lang);
+  return brain.list()?.some(x => x.preset?.id === p.id || x.name.toLowerCase() === m.name.toLowerCase()) ? [] : [brain.create(m)];
+}));
 ipcMain.handle('bb:brainAdd', (e, id, topics, up) => brain.add(id, topics, up));
 ipcMain.handle('bb:brainHome', () => brain.home());
 // what was handed off before there was a folder goes into it
 ipcMain.handle('bb:brainUse', () => { brain.use(); const old = store.note(HAND); if (old && !context.handoff()) context.setHandoff(old, ''); });
 // another folder for the Brain: it becomes the work folder
 ipcMain.handle('bb:brainPick', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] }); if (!r.canceled) { work.open(r.filePaths[0]); } return work.list(); });
-ipcMain.handle('bb:brainEdit', (e, id, x) => { // a file's context names its topics in words: they follow
+const editBrain = (id, x) => { // a file's context names its topics in words: they follow
   const moved = brain.edit(id, x); if (moved.length) for (const c of context.list()) { const l = renamed(c.topics, moved); if (l.some((s, i) => s !== c.topics[i])) context.set(c.key, { topics: l }); }
-});
+};
+ipcMain.handle('bb:brainEdit', (e, id, x) => editBrain(id, x));
+ipcMain.handle('bb:brainPresetIn', (e, id, lang) => { const m = brain.list()?.find(m => m.id === id), p = m?.preset && allPresets().find(p => p.id === m.preset.id); if (!p) throw new Error('That preset is gone'); editBrain(id, presetIn(p, m, lang)); });
 ipcMain.handle('bb:brainMark', (e, id, topic) => brain.mark(id, topic));
 ipcMain.handle('bb:brainLink', (e, id, tid, links) => brain.link(id, tid, links));
 ipcMain.handle('bb:brainRead', (e, id, tid) => brain.read(id, tid));
@@ -572,6 +603,7 @@ app.whenReady().then(async () => {
   const cipher = { available: () => safeStorage.isEncryptionAvailable(), encrypt: t => safeStorage.encryptString(t), decrypt: b => safeStorage.decryptString(b) };
   store = createStore({ cipher, dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
   try { store.moveChats(); } catch (e) { console.error('The old chats could not be moved:', e.message); } // tried again at the next start
+  github = createGitHub({ file: join(app.getPath('userData'), 'github.json'), cwd: app.getPath('userData') });
   { const at = n => { try { return app.getPath(n); } catch { return null; } }; reach = createReach({ file: join(app.getPath('userData'), 'reach.json'), home: app.getPath('home'), dataDir: app.getPath('userData'), places: { Desktop: at('desktop'), Documents: at('documents'), Downloads: at('downloads'), Pictures: at('pictures'), Home: at('home') } }); }
   work = createWork({ file: join(app.getPath('userData'), 'work.json'), onChange: ids => win?.webContents.send('bb:workChanged', ids) });
   bin = createBin(join(app.getPath('userData'), 'bin')); try { bin.tidy(); } catch (e) { console.error('The recycle bin could not be tidied:', e.message); }

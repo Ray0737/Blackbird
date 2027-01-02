@@ -22,10 +22,12 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 - **The web and your files.** The AI can open a web page (an article, a GitHub repository) and look through folders on your PC to read text files, PDFs and pictures. Permission, in the menu under the message box next to the model and effort, says when it asks. Auto (the default): websites open by themselves, each new folder asks. Remember: every new site and folder asks once, and Settings, AI engines lists your answers. Ask: the same, forgotten when Blackbird closes. A link you paste opens without asking. It only reads. Places that hold keys, passwords or system files stay closed, and so do addresses on your own network.
 - **A tutor.** In every chat in Notebook. It explains one part at a time, then offers Quiz me, Flashcards, Explain more and Next part. With a PDF open it uses the PDF and what it knows, and each question links to its page.
 - **Exercises.** Every quiz and set of flashcards, with your scores. A quiz shows one question at a time: mark it for review, cross out choices, jump with the map of questions, and check your work before Submit. Written answers are marked by the answer key, then checked by the AI you picked in the chat (the question, the key and your answer go to it). A timer is there for quizzes and flashcards; it runs only when you start it. Past runs keep the last 5 of a quiz and the last 3 of a set of flashcards, answers included, and Save run keeps one for good. The Log tab lists every run of every set. Questions you miss become cards. A card you forget comes back in ten minutes, one you know after 1, 3, 7, 14, then 30 days.
+- **Export as a web page.** The export button on a quiz or a set of flashcards saves one `.html` file that looks and works like the player in the app, on any computer or phone, without Blackbird or the internet. Only multiple choice questions go along, because a page has no AI to check written answers. Your scores and the name of your PDF stay out of it. The answers are inside the page, so it is for practice, not for a real test.
+- **Publish to GitHub Pages.** For developers, in Settings, Developer: sign in with the GitHub login Git keeps on this PC (your browser opens if there is none), see what Git and GitHub say, and the export button can also put the page online and copy its link. It goes in a public repo of your own, `blackbird-quizzes`, the only repo Blackbird touches. Blackbird asks first every time, keeps no token, and the AI cannot do it. Take down removes a page; old versions stay in the history of the repo.
 - **Timer.** Pomodoro: 25 minutes of study, 5 of rest, a longer break after 4 rounds, all editable. It notifies you when to rest and when to come back, and reminds you when you stop using Blackbird in the middle of a round (with an off switch).
 - **History.** Every past chat in one list, each with the files it works with. Opening a chat opens its files too; if one was moved or deleted, the chat still goes on without it. The search at the top (Ctrl+K from anywhere) looks through everything: chats, plans, Brain topics with their lessons and your notes, exercises and files.
 - **Recycle bin.** In History. Plans, chats, exercises, topics, modules and designs you delete stay there for 30 days. Restore returns them to where they were, and Empty deletes them all for good.
-- **Brain.** Your second brain, as a map. Choose the folder it is saved in first; nothing is written before that. Type a title, like Physics M.5, and it is on the map. Click any title for its menu: Talk with AI opens its chat in Notebook with "Teach me ..." ready to send, and Explore more grows new topics under it, as deep as you like. Each topic is Unexplored, Exploring, Review or Known. A quiz with at least 80% right makes it Known, or you tick it yourself, and it comes back for review after 3, 7, 14, 30, then 60 days. A red bar after a title is a weak spot: you missed questions there in the last quiz. You can also keep your own notes on a topic, and ask for a written lesson. Start from a PDF if you like. Add context file puts a file from your work folder beside the map: lines show which topics each one is about, and you change them by clicking. Everything is files in a `brain` folder.
+- **Brain.** Your second brain, as a map. Choose the folder it is saved in first; nothing is written before that. Type a title, like Physics M.5, and it is on the map. Click any title for its menu: Talk with AI opens its chat in Notebook with "Teach me ..." ready to send, and Explore more grows new topics under it, as deep as you like. Each topic is Unexplored, Exploring, Review or Known. A quiz with at least 80% right makes it Known, or you tick it yourself, and it comes back for review after 3, 7, 14, 30, then 60 days. A red bar after a title is a weak spot: you missed questions there in the last quiz. You can also keep your own notes on a topic, and ask for a written lesson. Start from a PDF if you like, or press Add a preset for a ready map of an exam, down to the smallest topic (all TGAT, TPAT and A-Level papers, as a first version; [how to write one](presets/HANDOFF.md)). From a file, in the same place, adds a preset of your own. Add context file puts a file from your work folder beside the map: lines show which topics each one is about, and you change them by clicking. Everything is files in a `brain` folder.
 - **A second brain is a workspace for your AI, not a fancy user interface.** It holds the handoff, the context and the memory the AI works from. That decides how good the next answer is, and whether you can stop, change to another AI and go on from the same place.
 - **One page for every AI.** Brain, Handoff. `HANDOFF.md` says what you are working on, what is decided and what comes next. Every chat (Notebook, Calendar, Brain) and every model reads it before it answers, with what your Calendar, Exercises and map say right now, so you can switch model and go on. Under Brain, Files, each file also has its own context: what it is, what is done, what is next. The AI keeps them up to date and you can change anything. The notes about you are in Settings, under Notes and rules.
 - **Chat that writes on the page.** Say "answer questions 1 to 5 on page 2" and the lines land in your handwriting.
@@ -179,11 +181,12 @@ src/
   design.js        a design's pages, with undo; every change goes through here
   reach.js         files outside the work folder and web pages: what is asked first, what stays closed
   work.js          the work folder: designs, rules.md, images/ and output/ as files
-  brain.js         the Brain's modules in the work folder
+  brain.js         the Brain's modules in the work folder; presets.js reads the ready ones
   context.js       HANDOFF.md and the context of each file, shared by every chat and model
   grade.js         how the AI marks written answers
   bin.js           the recycle bin; search.js one search over everything
   backup.js        everything in one file for another PC, and back in
+  webpage.js       a quiz or a set of cards as one .html file; github.js puts it on the user's GitHub Pages
   store.js         saved state, handwriting and encrypted keys
 renderer/
   app.js           the files of the chat on screen, viewer, lines on the page, the Lines panel, save
@@ -193,6 +196,7 @@ renderer/
   calendar.js      the Calendar: the year, countdown, plans and its chat; plans.js its days and checks
   notebook.js      the chats and the files each one works with; study.js the rules for quizzes and cards
   exercises.js     the quiz and card player and the Exercises view
+  developer.js     Settings, Developer, and the export button of Exercises
   timer.js         the Timer; pomo.js its rules
   history.js       every past chat, the search and the recycle bin; help.js the cards and the manual; notes.js the AI's notes
   brain.js         the Brain; brain-rules.js its topics, quizzes and review days; lesson.js draws a lesson; context.js its Handoff and Files pages
@@ -200,6 +204,7 @@ renderer/
   make-canvas.js   picking, dragging, typing and the bar over the page
   make-free.js     what can be on a page, the opening layouts, text styles; make-layouts.js formats and palettes; make.css the page style
   make-print.html  the hidden page that draws designs for export and for the AI's see_page
+presets/           ready maps for the Brain, one outline for each exam; HANDOFF.md says how to write one
 check/             checks (see below)
 cli/               blackbird-cli: the handwriting as a command line tool and MCP server (no window)
 ```
@@ -220,6 +225,7 @@ npm run ui      # drives the real app with no AI: lines, selection, zoom, pages,
 npm run ui:make # the same for designs: one in a folder, touch-ups, the AI's tools, exports, a small window
 npm run ui:select # select several, and the keys for it
 npm run ui:plus # the + menu, the Brain page and Notebook together
+node check/presets-ui.mjs <folder for pictures> # Add a preset, in English and Thai
 npm run ui:more # Calendar types, study plan, recycle bin, search, Settings, Help
 npm run ui:study # the tutor, a PDF and a design in one chat, Exercises, Timer, History, notes and Delete my data, with a stand-in for Claude (not on Windows)
 npm run ui:brain # the Brain: its folder, the map, exploring, talking, lessons, your notes, quizzes, files and their topics, the shared context (not on Windows)

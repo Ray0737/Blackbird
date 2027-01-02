@@ -1,5 +1,6 @@
 // The Brain on disk, inside the work folder, so it is the user's own: open it in any editor, back it up, put it on another PC.
 //   brain/<module>/module.json          its topics and how far you are (renderer/brain-rules.js says what is in it)
+//   brain/presets/                      presets the user brought (src/presets.js)
 //   brain/HANDOFF.md, brain/context/    what the AI models tell each other (src/context.js)
 //   brain/<module>/<topic>.md           the lesson            brain/<module>/<topic>.notes.md   your own notes on it
 // Nothing is written before the user said that this folder is the one (home and use below).
@@ -45,12 +46,12 @@ export function createBrain(work, file) {
   const topicOf = (m, tid) => { const t = m.topics.find(t => t.id === tid); if (!t) throw new Error('That topic is not in the module any more'); return t; };
   const save = ({ dir, topics, ...m }) => put(`${TOP}/${dir}/${META}`, JSON.stringify({ ...m, topics: topics.map(({ has, ...t }) => t) }, null, 2) + '\n');
   // a new topic's file: 03 Free fall.md, in the order they were added
-  function adding(m, list, up = '') {
+  function adding(m, list, up = '') { // x.kids = the ones under it, as in a preset
     const used = new Set(m.topics.map(t => t.file.toLowerCase()));
     for (const x of list) {
       const t = readTopic({ ...x, up, id: 't' + randomBytes(6).toString('hex') }); if (!t) continue;
       const base = `${String(m.topics.length + 1).padStart(2, '0')} ${fileName(t.title, 'topic').slice(0, 60).trim()}`; let n = 1, f; do f = `${base}${n > 1 ? ' ' + n : ''}.md`; while (used.has(f.toLowerCase()) && ++n); used.add(f.toLowerCase());
-      m.topics.push({ ...t, file: f });
+      m.topics.push({ ...t, file: f }); if (Array.isArray(x.kids) && x.kids.length) adding(m, x.kids, t.id);
     }
   }
 
@@ -61,10 +62,10 @@ export function createBrain(work, file) {
     use() { if (!work.root) throw new Error('No folder is open'); const l = homes(); if (!l.includes(work.root)) writeFileSync(file, JSON.stringify({ homes: [...l, work.root].slice(-50) })); },
     create(x) {
       const m = readModule({ ...x, id: ID.test(x?.id) ? x.id : randomBytes(16).toString('hex'), at: Date.now(), topics: [] }); if (!m) throw new Error('A module needs a name');
-      if (!Array.isArray(x.topics) || x.topics.length > 200) throw new Error('That is too many topics for one module');
+      const size = l => l.reduce((n, t) => n + 1 + (Array.isArray(t?.kids) ? size(t.kids) : 0), 0); if (!Array.isArray(x.topics) || size(x.topics) > 300) throw new Error('That is too many topics for one module');
       if (work.root && !this.home().ok) throw new Error('Choose the folder for your Brain first');
       if (!dirs.size) list(); if (dirs.has(m.id)) throw new Error('That module is already there');
-      const base = fileName(m.name, 'module').replace(/^context$/i, '$& module'); let n = 1, dir; do dir = base + (n > 1 ? ' ' + n : ''); while (existsSync(work.pathOf(`${TOP}/${dir}`)) && ++n);
+      const base = fileName(m.name, 'module').replace(/^(context|presets)$/i, '$& module'); let n = 1, dir; do dir = base + (n > 1 ? ' ' + n : ''); while (existsSync(work.pathOf(`${TOP}/${dir}`)) && ++n);
       m.dir = dir; adding(m, x.topics); save(m); dirs.set(m.id, dir); return m.id;
     },
     // -> the ids of the new topics; up = the topic they grow out of

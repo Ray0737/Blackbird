@@ -12,6 +12,7 @@ import { createBrainView } from './brain.js';
 import { createExercises } from './exercises.js';
 import { createTimer } from './timer.js';
 import { createHelp } from './help.js';
+import { createDeveloper } from './developer.js';
 import { createHistory } from './history.js';
 import { createNotes } from './notes.js';
 import { ask, dropdown, exportPop, foldBtn, icon, keyOf, mentionIn, menu, popup, closeMenu, putIn, paintFolds, shapeLines, toast, toggleDir, treeHTML } from './ui.js';
@@ -702,7 +703,8 @@ async function brainTool(c, name, a) {
 function startChat() { setView('files'); return NB.fresh(); }
 $('newChat').onclick = startChat;
 // quizzes and flashcards: in the chat that made them, and kept in Exercises
-const exercises = createExercises({ main: $('exMain'), openSource, onDone: (set, text, how) => { NB.tell(String(set.from), text); BN.tell(String(set.from), text); if (set.topic) brain.scored(set.topic, how); } });
+const developer = createDeveloper($('aiSet').querySelector('[data-sec="dev"]'));
+const exercises = createExercises({ main: $('exMain'), openSource, onExport: developer.exportSet, onDone: (set, text, how) => { NB.tell(String(set.from), text); BN.tell(String(set.from), text); if (set.topic) brain.scored(set.topic, how); } });
 onSet(exercises.draw);
 async function openSource(src, page) { // the PDF a question came from, at its page; none = a chat to make one in
   if (!src) return startChat();
@@ -891,7 +893,7 @@ const sec = k => $('aiSet').querySelector(`[data-sec="${k}"]`), help = createHel
 $('helpBtn').onclick = () => help.quick();
 // Settings: its sections on the left, one of them on the right
 function showSet(k) {
-  const man = k.startsWith('m-'); if (man) help.paint(k.slice(2)); if (k === 'mcp') help.paintMcp(); // m-... = a topic of the manual
+  const man = k.startsWith('m-'); if (man) help.paint(k.slice(2)); if (k === 'mcp') help.paintMcp(); if (k === 'dev') developer.paint(); // m-... = a topic of the manual
   for (const b of $('aiSet').querySelectorAll('[data-set]')) { b.classList.toggle('on', b.dataset.set === k); b.toggleAttribute('aria-current', b.dataset.set === k); }
   for (const s of $('aiSet').querySelectorAll('[data-sec]')) s.hidden = s.dataset.sec !== (man ? 'help' : k); $('aiSet').querySelector('.setmain').scrollTop = 0; shapeSet();
 }

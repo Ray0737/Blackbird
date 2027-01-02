@@ -10,7 +10,8 @@ const day = at => new Date(at).toLocaleDateString(document.documentElement.lang 
 const count = s => s.type === 'quiz' ? `${s.items.length} question${s.items.length === 1 ? '' : 's'}` : `${s.items.length} card${s.items.length === 1 ? '' : 's'}`;
 
 // openSource(src, page): show the PDF page a question came from. onDone(set, text, { right, total, missed }): a quiz is finished; text tells its chat how it went
-export function createExercises({ main, openSource, onDone = () => {} }) {
+// onExport(set, button): the export button. later = forgotten cards come back another day, which an exported page (src/webpage.js runs this same file) cannot do
+export function createExercises({ main, openSource, onDone = () => {}, onExport = () => {}, later = true }) {
   const sets = []; let on = false, playing = null; // playing = the player's own close, while one is open here
   const ready = bb.sets().then(l => { sets.push(...readSets(l)); paint(); drawAll(); });
   const save = () => bb.saveSets(sets), get = id => sets.find(s => s.id === id);
@@ -141,7 +142,7 @@ export function createExercises({ main, openSource, onDone = () => {} }) {
     }
     function end() {
       const ms = tm.stop(), mine = set && rounds.get(set)?.run; if (mine && ms) { mine.ms = ms; save(); }
-      box.innerHTML = `<div class="pend"><h2>All done</h2>${missed.length ? `<p>${missed.length} forgotten, they come back sooner.</p>` : skipped ? '' : '<p>You knew every one.</p>'}${skipped ? `<p>${skipped} skipped, still to review.</p>` : ''}${ms ? `<p class="xt">${clock(ms)}</p>` : ''}${mine ? detail(mine) : ''}${set ? pastRuns(set, mine) : ''}<div class="row"><button type="button" class="btn primary" data-p="close">Done</button></div></div>`;
+      box.innerHTML = `<div class="pend"><h2>All done</h2>${missed.length ? `<p>${missed.length} forgotten${later ? ', they come back sooner' : ''}.</p>` : skipped ? '' : '<p>You knew every one.</p>'}${skipped ? `<p>${skipped} skipped${later ? ', still to review' : ''}.</p>` : ''}${ms ? `<p class="xt">${clock(ms)}</p>` : ''}${mine ? detail(mine) : ''}${set ? pastRuns(set, mine) : ''}<div class="row"><button type="button" class="btn primary" data-p="close">Done</button></div></div>`;
       box.querySelector('.btn.primary').focus(); drawAll(); if (on && !playing) paint();
     }
     box.onclick = e => {
@@ -181,7 +182,7 @@ export function createExercises({ main, openSource, onDone = () => {} }) {
   const name = s => `<span${s.id === MISSED ? '' : ' class="pt"'}>${esc(s.title)}</span>`;
   const row = s => {
     const due = dueIn(s), last = s.runs.at(-1), info = due ? `${due} to review` : last ? `last ${last.right} of ${last.total}` : '';
-    return `<div class="exrow" data-id="${esc(s.id)}" data-sel="${esc(s.id)}"><button type="button" class="exgo">${icon(ICO[s.type])}<span class="exn">${name(s)}${s.src ? `<small class="pt">${esc(s.src.name)}</small>` : ''}</span><small>${info}</small><small>${count(s)}</small><small>${day(s.at)}</small></button>${s.runs.length ? `<button type="button" class="btn ghost sq sm" data-x="runs" title="Past runs" aria-label="Past runs">${icon('hist')}</button>` : ''}<button type="button" class="btn ghost sq sm" data-x="del" title="Delete" aria-label="Delete">${icon('trash')}</button></div>`;
+    return `<div class="exrow" data-id="${esc(s.id)}" data-sel="${esc(s.id)}"><button type="button" class="exgo">${icon(ICO[s.type])}<span class="exn">${name(s)}${s.src ? `<small class="pt">${esc(s.src.name)}</small>` : ''}</span><small>${info}</small><small>${count(s)}</small><small>${day(s.at)}</small></button>${s.runs.length ? `<button type="button" class="btn ghost sq sm" data-x="runs" title="Past runs" aria-label="Past runs">${icon('hist')}</button>` : ''}<button type="button" class="btn ghost sq sm" data-x="web" title="Export as a web page" aria-label="Export as a web page">${icon('export')}</button><button type="button" class="btn ghost sq sm" data-x="del" title="Delete" aria-label="Delete">${icon('trash')}</button></div>`;
   };
   // the Log tab: every kept run of every set, the newest first, under its day
   const logRows = () => {
@@ -208,6 +209,7 @@ export function createExercises({ main, openSource, onDone = () => {} }) {
     if (x === 'delrun') { if (await ask({ title: 'Delete this run', text: `<b class="pt">${esc(s.title)}</b> <span>goes to the recycle bin.</span>`, ok: 'Delete', danger: true })) await dropRuns([e.target.closest('.exrow').dataset.sel]); return; }
     if (x === 'tab') { unselect(); tab = e.target.closest('[data-v]').dataset.v; paint(); return box.querySelector(`[data-v="${tab}"]`).focus(); }
     if (x === 'runs' && s) return run({ set: s, cards: [], look: s.runs.at(-1) });
+    if (x === 'web' && s) return onExport(s, e.target.closest('[data-x]'));
     if (x === 'del' && s) { if (await ask({ title: s.type === 'quiz' ? 'Delete this quiz' : 'Delete these flashcards', text: `<b class="pt">${esc(s.title)}</b> <span>goes to the recycle bin.</span>`, ok: 'Delete', danger: true })) { await toBin([s]); sets.splice(sets.indexOf(s), 1); save(); paint(); drawAll(); } return; }
     start(s);
   });

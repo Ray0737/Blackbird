@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('bb', {
   // the Brain: modules and lessons in the work folder's brain folder
   brain: () => call('brain'), // the modules, or null when no folder is open
   brainNew: m => call('brainNew', m),
+  presets: () => call('presets'), presetAdd: () => call('presetAdd'), presetDrop: id => call('presetDrop', id), brainPreset: (ids, lang) => call('brainPreset', ids, lang), brainPresetIn: (id, lang) => call('brainPresetIn', id, lang), // src/presets.js; -> the ids of the new modules
   brainAdd: (id, topics, up) => call('brainAdd', id, topics, up),
   brainHome: () => call('brainHome'), brainUse: () => call('brainUse'), brainPick: () => call('brainPick'),
   ctx: () => call('ctx'), // { ok, handoff: { working, decided, next, rest, by, at }, now: [lines], list: [{ key, name, file, kind, topics, by, text, at }] }
@@ -72,6 +73,9 @@ contextBridge.exposeInMainWorld('bb', {
   savePlans: list => call('savePlans', list),
   sets: () => call('sets'), // quizzes and flashcards
   saveSets: list => call('saveSets', list),
+  webSave: (id, lang) => call('webSave', id, lang), // one of them as a web page: { path, left } or null
+  gitNow: () => call('gitNow'), gitStatus: () => call('gitStatus'), gitSignIn: () => call('gitSignIn'), gitSignOut: () => call('gitSignOut'), // Settings, Developer
+  gitPublish: (id, lang) => call('gitPublish', id, lang), gitDown: path => call('gitDown', path),
   notes: key => call('notes', key), // the AI's notes: { about, here }
   setNotes: (key, text) => call('setNotes', key, text), // key = 'about' or a chat's key
   weak: (add, drop) => call('weak', add, drop),

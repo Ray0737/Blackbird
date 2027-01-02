@@ -106,6 +106,35 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     await load(); return src ? explore(id) : focus(id);
   }
 
+  // ---- ready maps of exams (presets/): pick some, look at every topic first
+  async function presets() {
+    let l; try { l = await bb.presets(); } catch (e) { return bad(e); } const d = document.createElement('dialog'), g = lang(), leaves = t => t.kids.flatMap(k => [k.title[g], ...leaves(k)]), group = p => p.own ? 'Yours' : p.group; d.className = 'pop wide presets'; d.setAttribute('aria-label', 'Add a preset');
+    const there = p => mods.some(m => m.preset?.id === p.id || m.name.toLowerCase() === p.name[g].toLowerCase());
+    const row = (p, i, on) => `<li><div class="psrow"><label><input type="checkbox" value="${p.id}"${there(p) ? ' disabled' : on ? ' checked' : ''}><span class="pt">${esc(p.name[g])}</span></label><small>${there(p) ? 'On the map' : `${p.count} topics`}</small>${p.own ? `<button type="button" class="btn ghost sq" data-un="${p.id}" aria-label="Remove this preset" title="Remove this preset">${icon('trash')}</button>` : ''}<button type="button" class="btn ghost sq" data-see aria-expanded="false" aria-controls="ps${i}" aria-label="See the topics" title="See the topics">${icon('next')}</button></div>
+      <div class="pssee pt" id="ps${i}" hidden>${p.parts.map(x => `<h3>${esc(x.title[g])}</h3><dl>${x.topics.map(t => `<div><dt>${esc(t.title[g])}</dt><dd>${esc(leaves(t).join(', '))}</dd></div>`).join('')}</dl>`).join('')}</div></li>`;
+    d.innerHTML = `<form method="dialog"><div class="pophead"><span>Add a preset</span><span class="grow"></span><button class="btn ghost sq" type="button" data-a="no" aria-label="Close">${icon('x')}</button></div><p>A ready map of an exam, down to the smallest topic. Everything starts as Unexplored.</p>
+      <div class="pslist"></div><div class="pserr" role="alert"></div>
+      <div class="row end"><button type="button" class="btn" data-a="file">${icon('plus')}From a file</button><button type="button" class="link" data-a="how">How to write one</button><span class="grow"></span><button class="btn primary" value="ok" disabled>Add to the map</button></div></form>`;
+    const picked = () => [...d.querySelectorAll(':checked')].map(x => x.value), ready = () => { d.querySelector('.primary').disabled = !picked().length; }; d.onchange = ready;
+    const draw = (on = []) => { d.querySelector('.pslist').innerHTML = [...new Set(l.map(group))].map(n => `<h2>${n}</h2><ul>${l.map((p, i) => group(p) === n ? row(p, i, on.includes(p.id)) : '').join('')}</ul>`).join('') || '<p>There are no presets yet.</p>'; ready(); };
+    const again = async (on = []) => { const was = picked(); l = await bb.presets(); draw([...was, ...on]); };
+    async function fromFile() {
+      const { added, failed } = await bb.presetAdd(); if (!added.length && !failed.length) return; await again(added);
+      d.querySelector('.pserr').innerHTML = failed.map(x => `<div><span class="pt">${esc(x.file)}</span> <span>was not added:</span><ul>${x.lines.slice(0, 6).map(s => `<li>${esc(s)}</li>`).join('')}${x.lines.length > 6 ? `<li>${x.lines.length - 6} more mistakes</li>` : ''}</ul></div>`).join(''); d.querySelector(`[value="${added[0]}"]`)?.scrollIntoView({ block: 'nearest' });
+    }
+    d.onclick = e => {
+      const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'no') return d.close(''); if (a === 'file') return fromFile().catch(bad); if (a === 'how') return bb.openLink('https://github.com/Ray0737/Blackbird/blob/main/presets/HANDOFF.md').catch(bad);
+      const un = e.target.closest('[data-un]'); if (un) return bb.presetDrop(un.dataset.un).then(() => again()).catch(bad); // the file goes to the recycle bin, and a map made from it stays
+      const b = e.target.closest('[data-see]'); if (!b) return; const box = d.querySelector(`#${b.getAttribute('aria-controls')}`); box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden));
+    };
+    d.addEventListener('close', async () => {
+      d.remove(); if (d.returnValue !== 'ok' || !picked().length) return; let ids; try { ids = await bb.brainPreset(picked(), g); } catch (e) { bad(e); } await load();
+      for (const id of ids ?? []) for (const t of modOf(id)?.topics ?? []) if (under(modOf(id), t.id).length) fold(t.id, true); // only the chapters show at first
+      if (ids?.length) at = { m: ids[0], t: null, chat: false, page: false }; paint(); if (ids?.length) reveal();
+    }, { once: true });
+    draw(); document.body.append(d); d.showModal();
+  }
+
   // ---- a topic from the + of any chat: by hand in a small popup, or added by the AI of Notebook and the Calendar
   const named = (m, s) => { const w = String(s ?? '').trim().toLowerCase(), t = m.topics.find(t => t.title.toLowerCase() === w); if (!t) throw new Error(`${m.name} has no topic called ${s}: see brain_info`); return t; };
   // the AI changes a module, from any chat. Removing always asks the user first
@@ -205,9 +234,9 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   function mapHTML() {
     if (!place?.ok) return startHTML();
     const all = mods.map(m => tally(m, now())), sum = k => all.reduce((n, x) => n + x[k], 0), L = linking && ctx.list.find(x => x.key === linking);
-    return `<div class="btop">${L ? `<div class="blinking"><p><span>Click every topic this file is about:</span> <b class="pt">${esc(L.name)}</b></p><button type="button" class="btn primary" data-b="linked">Done</button></div>` : `<form class="badd"><label for="btitle">What do you want to know?</label><div class="row"><input class="bfill" id="btitle" maxlength="80" placeholder="e.g. Physics M.5, Python, Linear algebra" autocomplete="off" spellcheck="false"><button type="button" class="btn" data-b="pdf">${icon('page')}From a PDF</button><button type="button" class="btn" data-b="addfiles">${icon('plus')}Add context file</button><button class="btn primary">Add to the map</button></div></form>`}</div>
+    return `<div class="btop">${L ? `<div class="blinking"><p><span>Click every topic this file is about:</span> <b class="pt">${esc(L.name)}</b></p><button type="button" class="btn primary" data-b="linked">Done</button></div>` : `<form class="badd"><label for="btitle">What do you want to know?</label><div class="row"><input class="bfill" id="btitle" maxlength="80" placeholder="e.g. Physics M.5, Python, Linear algebra" autocomplete="off" spellcheck="false"><button type="button" class="btn" data-b="pdf">${icon('page')}From a PDF</button><button type="button" class="btn" data-b="addfiles">${icon('plus')}Add context file</button><button type="button" class="btn" data-b="presets">${icon('learn')}Add a preset</button><button class="btn primary">Add to the map</button></div></form>`}</div>
       <div class="bstats">${Object.entries(STATES).map(([k, n]) => `<span><i class="bdot ${k}"></i><b>${sum(k)}</b> <span>${n}</span></span>`).join('')}<span><i class="bweak"></i><b>${mods.reduce((n, m) => n + m.topics.filter(isWeak).length, 0)}</b> <span>Weak</span></span><span class="grow"></span>${!L && (mods.length || files().length) ? SELECT : ''}<button type="button" class="btn" data-b="big" aria-pressed="${big}">${icon(big ? 'x' : 'fit')}<span>${big ? 'Exit full screen' : 'Full screen'}</span></button></div>
-      <div class="bmap${L ? ' linking' : ''}"><div class="bpath"><svg class="blinks" aria-hidden="true"></svg><svg class="btree" aria-hidden="true"></svg><svg class="blinks over" aria-hidden="true"></svg>${filesHTML()}${mods.map(colHTML).join('') || '<p class="bempty">Type a title above. It goes here, and you click it to talk with the AI or explore more.</p>'}</div></div>
+      <div class="bmap${L ? ' linking' : ''}"><div class="bpath"><svg class="blinks" aria-hidden="true"></svg><svg class="btree" aria-hidden="true"></svg><svg class="blinks over" aria-hidden="true"></svg>${filesHTML()}${mods.map(colHTML).join('') || '<p class="bempty">Type a title above, or add a preset for an exam. It goes here, and you click it to talk with the AI or explore more.</p>'}</div></div>
       <p class="bsub bsaved"><span>Saved in</span> <span class="pt">${esc(place.name)}/brain</span> <button type="button" class="link" data-b="folder">Change folder</button></p>`;
   }
   function filesHTML() {
@@ -254,9 +283,10 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   }
   let mapX = 0;
   const openSide = new Set(); let sideAt = ''; // the titles that are open in the sidebar: going to one opens it, its arrow (or a second click) closes it
+  const shown = m => { let hide = Infinity; return tree(m).filter(({ t, deep }) => { if (deep > hide) return false; hide = folds.has(t.id) ? deep : Infinity; return true; }); }; // what is folded on the map is folded in the sidebar
   function paintSide() {
     const here = `${at.m} ${at.t}`; if (here !== sideAt) { sideAt = here; openSide.add(at.m); }
-    side.innerHTML = (place?.ok ? [...mods ?? [], ...(files().length ? [fileMod()] : [])] : []).map((m, i) => `<div class="tab${tab === 'map' && m.id === at.m && !at.t ? ' on' : ''}" data-b="at" data-m="${m.id}" role="button" tabindex="0"><button type="button" class="sfold" data-b="sfold" data-m="${m.id}" aria-label="Fold or unfold" aria-expanded="${openSide.has(m.id)}">${icon(openSide.has(m.id) ? 'down' : 'next')}</button><span${m.id === FILES ? '' : ' class="pt"'}>${esc(m.id === FILES && lang() === 'th' ? bbPrefs.tr(m.name) : m.name)}</span></div>${openSide.has(m.id) ? tree(m).map(({ t, deep }) => `<div class="tab btab${tab === 'map' && t.id === at.t ? ' on' : ''}" style="--d:${Math.min(deep, 4)};--c:${COLORS[i % COLORS.length]}" data-b="at" data-m="${m.id}" data-t="${esc(t.id)}" role="button" tabindex="0" title="${esc(t.title)}">${m.id === FILES ? icon(t.x.kind === 'pdf' ? 'page' : t.x.kind === 'design' ? 'make' : 'notes') : dot(stateOf(t, now()))}<span>${esc(t.title)}</span></div>`).join('') : ''}`).join('') || `<p class="none">${place?.ok ? 'Nothing on the map yet' : 'No folder chosen'}</p>`;
+    side.innerHTML = (place?.ok ? [...mods ?? [], ...(files().length ? [fileMod()] : [])] : []).map((m, i) => `<div class="tab${tab === 'map' && m.id === at.m && !at.t ? ' on' : ''}" data-b="at" data-m="${m.id}" role="button" tabindex="0"><button type="button" class="sfold" data-b="sfold" data-m="${m.id}" aria-label="Fold or unfold" aria-expanded="${openSide.has(m.id)}">${icon(openSide.has(m.id) ? 'down' : 'next')}</button><span${m.id === FILES ? '' : ' class="pt"'}>${esc(m.id === FILES && lang() === 'th' ? bbPrefs.tr(m.name) : m.name)}</span></div>${openSide.has(m.id) ? shown(m).map(({ t, deep }) => `<div class="tab btab${tab === 'map' && t.id === at.t ? ' on' : ''}" style="--d:${Math.min(deep, 4)};--c:${COLORS[i % COLORS.length]}" data-b="at" data-m="${m.id}" data-t="${esc(t.id)}" role="button" tabindex="0" title="${esc(t.title)}">${m.id === FILES ? icon(t.x.kind === 'pdf' ? 'page' : t.x.kind === 'design' ? 'make' : 'notes') : dot(stateOf(t, now()))}<span>${esc(t.title)}</span></div>`).join('') : ''}`).join('') || `<p class="none">${place?.ok ? 'Nothing on the map yet' : 'No folder chosen'}</p>`;
     side.querySelector('.tab.on')?.scrollIntoView({ block: 'nearest' });
   }
   // dragging the empty part of the map moves it
@@ -289,9 +319,10 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   function drop(b) {
     const M = modOf(b.dataset.m), t = b.dataset.t ? M?.topics.find(t => t.id === b.dataset.t) : null; if (!M) return; if (linking) return toggle(b); if (M.id === FILES) return t && fileMenu(b, t); const known = t && stateOf(t, now()) === 'known';
     menu(b, [{ v: 'talk', name: 'Talk with AI', icon: 'chat' }, { v: 'explore', name: 'Explore more', icon: 'spark' }, ...(t || M.topics.length ? [{ v: 'links', name: 'Suggest related topics', icon: 'link' }] : []),
-      ...(t ? [{ v: 'known', name: known ? 'Not known yet' : 'Mark as known', icon: known ? 'reset' : 'check' }, { v: 'quiz', name: 'Quiz me', icon: 'exam' }, { v: 'page', name: t.has ? 'Lesson and notes' : 'Notes', icon: 'notes' }] : [{ v: 'file', name: 'Show the folder', icon: 'export' }]),
+      ...(t ? [{ v: 'known', name: known ? 'Not known yet' : 'Mark as known', icon: known ? 'reset' : 'check' }, { v: 'quiz', name: 'Quiz me', icon: 'exam' }, { v: 'page', name: t.has ? 'Lesson and notes' : 'Notes', icon: 'notes' }] : [...(M.preset ? [{ v: 'lang', name: M.lang === 'th' ? 'Change to English' : 'Change to Thai', icon: 'refresh' }] : []), { v: 'file', name: 'Show the folder', icon: 'export' }]),
       { v: 'drop', name: t ? 'Remove this topic' : 'Remove from the map', icon: 'trash' }], async v => {
       if (v === 'talk') return teach(M.id, t?.id); if (v === 'explore' || v === 'links') return explore(M.id, t?.id, v); if (v === 'page') return openTopic(M.id, t.id); if (v === 'file') return bb.showFile(`brain/${M.dir}`).catch(bad);
+      if (v === 'lang') { await saveNote(); try { await bb.brainPresetIn(M.id, M.lang === 'th' ? 'en' : 'th'); } catch (e) { bad(e); } await load(); return paint(); }
       if (v === 'quiz') { if (!await talk(M.id, t.id)) return; return say(askOf(M).quiz(t.title)); }
       if (v === 'known') { await mark(M.id, known ? { ...t, known: null, due: null, step: 0 } : setKnown(t, now())); return paint(); }
       return t ? dropTopic(M, t) : dropModule(M);
@@ -306,14 +337,14 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     });
   }
   async function act(b) {
-    const { m, t } = b.dataset, M = here(); if (['tab', 'addfiles', 'pdf', 'folder'].includes(b.dataset.b)) unselect();
+    const { m, t } = b.dataset, M = here(); if (['tab', 'addfiles', 'pdf', 'presets', 'folder'].includes(b.dataset.b)) unselect();
     switch (b.dataset.b) {
       case 'home': return home(); case 'map': at.page = false; await saveNote(); paint(true); return reveal(); case 'sfold': if (!openSide.delete(m)) openSide.add(m); return paintSide(); case 'at': if (!t && tab === 'map' && at.m === m && !at.t && !at.page && openSide.delete(m)) return paintSide(); openSide.add(m); return focus(m, t); case 'drop': letGo(); return drop(b); case 'sug': return linking ? null : sugMenu(b); case 'topic': return openTopic(m, t);
       case 'grow': return grow(m, t ?? '', b.dataset.part ?? ''); case 'growai': { const a = adding; growEnd(); return explore(a.m, a.up || undefined); }
       case 'big': big = !big; paint(true); reveal(); return page.querySelector('[data-b="big"]').focus({ preventScroll: true });
       case 'fold': fold(t, !folds.has(t)); return paint();
       case 'folder': return pickFolder(); case 'tab': await shared.flush(); await saveNote(); linking = null; tab = b.dataset.v; if (tab !== 'map') at = { m: at.m, t: at.t, chat: false, page: false }; await load(); return paint(true);
-      case 'linked': linking = null; return paint(); case 'addfiles': return addFiles();
+      case 'linked': linking = null; return paint(); case 'addfiles': return addFiles(); case 'presets': return presets();
       case 'pdf': { const f = await pickPdf(); return f && begin(f.name.replace(/\.pdf$/i, ''), f); }
       case 'write': return writeLesson(); case 'quiz': return say(askOf(M).quiz(topic().title)); case 'cards': return say(askOf(M).cards(topic().title));
       case 'menu': return menu(b, [{ v: 'write', name: text.lesson ? 'Write the lesson again' : 'Write a lesson', icon: 'refresh' }, { v: 'file', name: 'Show the file', icon: 'export' }, { v: 'over', name: 'Start over', icon: 'reset' }, { v: 'drop', name: 'Remove this topic', icon: 'trash' }], doTopic);
@@ -370,7 +401,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
       if (m.id === FILES && !t) return { files: [], note: null, line: `About the handoff, the page every AI reads first, and no file: never send here. Write in ${lang() === 'th' ? 'Thai' : 'English'}.`, brain: { m: FILES, name: 'Handoff' } };
       if (m.id === FILES) { const x = t?.x ?? { key: null, name: 'a file', file: '', kind: 'file' }; return { files: c.files, note: x.kind === 'file' ? null : x.key, line: `About the file "${x.file.replace(/"/g, "'")}"${x.kind === 'file' ? ', read it with read_file' : x.kind === 'pdf' ? ', a PDF' : ', a design'}. Topics it is linked to: ${x.topics?.join(', ') || 'none yet'}. Write in ${lang() === 'th' ? 'Thai' : 'English'}.`, brain: { m: FILES, name: x.file, note: x.key, kind: 'file' } }; }
       const map = places(mods), of = files().filter(x => x.topics.some(r => { const p = placeOf(map, r); return p && p.m === m && (!t || !p.t || p.t === t); })).slice(0, 10).map(x => `"${x.file.replace(/"/g, "'")}"`);
-      const line = `Module "${m.name.replace(/"/g, "'")}"${t ? `, topic "${t.title.replace(/"/g, "'")}" (${STATES[stateOf(t, now())]}${t.up ? `; it is under "${m.topics.find(x => x.id === t.up).title.replace(/"/g, "'")}"` : ''}${t.about ? `; it covers: ${t.about}` : ''})` : m.topics.length ? '' : ', new, with no topics yet'}. Write in ${m.lang === 'th' ? 'Thai' : 'English'}.${m.src ? ` Its PDF is "${m.src.name}".` : ''}${of.length ? ` Files about it: ${of.join(', ')}.` : ''}`;
+      const line = `Module "${m.name.replace(/"/g, "'")}"${t ? `, topic "${t.title.replace(/"/g, "'")}" (${STATES[stateOf(t, now())]}${t.up ? `; it is under "${m.topics.find(x => x.id === t.up).title.replace(/"/g, "'")}"` : ''}${t.about ? `; it covers: ${t.about}` : ''})` : m.topics.length ? '' : ', new, with no topics yet'}. Write in ${m.lang === 'th' ? 'Thai' : 'English'}.${m.src ? ` Its PDF is "${m.src.name}".` : ''}${m.preset?.format ? ` It is for an exam, ${m.preset.exam}: ${m.preset.format} Make quizzes like it.` : ''}${of.length ? ` Files about it: ${of.join(', ')}.` : ''}`;
       return { files: c.files, note: null, line, brain: { m: m.id, name: m.name } };
     },
     // for the tutor in Notebook: every module; for the one here: its own

@@ -2,6 +2,24 @@
 
 Written for the next session on Blackbird. Read this first, then `README.md`. Ray may be editing UI components at the same time: check `git status` and `git diff` before touching `renderer/`, and never overwrite his changes.
 
+## Brain presets (2027-01-03, after v1.3.0, not released)
+
+- **Split of the work**: the code and the screen are done. Others write the files in `presets/`, and `presets/HANDOFF.md` is their guide. All 24 papers are written and pass the check, but nobody has compared them line by line with the official pages yet: see the table there.
+- **Reading**: `src/presets.js`. Every mistake has its line; a file with a mistake is left out of the app and fails `check/presets.check.mjs`. No AI and no network.
+- **Adding** (`bb:brainPreset`): makes an ordinary module in the language of the app, with `preset: { id, exam, format }` in its module.json. The AI gets `format`, so quizzes look like the exam. A preset is not added twice. A newer file does not change a module that is already on a map.
+- **Language**: Change to Thai / English in the title's menu renames the topics through the normal edit, so progress, links and file contexts stay. Lessons that are already written, and topics the user renamed or added, stay as they are. Switching the app's language does not do it by itself: it changes the user's files.
+- **The user's own**: From a file (`bb:presetAdd`) checks a `.md` and copies it to `brain/presets/` in the work folder; the same file name replaces the old one. Its id starts with `my-`. Only `name` is needed there, and one language is enough (`own` in `readPreset`). Mistakes show in the popup, in Thai too: a new error message needs its words in `prefs.js`.
+- **Big modules**: `infoOf()` sends untouched lowest topics as names only (`unexploredUnder`) above 60 topics, or five presets would fill the AI's context.
+- After adding, chapters start folded (`bb-brain-fold`, which keeps the last 500).
+
+## Export a quiz, Settings Developer (2027-01-02, after v1.3.0, not released)
+
+- Ray's choices: export only in Exercises, for quizzes and flashcards, the same look as the app, only multiple choice on the web, GitHub for developers in Settings.
+- **The page** (`src/webpage.js`) holds the real `exercises.js`, `study.js` and `style.css`, with a small stand-in for `bb` that keeps runs in localStorage. So a change to the player changes the export too. If `exercises.js` starts to use another import while it plays, add it to the stand-ins there. `webSet()` decides what leaves the PC: add no field without thinking about privacy.
+- **GitHub** (`src/github.js`): login from `git credential fill`, asked each time, never saved, logged or sent to the page. `github.json` holds only the login name and the published links. Only the repo `blackbird-quizzes`. Commits carry the no-reply address. Publish has no AI tool, and must not get one.
+- **Not tried with the real GitHub yet**: whether the login of Git Credential Manager may turn Pages on. If it may not, the app shows where to do it by hand.
+- Checks: `web.check.mjs`, `github.check.mjs`, and `node check/web-ui.mjs <shots dir>` (the app, then the pages in a browser; GitHub is pretend).
+
 ## The web and the whole PC, weak topics (2027-01-02, v1.3.0)
 
 - **A PDF keeps its place**: `showChat` does not load the PDF again when the next chat has the same one, and `t.at` (place and zoom) brings any other back while the app is open.

@@ -38,6 +38,7 @@
       "main.js",
       "preload.cjs",
       "src/**",
+      "presets/**",
       "renderer/**",
       "!renderer/fonts/local/**",
       "cli/blackbird-cli.mjs",

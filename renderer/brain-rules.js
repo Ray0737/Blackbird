@@ -1,5 +1,5 @@
 // The Brain's rules: no page and no files, so check/brain.check.mjs can run them alone.
-// A module is a folder in the work folder's brain/ with a module.json: { v, id, name, at, lang, src: { key, name } | null (its PDF), topics }.
+// A module is a folder in the work folder's brain/ with a module.json: { v, id, name, at, lang, src: { key, name } | null (its PDF), preset: { id, exam, format } when it came from presets/, topics }.
 // A topic is { id, title, about, part, up (the topic it grew out of, or ''), file (its lesson, a Markdown file), seen, known, due, step, runs: [{ at, right, total }], again: [questions missed last], links: [{ to: "Math > Trigonometry", why }] (topics of other subjects it goes with) }.
 export const PASS = 0.8, LEAST = 3; // only a quiz with this share right, and at least this many questions, makes a topic Known
 const DAY = 864e5, BACK = [3, 7, 14, 30, 60]; // days until a Known topic is asked again, longer each time it is passed when due
@@ -21,7 +21,7 @@ export function readTopic(t) {
 export function readModule(m) {
   if (!m || typeof m !== 'object' || !ID.test(m.id) || !words(m.name, 80) || !Array.isArray(m.topics)) return null;
   const ids = new Set(), topics = m.topics.map(readTopic).filter(t => t && !ids.has(t.id) && (ids.has(t.up) || (t.up = '') === '') && ids.add(t.id)); // a topic grows out of an earlier one, so there is never a loop
-  return { v: 1, id: m.id, name: words(m.name, 80), at: +m.at || 0, lang: m.lang === 'th' ? 'th' : 'en', src: m.src && /^[0-9a-f]{8,64}$/i.test(m.src.key) ? { key: m.src.key, name: words(m.src.name, 300) } : null, topics };
+  return { v: 1, id: m.id, name: words(m.name, 80), at: +m.at || 0, lang: m.lang === 'th' ? 'th' : 'en', src: m.src && /^[0-9a-f]{8,64}$/i.test(m.src.key) ? { key: m.src.key, name: words(m.src.name, 300) } : null, ...(/^[a-z0-9-]{1,60}$/.test(m.preset?.id ?? '') ? { preset: { id: m.preset.id, exam: words(m.preset.exam, 200), format: words(m.preset.format, 300) } } : {}), topics };
 }
 
 // the topics the AI suggests, or a list typed by hand: new ones only. A wrong value throws words the AI can act on
@@ -70,8 +70,9 @@ export function tree(m, up = '', deep = 0) { return m.topics.filter(t => t.up ==
 export const tally = (m, now) => { const n = { new: 0, exploring: 0, review: 0, known: 0 }; for (const t of m.topics) n[stateOf(t, now)]++; return n; };
 // a module renamed, its topics renamed, moved under another one (up) or into another part: { name, topics: [{ id, title, part, up }] }, only what changes.
 // taken = the names of the other modules. -> { m, moved: [[what it was called, what it is called now]] }, for what points at it in words
-export function editModule(old, { name, topics = [] }, taken = []) {
+export function editModule(old, { name, lang, topics = [] }, taken = []) {
   const m = { ...old, topics: old.topics.map(t => ({ ...t })) }, clean = (v, n) => words(v, n).replaceAll(' > ', ' ');
+  if (lang === 'en' || lang === 'th') m.lang = lang;
   if (name !== undefined) { m.name = clean(name, 80); if (!m.name) throw new Error('A module needs a name'); if (taken.some(n => plain(n) === plain(m.name))) throw new Error(`There is another module called ${m.name}`); }
   for (const x of topics) {
     const t = m.topics.find(t => t.id === x.id); if (!t) throw new Error('That topic is not in the module any more');
@@ -97,8 +98,11 @@ export function checkPlaces(list, mods) {
   for (const x of list.slice(0, 40)) { const s = words(x, 250), p = placeOf(map, s) ?? [...map.values()].find(p => p.t && plain(p.t.title) === plain(s)); if (p) topics.add(relOf(p.m, p.t)); else if (s) unknown.push(s); }
   return { topics: [...topics], unknown };
 }
-// what the AI may know of a module: its topics and how well the user knows each
-export const infoOf = (m, now) => ({ module: m.name, ...(m.src ? { pdf: m.src.name } : {}), topics: m.topics.map(t => ({ title: t.title, ...(t.part ? { part: t.part } : {}), ...(t.up ? { under: m.topics.find(x => x.id === t.up)?.title } : {}), state: STATES[stateOf(t, now)], ...(t.runs.length ? { lastQuiz: `${t.runs.at(-1).right} of ${t.runs.at(-1).total}` } : {}), ...(t.again.length ? { missed: t.again } : {}), ...(t.links.length ? { goesWith: t.links.map(l => l.to) } : {}) })) });
+// what the AI may know of a module: its topics and how well the user knows each. In a big one, like a preset, the topics nobody touched yet are only names under the one above
+export const infoOf = (m, now) => {
+  const ups = new Set(m.topics.map(t => t.up)), quiet = new Set(m.topics.length > 60 ? m.topics.filter(t => t.up && !ups.has(t.id) && !t.links.length && stateOf(t, now) === 'new') : []), names = id => m.topics.filter(t => t.up === id && quiet.has(t)).map(t => t.title);
+  return { module: m.name, ...(m.src ? { pdf: m.src.name } : {}), ...(m.preset?.format ? { exam: `${m.preset.exam} ${m.preset.format}`.trim() } : {}), topics: m.topics.filter(t => !quiet.has(t)).map(t => ({ title: t.title, ...(t.part ? { part: t.part } : {}), ...(t.up ? { under: m.topics.find(x => x.id === t.up)?.title } : {}), state: STATES[stateOf(t, now)], ...(t.runs.length ? { lastQuiz: `${t.runs.at(-1).right} of ${t.runs.at(-1).total}` } : {}), ...(t.again.length ? { missed: t.again } : {}), ...(t.links.length ? { goesWith: t.links.map(l => l.to) } : {}), ...(names(t.id).length ? { unexploredUnder: names(t.id) } : {}) })) };
+};
 
 // a lesson file: the part between --- lines on top, then the words
 export function readLesson(text) {
