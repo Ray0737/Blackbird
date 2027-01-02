@@ -27,7 +27,7 @@ const FILE_TOOLS = [
 // every chat: the AI's own notes, which the user can read and edit (main.js puts them in the prompt, so there is no tool to read them)
 const NOTE_TOOL = { name: 'save_notes', description: 'Replace your notes. Send only the one that changes, whole: keep what is still true and drop what is not. Short plain lines, at most 4000 characters each.',
   inputSchema: obj({ about: { type: 'string', description: 'For every chat: how the user likes things, what they corrected, what they are studying. Keep the "## Weak topics" part as it is' }, here: { type: 'string', description: 'For this document, design or chat only, like a handoff: what is done, what was decided, what is next' } }) };
-// the chats in Files: a quiz or cards to study from. Blackbird shows them in the chat, keeps them in Exercises and marks the answers
+// the chats in Notebook: a quiz or cards to study from. Blackbird shows them in the chat, keeps them in Exercises and marks the answers
 const STUDY_TOOLS = [
   { name: 'make_quiz', description: 'Give the user a quiz they answer in Blackbird. Mix multiple choice (choices, with answer word for word one of them) and short answers (no choices; accept lists other right ways to write it). why = one line on why it is right, shown after a wrong answer. page = the PDF page it comes from.',
     inputSchema: obj({ title: { type: 'string', description: 'The topic, in a few words' }, questions: { type: 'array', items: { type: 'object', properties: { q: { type: 'string' }, choices: { type: 'array', items: { type: 'string' } }, answer: { type: 'string' }, accept: { type: 'array', items: { type: 'string' } }, why: { type: 'string' }, page }, required: ['q', 'answer'] } } }, ['title', 'questions']) },
@@ -47,7 +47,7 @@ export const TOOLS = [
     shapes: { type: 'array', items: { type: 'object' }, description: 'The shapes, in shares of the box (see the tool description)' }, size: num('Pen size like a writing size, 4 to 200. Default 16; labels are written at it'), color: style.color }, ['page', 'x', 'y', 'w', 'h', 'shapes']) },
   ...FILE_TOOLS, ...STUDY_TOOLS, NOTE_TOOL,
 ];
-// Files with no PDF open: the tutor, from a topic alone
+// Notebook with no PDF open: the tutor, from a topic alone
 export const TUTOR_TOOLS = [...FILE_TOOLS, ...STUDY_TOOLS, NOTE_TOOL];
 // Make: the AI lays out free pages from elements (renderer/make-free.js checks every value)
 const FIELDS = { type: 'object', description: 'Fixed-layout pages only: the layout\'s fields (design_info: layouts); items is a list for layouts that take one.' };

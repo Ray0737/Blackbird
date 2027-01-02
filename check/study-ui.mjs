@@ -55,8 +55,8 @@ try {
   assert.strictEqual(await w.locator('.ctitle:visible').textContent(), 'Teach me about photosynthesis');
   // New chat is the start page again; the notes can be read and changed
   await w.click('#newChat'); assert.strictEqual(await w.locator('.ask:visible').count(), 1);
-  await w.click('.chatw:not([hidden]) [data-a="notes"]'); await w.waitForSelector('.notespop'); assert.match(await w.inputValue('.notespop [data-k="about"]'), /Likes short examples/); assert.match(await w.inputValue('.notespop [data-k="here"]'), /light reactions/); await shot('notes');
-  await w.fill('.notespop [data-k="here"]', 'My own note'); await w.click('.notespop .btn.primary'); await w.waitForSelector('.notespop', { state: 'detached' }); assert.strictEqual((await w.evaluate(() => bb.notes('f11e5c4a'))).here, 'My own note');
+  await w.click('#aiBtn'); await w.waitForSelector('#aiSet[open]'); await w.locator('#set-notes').evaluate(e => e.scrollIntoView()); assert.match(await w.inputValue('#notesSet [data-k="about"]'), /Likes short examples/); assert.match(await w.inputValue('#notesSet [data-k="here"]'), /light reactions/); await shot('notes');
+  await w.fill('#notesSet [data-k="here"]', 'My own note'); await w.keyboard.press('Escape'); await w.waitForTimeout(400); assert.strictEqual((await w.evaluate(() => bb.notes('f11e5c4a'))).here, 'My own note');
   // sections fold, and stay folded
   await w.click('#sideFold'); assert.ok(!await w.locator('#openList').isVisible() || await w.locator('#openList .none').count() === 1 && !await w.locator('#openList .none').isVisible());
 
@@ -71,7 +71,10 @@ try {
   // a PDF: the same tutor, with the page on each question; History finds the PDF again
   [app, w] = await launch(pdf); await w.waitForSelector('.page canvas'); assert.ok(!await w.evaluate(() => document.body.classList.contains('solo')));
   await send('Quiz me on page 1'); await w.waitForSelector('.scard'); assert.match(sent().at(-1).prompt, /tutor for this PDF/); assert.match((await w.evaluate(() => bb.notes())).about, /Weak topics\n- Photosynthesis/, 'rewriting the notes lost the weak topics'); await w.click('.scard .btn'); await w.click('.opt >> nth=1'); await shot('pdf-quiz'); await w.click('[data-p="src"]');
-  await w.click('.play [data-p="close"]'); await w.evaluate(() => { const b = document.querySelector('#openList .tab button'); b.click(); }); assert.strictEqual(await w.locator('.ask:visible').count(), 1, 'closing the PDF does not show the start page');
+  await w.click('.play [data-p="close"]');
+  // Settings lists the open PDF's notes first, then the others
+  await w.click('#aiBtn'); await w.waitForSelector('#aiSet[open]'); assert.deepStrictEqual(await w.locator('#notesSet option').allTextContents(), ['Biology chapter 4.pdf', 'Chats without a PDF']); await w.click('#notesSet .dd'); await w.click('.ddmenu button >> nth=1'); await w.waitForFunction(() => document.querySelector('#notesSet [data-k="here"]').value === 'My own note'); await w.keyboard.press('Escape');
+  await w.evaluate(() => { const b = document.querySelector('#openList .tab button'); b.click(); }); assert.strictEqual(await w.locator('.ask:visible').count(), 1, 'closing the PDF does not show the start page');
   await w.click('#act [data-v="hist"]'); await w.waitForFunction(() => document.querySelectorAll('.hrow').length === 3); await w.click('.hrow >> nth=0'); await w.waitForSelector('.page canvas'); assert.strictEqual(await w.locator('.ctitle:visible').textContent(), 'Quiz me on page 1');
   // its file is gone: the chat can still be read
   rmSync(pdf); await w.evaluate(() => document.querySelector('#openList .tab button').click()); await w.click('#act [data-v="hist"]'); await w.waitForSelector('.hrow'); await w.click('.hrow >> nth=0'); await w.waitForSelector('.hread .gone'); assert.match(await w.locator('.hread').textContent(), /Quiz me on page 1/); await shot('history-read');

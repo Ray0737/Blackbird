@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('bb', {
   sets: () => call('sets'), // quizzes and flashcards
   saveSets: list => call('saveSets', list),
   notes: key => call('notes', key), // the AI's notes: { about, here }
+  noteList: () => call('noteList'), // [{ key, name }]
   setNotes: (key, text) => call('setNotes', key, text), // key = 'about' or a chat's key
   weak: (add, drop) => call('weak', add, drop),
   onNotes: f => ipcRenderer.on('bb:notes', (e, key) => f(key)),

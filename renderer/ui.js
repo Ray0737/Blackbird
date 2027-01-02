@@ -16,6 +16,7 @@ addEventListener('click', e => {
   if (!shut.delete(k)) shut.add(k); localStorage.setItem(SHUT, JSON.stringify([...shut])); paintFolds();
 });
 
+const escT = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 let openMenu = null;
 const closeMenu = () => { if (openMenu) { openMenu.menu.remove(); openMenu.btn.setAttribute('aria-expanded', 'false'); openMenu = null; } };
 addEventListener('pointerdown', e => { if (openMenu && !openMenu.menu.contains(e.target) && !openMenu.btn.contains(e.target)) closeMenu(); }, true);
@@ -67,7 +68,7 @@ export function dropdown(sel, ico) {
   const btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'dd'; btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
   btn.setAttribute('aria-label', sel.getAttribute('aria-label') || '');
-  const paint = () => { btn.innerHTML = `${ico ? icon(ico) : ''}<span>${sel.selectedOptions[0]?.textContent ?? ''}</span>${icon('down', 'chev')}`; };
+  const paint = () => { btn.innerHTML = `${ico ? icon(ico) : ''}<span>${escT(sel.selectedOptions[0]?.textContent ?? '')}</span>${icon('down', 'chev')}`; };
   sel.hidden = true; sel.after(btn); paint();
   sel.addEventListener('change', paint);
 
@@ -77,7 +78,7 @@ export function dropdown(sel, ico) {
     closeMenu();
     const menu = document.createElement('div');
     menu.className = 'ddmenu'; menu.setAttribute('role', 'listbox');
-    menu.innerHTML = [...sel.options].map(o => `<button type="button" role="option" data-v="${o.value}" aria-selected="${o.selected}" class="${o.selected ? 'on' : ''}">${icon('check', 'tick')}<span>${o.textContent}</span></button>`).join('');
+    menu.innerHTML = [...sel.options].map(o => `<button type="button" role="option" data-v="${escT(o.value)}" aria-selected="${o.selected}" class="${o.selected ? 'on' : ''}">${icon('check', 'tick')}<span>${escT(o.textContent)}</span></button>`).join('');
     (btn.closest('dialog[open]') || document.body).append(menu); // inside a modal popup, or it sits under it
     const r = btn.getBoundingClientRect(), h = menu.offsetHeight;
     menu.style.minWidth = r.width + 'px';
@@ -166,7 +167,6 @@ export function exportPop({ title = 'Export', n, at = 1, types = null, folder = 
 
 // the work folder as a tree, like the VS Code explorer, the same in Files and Make. opened = the unfolded folders;
 // on = the design shown now. Every row has @ to mention it in the chat; designs also have delete when del is set.
-const escT = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export function treeHTML(work, opened, { on = null, del = true } = {}) {
   const ICO = { dir: 'open', image: 'image', rules: 'rules', pdf: 'page', file: 'page' }, at = '<button data-a="mention" title="Mention in the chat" aria-label="Mention in the chat">@</button>';
   return `<h2 class="wh">${foldBtn('work')}<span class="wl">Work folder</span><span title="${escT(work.path)}">${escT(work.name)}</span><button data-a="showdir" title="Show in File Explorer" aria-label="Show in File Explorer">${icon('export')}</button><button data-a="closedir" title="Close folder" aria-label="Close folder">${icon('x')}</button></h2>`

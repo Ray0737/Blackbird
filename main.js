@@ -41,7 +41,7 @@ const PROMPT = "You fill the PDF that is open in Blackbird, in the user's handwr
   'Graphs, number lines and simple diagrams are drawn with draw in free space: arrow lines as axes, each labelled with its unit, dots for points, a poly for a curve. ' +
   'After drawing, look with page_image and fix anything that covers printed text. ';
 
-// the tutor, in every chat in Files: with a PDF open (after PROMPT) and without one
+// the tutor, in every chat in Notebook: with a PDF open (after PROMPT) and without one
 const TEACH = 'Teach one small part at a time: the idea in plain words, one example, at most about 120 words, in the user\'s language. Stop there and wait; Blackbird shows buttons for Quiz me, Flashcards and Explain more under your reply, so never list those choices yourself. ' +
   'When the user is lost, explain it another way, with a smaller step or a picture in words. ' +
   'When they ask to be quizzed, call make_quiz: about 5 questions on what was just covered, multiple choice and short answers mixed, wrong choices that are believable, and why in one line. When they ask for flashcards, call make_cards: about 8, one fact each. The quiz or cards then show in the chat: add one short line and never repeat the questions or give the answers. ' +
@@ -148,6 +148,7 @@ ipcMain.handle('bb:savePlans', (e, list) => moving || store.savePlans(list));
 ipcMain.handle('bb:sets', () => store.sets());
 ipcMain.handle('bb:saveSets', (e, list) => moving || store.saveSets(list));
 ipcMain.handle('bb:notes', (e, key) => ({ about: store.note('about'), here: key ? store.note(key) : '', max: NOTE_MAX }));
+ipcMain.handle('bb:noteList', () => store.noteList());
 ipcMain.handle('bb:setNotes', (e, key, text) => moving || store.setNote(key, text));
 ipcMain.handle('bb:weak', (e, add, drop) => moving || store.weak(add, drop));
 // every past chat. A design in the work folder is named by its file there; one from a folder that is closed can only be read

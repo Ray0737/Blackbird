@@ -11,7 +11,7 @@ import { createTutor, newChat, NEXT } from './tutor.js';
 import { createExercises } from './exercises.js';
 import { createTimer } from './timer.js';
 import { createHistory } from './history.js';
-import { openNotes } from './notes.js';
+import { createNotes } from './notes.js';
 import { TUTOR_KEY } from './study.js';
 import { ask, dropdown, exportPop, foldBtn, icon, mentionIn, paintFolds, shapeLines, toast, toggleDir, treeHTML } from './ui.js';
 import { pageList } from './make-layouts.js';
@@ -104,7 +104,7 @@ async function openFiles(files) {
       },
       stop: () => bb.stop(t.key),
       pick: cid => pickChat(t, cid), fresh: () => pickChat(t, null), next: NEXT,
-      settings: () => openAiSettings(), notes: () => openNotes(t.key, 'This PDF'),
+      settings: () => openAiSettings(),
       more: () => [['Add a line by hand', addLine], ['Open a PDF', openPdf]],
     });
     t.chat.load(chatOf(t)?.log ?? []); t.chat.setHist(t.chats, t.cid);
@@ -545,17 +545,17 @@ $('fold').onclick = toggleSide;
 $('act').onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (!v) return; if (v === view && $('side').hidden) toggleSide(); else setView(v); };
 // Make: slides, posters and posts, with their own chats in the right panel
 const maker = createMaker({ side: $('makeSide'), main: $('makeMain'), tools: $('makeTools'), chatBox: $('chat'), panel: $('makeEdit'), exportBtn: $('mkExport'), setPanel: p => setPanel(p), settings: to => openAiSettings(to),
-  notes: key => openNotes(key, 'This design'), onLayout: () => { if (view === 'make') shape(); }, onOpen: () => roomy() });
+  onLayout: () => { if (view === 'make') shape(); }, onOpen: () => roomy() });
 // a design in a narrow window: the file list folds away so the page has room (its icon brings it back)
 const NARROW = 1000, roomy = () => { if (view !== 'make' || maker.solo || innerWidth > NARROW || innerWidth <= 760 || $('side').hidden) return; foldSide(folded = true); };
 if (localStorage.getItem('bb-fold')) foldSide(true);
 let folded = false; // by us, not by you: a wide window opens it again
 let wasWide = innerWidth > NARROW; addEventListener('resize', () => { const wide = innerWidth > NARROW; if (wasWide && !wide) roomy(); if (wide && !wasWide && folded && view === 'make') foldSide(false); if (wide) folded = false; wasWide = wide; });
 // Calendar: the year, a countdown and the plans, with its own chat; the sidebar keeps the files
-const planner = createPlanner({ main: $('calMain'), chatBox: $('chat'), settings: () => openAiSettings(), notes: () => openNotes(PLAN_KEY, 'The Calendar'), files: { find_files: (a) => TOOLS.find_files(null, a), read_file: (a) => TOOLS.read_file(null, a) } });
+const planner = createPlanner({ main: $('calMain'), chatBox: $('chat'), settings: () => openAiSettings(), files: { find_files: (a) => TOOLS.find_files(null, a), read_file: (a) => TOOLS.read_file(null, a) } });
 // Files with no PDF: the start page, which is a chat with the tutor
 const begin = (en, th) => () => { const b = tutor.chat.box; b.value = bbPrefs.now.lang === 'th' ? th : en; b.focus(); b.selectionStart = b.value.length; };
-const tutor = createTutor({ chatBox: $('chat'), settings: () => openAiSettings(), notes: () => openNotes(TUTOR_KEY, 'Chats without a PDF'), more: () => [['Open a PDF', openPdf], ['Open a folder', () => $('openDir').click()]],
+const tutor = createTutor({ chatBox: $('chat'), settings: () => openAiSettings(), more: () => [['Open a PDF', openPdf], ['Open a folder', () => $('openDir').click()]],
   home: { title: 'What are we working on?', ask: 'Ask anything, or drop a PDF or a folder here',
     buttons: [['page', 'Open a PDF', openPdf], ['open', 'Open a folder', () => $('openDir').click()]],
     chips: [['learn', 'Teach me something', begin('Teach me about ', 'สอนเรื่อง ')], ['exam', 'Quiz me', begin('Quiz me on ', 'ออกข้อสอบเรื่อง ')], ['cards', 'Make flashcards', begin('Make flashcards on ', 'ทำแฟลชการ์ดเรื่อง ')], ['make', 'Make slides or a poster', () => setView('make')], ['pen', 'Draw my handwriting', () => setView('hand')]] } });
@@ -622,7 +622,7 @@ async function pageImage(t, page) {
   return { image: cv.toDataURL('image/png').split(',')[1] };
 }
 const shown = (t, page, r) => { t.fresh.add(r.id); if (t === cur()) { viewer.currentPageNumber = page; paintLayer(page); } return r; }; // what the AI just put down, flashed on screen
-const fileErr = e => { throw new Error(/No folder is open/.test(e?.message) ? 'No work folder is open: ask the user to open the folder that holds the file (the folder button in Files)' : String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); };
+const fileErr = e => { throw new Error(/No folder is open/.test(e?.message) ? 'No work folder is open: ask the user to open the folder that holds the file (the folder button in Notebook)' : String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); };
 const TOOLS = {
   doc_info: t => t.doc.info(),
   find_files: async (t, a) => { const files = await bb.findFiles(String(a.match ?? '')).catch(fileErr); return files.length ? { files } : { files, note: 'Nothing in the work folder matches; ask the user for the path' }; },
@@ -705,10 +705,13 @@ function paintPrefs() {
 }
 $('langSel').onchange = () => { bbPrefs.lang($('langSel').value); planner.paint(); paintPrefs(); requestAnimationFrame(shapeSet); };
 const shapeSet = () => shapeLines($('aiSet').querySelectorAll('.lead,.rnote,.sr .st p'));
+// the AI's notes: about you, and about what is open now (or any other, from the list)
+const noteNames = { [TUTOR_KEY]: 'Chats without a PDF', [PLAN_KEY]: 'Calendar' }, notesSet = createNotes($('notesSet'), noteNames);
+const noteNow = () => { const d = view === 'make' ? maker.state.cur : null, t = cur(); return view === 'cal' ? { key: PLAN_KEY, name: noteNames[PLAN_KEY] } : d ? { key: d.id, name: d.design.data.name } : t ? { key: t.key, name: t.name } : { key: TUTOR_KEY, name: noteNames[TUTOR_KEY] }; };
 // to = a section to show (rules), else the top
 async function openAiSettings(to) {
   paintPrefs(); loadRules();
-  const a = await refreshAI(), d = $('aiSet');
+  const [a] = await Promise.all([refreshAI(), notesSet.show(noteNow())]), d = $('aiSet');
   $('kA').value = $('kG').value = $('kO').value = ''; delete $('kA').dataset.rm; delete $('kG').dataset.rm; delete $('kO').dataset.rm;
   $('kA').placeholder = a.anthropic ? 'Saved: type a new key to replace it' : 'sk-ant-…';
   $('kG').placeholder = a.gemini ? 'Saved: type a new key to replace it' : 'AIza…';

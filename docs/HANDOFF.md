@@ -22,7 +22,7 @@ Electron app: a chat (Claude Code, OpenCode, or an API key) fills an open PDF in
 - `cli/blackbird-cli.mjs`: the same engine without the window, plus a stdio MCP server. Tools: `handwriting_status`, `pdf_info`, `pdf_text`, `pdf_image`, `pdf_list`, `pdf_write`, `handwriting_svg`. It ships inside the installer.
 
 The layout is Claude desktop style (since 2027-01-01; older notes below describe the VS Code layout it replaced):
-- One sidebar (`#nav`): New chat, Files, Make, My handwriting, Calendar, Exercises, Timer, History, then open files, folder and recents, with Settings at the bottom. Ctrl+B folds it to icons.
+- One sidebar (`#nav`): New chat, Notebook (called Files until 2027-01-02; the code still says `files`, and so do older notes), Make, My handwriting, Calendar, Exercises, Timer, History, then open files, folder and recents, with Settings at the bottom. Ctrl+B folds it to icons.
 - Chat in the middle (`#right`), switching between Chat and Lines (Edit in Make).
   The switch is hidden until the PDF has a line; + in the message box adds one by hand.
 - A row in Lines is only the words and the page. Page, size, spacing, ink, duplicate and delete are in the bar over the page (`#lctx`, `lineTools()` in app.js), for every picked line at once. It is not redrawn while you type in it.
@@ -42,7 +42,7 @@ The layout is Claude desktop style (since 2027-01-01; older notes below describe
 - **Prompts** (main.js): `TEACH` is shared by `TUTOR_PROMPT` and `PDF_PROMPT`. Tools `make_quiz` and `make_cards` check every value in `study.js`, and answer with an error the AI can fix.
 - **After an explanation** chat.js shows the `next()` buttons (a reply of 160+ characters with nothing written or made).
 - **Quiz result**: goes to the AI with the next message, unseen (`t.note`, `tutor.tell`). Missed questions go to the set `missed` and to "## Weak topics" in the notes; knowing a missed card twice takes its topic out again.
-- **Notes**: `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). They are put in the system prompt on every turn, so there is no tool to read them.
+- **Notes**: shown in Settings, AI notes (`renderer/notes.js`), with a list of every PDF, design and chat that has some. `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). They are put in the system prompt on every turn, so there is no tool to read them.
 - **Make**: the first message creates a design and goes on in its own chat (`lobby` in make.js). `set_design` takes `format` (only with no pages), `preset` and `save_as`. By hand: `o.hand`.
 - **Timer**: the page counts, main.js holds the alarm and watches for you leaving (`powerMonitor` idle time, or the window not in front). Settings in `bb-timer`.
 - **Delete my data**: `wipeData` in backup.js. A new data file is deleted only if it is listed there.

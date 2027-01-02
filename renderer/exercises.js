@@ -111,7 +111,7 @@ export function createExercises({ main, openSource, onDone = () => {} }) {
     if (!on || playing) return;
     const due = dueOf(sets, Date.now()), q = sets.filter(s => s.type === 'quiz').reverse(), c = sets.filter(s => s.type === 'cards').reverse();
     const sec = (name, l) => l.length ? `<h2>${name}</h2>${l.map(row).join('')}` : '';
-    box.innerHTML = !sets.length ? `<div class="cdown"><h1>Nothing to practise yet</h1><p>Ask for an explanation in a chat in Files, then press Quiz me or Flashcards.</p></div><button type="button" class="btn" data-x="chat">${icon('chat')}Start a chat</button>`
+    box.innerHTML = !sets.length ? `<div class="cdown"><h1>Nothing to practise yet</h1><p>Ask for an explanation in a chat in Notebook, then press Quiz me or Flashcards.</p></div><button type="button" class="btn" data-x="chat">${icon('chat')}Start a chat</button>`
       : `<div class="cdown"><h1>${due.length ? `${due.length} card${due.length === 1 ? '' : 's'} to review` : 'Nothing to review now'}</h1><p>${due.length ? 'Cards you forget come back sooner, the ones you know come back later.' : 'Cards come back here when it is time to see them again.'}</p></div>${due.length ? '<button type="button" class="btn primary" data-x="due">Review</button>' : ''}<div class="exlist">${sec('Quizzes', q)}${sec('Flashcards', c)}</div>`;
   }
   const run = o => { playing = () => { playing = null; paint(); }; play(box, { ...o, close: playing }); };

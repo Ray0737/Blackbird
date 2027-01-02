@@ -1,19 +1,19 @@
-// The chats in Files that have no PDF: the start page, and a tutor for any topic. Kept like a PDF's chats, under their own key.
+// The chats in Notebook that have no PDF: the start page, and a tutor for any topic. Kept like a PDF's chats, under their own key.
 import { createChat } from './chat.js';
 import { TUTOR_KEY } from './study.js';
 
-// what to press after an explanation, the same in every chat in Files: [button, message]
+// what to press after an explanation, the same in every chat in Notebook: [button, message]
 export const NEXT = () => document.documentElement.lang === 'th'
   ? [['ทดสอบฉัน', 'ออกข้อสอบเรื่องที่เพิ่งอธิบายให้หน่อย'], ['แฟลชการ์ด', 'ทำแฟลชการ์ดเรื่องที่เพิ่งอธิบายให้หน่อย'], ['อธิบายเพิ่ม', 'อธิบายเรื่องนี้เพิ่มหน่อย'], ['ไปต่อ', 'ไปส่วนถัดไปเลย']]
   : [['Quiz me', 'Quiz me on that'], ['Flashcards', 'Make flashcards from that'], ['Explain more', 'Explain that a bit more'], ['Next part', 'Go on to the next part']];
 export const newChat = text => ({ cid: Date.now().toString(36), sid: null, title: text.replace(/\s+/g, ' ').slice(0, 48), at: Date.now(), log: [] });
 
-export function createTutor({ chatBox, home, settings, notes, more }) {
+export function createTutor({ chatBox, home, settings, more }) {
   let chats = [], cid = null, turn = null, engine = '', note = '', saveT = 0;
   const save = () => { clearTimeout(saveT); saveT = setTimeout(() => bb.saveState(TUTOR_KEY, { lines: [], chats, cid }), 300); };
   const now = () => chats.find(c => c.cid === cid), open = id => { cid = id; note = ''; chat.load(now()?.log ?? []); chat.setHist(chats, cid); };
   const chat = createChat(chatBox, {
-    home, settings, notes, more, next: NEXT, hint: 'Ask anything, or say what you want to learn.',
+    home, settings, more, next: NEXT, hint: 'Ask anything, or say what you want to learn.',
     send: (text, opts) => {
       let c = now(); if (!c) { c = newChat(text); chats.push(c); cid = c.cid; }
       const past = c.log.slice(); c.log.push({ kind: 'you', text, pics: opts.pics }); c.at = Date.now(); turn = c; engine = opts.engine; save(); chat.setHist(chats, cid);

@@ -13,7 +13,7 @@ const dot = k => `<i class="kdot" style="${fill([k])}"></i>`;
 const LONG = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
 const away = n => n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n > 0 ? `in ${n} days` : n === -1 ? 'Yesterday' : `${-n} days ago`;
 
-export function createPlanner({ main, chatBox, settings, files, notes }) {
+export function createPlanner({ main, chatBox, settings, files }) {
   const plans = [];
   // nothing is written before the saved plans are read: a failed read must never end in an empty file
   const ready = bb.plans().then(l => { plans.push(...l.flatMap(p => { try { return [{ id: p.id, ...checkPlan(p) }]; } catch { return []; } })); paint(); });
@@ -164,7 +164,6 @@ export function createPlanner({ main, chatBox, settings, files, notes }) {
   let saveT = 0; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => bb.saveState(PLAN_KEY, { lines: [], chats, cid }), 300); };
   const now = () => chats.find(c => c.cid === cid), open = id => { cid = id; chat.load(now()?.log ?? []); chat.setHist(chats, cid); };
   const chat = createChat(chatBox, {
-    notes,
     hint: 'Say what is coming, e.g. "Physics exam on 15 January at 9", or paste a picture of your timetable.',
     send: (text, opts) => {
       let c = now(); if (!c) { c = { cid: Date.now().toString(36), sid: null, title: text.replace(/\s+/g, ' ').slice(0, 48), at: Date.now(), log: [] }; chats.push(c); cid = c.cid; }

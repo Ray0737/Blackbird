@@ -83,7 +83,7 @@
   <div class="ntop"><button class="btn ghost sq" id="fold" title="Hide or show the sidebar (Ctrl+B)" aria-label="Hide or show the sidebar" aria-controls="side" aria-expanded="true"><svg class="i"><use href="#i-side"/></svg></button></div>
   <button class="nrow" id="newChat" title="New chat (without a PDF)" aria-label="New chat"><svg class="i"><use href="#i-plus"/></svg><span>New chat</span></button>
   <nav id="act" role="tablist" aria-label="Views">
-    <button class="nrow on" data-v="files" role="tab" aria-selected="true" title="Files (Ctrl+E)" aria-label="Files"><svg class="i"><use href="#i-page"/></svg><span>Files</span></button>
+    <button class="nrow on" data-v="files" role="tab" aria-selected="true" title="Notebook: your chats and PDFs (Ctrl+E)" aria-label="Notebook"><svg class="i"><use href="#i-notes"/></svg><span>Notebook</span></button>
     <button class="nrow" data-v="make" role="tab" aria-selected="false" title="Make: slides, posters and posts" aria-label="Make"><svg class="i"><use href="#i-make"/></svg><span>Make</span></button>
     <button class="nrow" data-v="hand" role="tab" aria-selected="false" title="Hand: draw your handwriting (Ctrl+3)" aria-label="Hand"><svg class="i"><use href="#i-pen"/></svg><span>My handwriting</span></button>
     <button class="nrow" data-v="cal" role="tab" aria-selected="false" title="Calendar: your plans and a countdown" aria-label="Calendar"><svg class="i"><use href="#i-cal"/></svg><span>Calendar</span></button>
@@ -93,7 +93,7 @@
   </nav>
   <aside id="side">
     <div class="shead"><button type="button" class="fold" id="sideFold" data-fold="open" title="Fold or unfold" aria-label="Fold or unfold"><svg class="i"><use href="#i-down"/></svg></button><span id="sideT">Notes open</span><span class="grow"></span><span id="handTools" class="tools" hidden></span><span id="makeTools" class="tools" hidden></span><button class="btn ghost sm sq" id="openDir" title="Open a work folder" aria-label="Open a work folder"><svg class="i"><use href="#i-open"/></svg></button></div>
-    <div id="files" class="panel" aria-label="Files">
+    <div id="files" class="panel" aria-label="Notebook">
       <div id="openList" class="sec" data-sec="open"></div>
       <div id="wtree" class="sec" data-sec="work"></div>
       <div id="recent" class="sec" data-sec="recent"></div>
@@ -151,7 +151,7 @@
   <button class="btn ghost sq setx" value="" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
   <div class="setmain">
     <h1>Settings</h1>
-    <p class="lead">Language, your design rules and the AI that writes for you</p>
+    <p class="lead">Language, your design rules, the AI's notes and the AI that writes for you</p>
 
     <h2 class="ph">Language</h2>
     <div class="setlist"><div class="sr"><div class="st"><b>Menus and buttons</b><p>Your chats and PDFs stay as they are.</p></div><select id="langSel" aria-label="Language"><option value="en">English (EN)</option><option value="th">ไทย (TH)</option></select></div></div>
@@ -160,6 +160,18 @@
     <p class="rnote">The AI keeps these in mind for every design in Make, before anything else. <span id="rulesAt"></span></p>
     <textarea id="rulesT" rows="7" aria-label="Design rules" spellcheck="false" maxlength="20000" placeholder="e.g. Keep it plain. Titles under 8 words. Bold for titles only."></textarea>
     <div class="rbar"><button class="link" type="button" id="rulesReset">Start from the suggested rules</button><span class="grow"></span><span id="rulesSaved" aria-live="polite"></span></div>
+
+    <h2 class="ph" id="set-notes">AI notes</h2>
+    <p class="rnote">What the AI keeps in mind, like a handoff. It updates them as you work, and you can change anything.</p>
+    <div id="notesSet">
+      <div class="nh"><h3>About you</h3><button type="button" class="link" data-clear="about">Clear</button></div>
+      <p class="rnote">Read in every chat: how you like things, and your weak topics from quizzes.</p>
+      <textarea data-k="about" rows="5" aria-label="Notes about you" spellcheck="false" placeholder="Nothing noted yet"></textarea>
+      <div class="nh"><select aria-label="Notes for"></select><button type="button" class="link" data-clear="here">Clear</button></div>
+      <p class="rnote">Read only there: what is done, what was decided and what comes next.</p>
+      <textarea data-k="here" rows="5" aria-label="Notes for this one" spellcheck="false" placeholder="Nothing noted yet"></textarea>
+      <div class="rbar"><span class="grow"></span><span class="nsaved" aria-live="polite"></span></div>
+    </div>
 
     <h2 class="ph" id="set-ai">AI engines</h2>
     <p class="rnote">Claude Code and OpenCode use their own sign-in. Keys are encrypted on this PC and only ever sent to their API.</p>

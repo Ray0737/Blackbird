@@ -1,7 +1,7 @@
 // Quizzes and flashcards: no page, no files, so check/study.check.mjs can run it alone.
 // A set is { id, type: 'quiz' | 'cards', title, at, from (the chat's key), src: { key, name } | null, items, runs: [{ at, right, total }] }.
 // A quiz item is { id, q, choices?, answer, accept?, why, page? }; a card is { id, front, back, page?, src?, box, due }: box 0 to 5, due = when it comes back.
-export const TUTOR_KEY = 'f11e5c4a'; // the key of the chats in Files that have no PDF, where a PDF has its hash
+export const TUTOR_KEY = 'f11e5c4a'; // the key of the chats in Notebook that have no PDF, where a PDF has its hash
 export const MISSED = 'missed';      // the one set that collects every quiz question you got wrong
 const MIN = 6e4, DAY = 864e5, STEPS = [0, 1, 3, 7, 14, 30]; // days until a card in box n comes back
 const line = (v, what, most) => { const s = String(v ?? '').trim(); if (!s || s.length > most) throw new Error(`${what} must be 1 to ${most} characters`); return s; };

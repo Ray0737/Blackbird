@@ -40,7 +40,6 @@ const picsHTML = (list, del) => list?.length ? `<div class="pics">${list.map((p,
 // more() lists what the + button offers: [[label, run], ...].
 // home = the start page this chat is while it is empty and has the window to itself: { title, ask, buttons, chips: [[icon, label, run(button)], ...] }.
 // start(text, pics) takes the first message instead of send (Make: it has no design yet). next() lists what to press after an explanation: [[label, message], ...].
-// notes() opens the AI's notes.
 // Returns { el, add(item), load(items), setHist(chats, cid), say(text, pics) }. add() takes parse.js items plus { kind: 'you', text }.
 const PDF_HINT = '<p class="hint">Ask about this PDF, or say what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."</p>';
 // how long ago, short like the Claude Code history: now, 5m, 3h, 6d, then the date
@@ -62,11 +61,11 @@ export function friendly(e = '') {
   for (const [re, msg, fix] of R) if (re.test(e)) return [msg, fix];
   return [e, 'retry'];
 }
-export function createChat(parent, { send, stop, pick: pickChat, fresh, settings, hint, more = () => [], home, start, next, notes }) {
+export function createChat(parent, { send, stop, pick: pickChat, fresh, settings, hint, more = () => [], home, start, next }) {
   const HINT = hint ? `<p class="hint">${esc(hint)}</p>` : PDF_HINT; // what to ask, shown in an empty chat
   const el = document.createElement('div');
   const pick = (id, list, key, def) => `<select data-k="${key}" aria-label="${id}">${list.map(([v, t]) => `<option value="${v}"${(localStorage.getItem(key) || def) === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
-  el.innerHTML = `<div class="chead"><b class="ctitle">New chat</b><button class="btn ghost sq" data-a="hist" title="Chat history" aria-label="Chat history" aria-expanded="false">${icon('clock')}</button><button class="btn ghost sq" data-a="new" title="New chat" aria-label="New chat">${icon('plus')}</button><button class="btn ghost sq" data-a="notes" title="Notes: what the AI keeps in mind" aria-label="Notes">${icon('notes')}</button><button class="btn ghost sq" data-a="ai" title="AI settings: engines and API keys" aria-label="AI settings">${icon('gear')}</button>
+  el.innerHTML = `<div class="chead"><b class="ctitle">New chat</b><button class="btn ghost sq" data-a="hist" title="Chat history" aria-label="Chat history" aria-expanded="false">${icon('clock')}</button><button class="btn ghost sq" data-a="new" title="New chat" aria-label="New chat">${icon('plus')}</button><button class="btn ghost sq" data-a="ai" title="AI settings: engines and API keys" aria-label="AI settings">${icon('gear')}</button>
     <div class="hpop" hidden><div class="hsearch">${icon('search')}<input type="search" placeholder="Search chats…" aria-label="Search chats" spellcheck="false"></div><div class="hlist" role="listbox" aria-label="Chats"></div></div></div>
     <div class="log">${HINT}</div>
     ${home ? `<h1 class="ask">${esc(home.title)}</h1>` : ''}<div class="box"><div class="tray"></div><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
@@ -88,7 +87,6 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   pop.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); openHist(false); histBtn.focus(); } };
   addEventListener('click', () => { if (!pop.hidden) openHist(false); });
   newBtn.onclick = () => fresh();
-  const noteBtn = el.querySelector('[data-a="notes"]'); noteBtn.hidden = !notes; noteBtn.onclick = () => notes();
   el.querySelector('[data-a="ai"]').onclick = () => settings();
   const aiSel = el.querySelector('[data-k="bb-ai"]'); dropdown(aiSel);
   // a dropdown used as a menu: picking runs something and the button keeps its face. After the menu's own focus, so what runs can take it

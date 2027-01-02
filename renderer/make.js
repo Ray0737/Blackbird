@@ -36,7 +36,7 @@ export const DEFAULT_RULES = `# Design rules
 - No small label above a heading.
 - Every page looks different, but clearly from the same set.
 `;
-export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setPanel = () => {}, settings, notes = () => {}, onLayout = () => {}, onOpen = () => {} }) {
+export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setPanel = () => {}, settings, onLayout = () => {}, onOpen = () => {} }) {
   let list = [], work = null, cur = null, on = false, styling = false, tgt = 'ink'; // styling: the Edit panel is showing; tgt: the colour being picked
   let picking = null;              // the add-page screen in an open design: { start, brief }
   const opened = new Set();        // unfolded folders in the list: all start folded, like VS Code
@@ -102,7 +102,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
       o = { id, design, chats: raw.chats ?? [], cid: raw.cid ?? null, sel: 0, turn: null, hand: !!design.data.pages.length, folder: !!work?.files.some(f => f.id === id), pics: {} };
       o.design.onChange(() => { save(o); if (o === cur) paint(); });
       o.chat = createChat(chatBox, {
-        home, notes: () => notes(id), hint: 'Say what to make or change, e.g. "6 slides on climate change for my M.5 science class" or "make page 3 shorter".',
+        home, hint: 'Say what to make or change, e.g. "6 slides on climate change for my M.5 science class" or "make page 3 shorter".',
         send: (text, opts) => {
           let c = o.chats.find(c => c.cid === o.cid);
           if (!c) { c = { cid: Date.now().toString(36), sid: null, title: text.replace(/\s+/g, ' ').slice(0, 48), at: Date.now(), log: [] }; o.chats.push(c); o.cid = c.cid; }

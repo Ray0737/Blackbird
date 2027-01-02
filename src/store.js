@@ -72,6 +72,11 @@ export function createStore({ dataDir, downloads, cipher }) {
     sets: () => readList(setsFile),
     saveSets(list) { if (!Array.isArray(list)) throw new Error('bad exercises'); writeJson(setsFile, list); },
     note, setNote,
+    // the notes that are not empty, by what they belong to, newest first
+    noteList() {
+      const d = join(dataDir, 'notes'); if (!existsSync(d)) return [];
+      return readdirSync(d).filter(n => /^[0-9a-f]{8,64}\.md$/i.test(n) && statSync(join(d, n)).size).map(n => { const key = n.slice(0, -3), s = ['docs', 'designs', 'design-chats'].map(x => readJson(join(dataDir, x, key + '.json'), {})).find(s => s.name); return { key, name: s?.name ?? '', at: statSync(join(d, n)).mtimeMs }; }).sort((a, b) => b.at - a.at);
+    },
     // topics the user just got wrong, or has learned, in their own part of the notes
     weak(add, drop) { const words = l => (Array.isArray(l) ? l : []).filter(s => typeof s === 'string').slice(0, 50), was = note('about'), now = weakTopics(was, words(add), words(drop)); if (now !== was && now.length <= NOTE_MAX) setNote('about', now); },
     // the Calendar's plans
