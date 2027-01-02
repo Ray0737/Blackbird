@@ -153,7 +153,7 @@ export function createCanvas(main, { now, change, pickImage, ask, onSelect, page
       if (picked().some(q => q.lock)) { ev.preventDefault(); return; } // locked: it can be picked, not moved
       drag = { kind: 'move', k, at, was: picked().map(e => ({ id: e.id, ...rect(e.id) })) };
     } else { if (!ev.shiftKey) select([]); if (!frame()) return; drag = { kind: 'box', k, at, had: [...sel] }; }
-    ev.preventDefault(); if (document.activeElement?.closest?.('.ctx,.mbar')) document.activeElement.blur();
+    ev.preventDefault(); if (document.activeElement?.closest?.('.ctx,#tabbar')) document.activeElement.blur();
   });
   addEventListener('pointermove', ev => {
     if (!drag || !frame()) return;

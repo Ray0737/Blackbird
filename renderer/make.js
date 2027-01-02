@@ -37,7 +37,7 @@ export const DEFAULT_RULES = `# Design rules
 `;
 // talk = the chat beside the design: { box(), say(text, note), busy(id), picked(words) }. onList(): the designs or the work folder changed;
 // onGone(id): a design was deleted, or its folder was closed; onEdit(o): one changed; onLayout(): it got its first page, or lost its last
-export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {}, onLayout = () => {}, onOpen = () => {}, onList = () => {}, onGone = () => {}, onEdit = () => {} }) {
+export function createMaker({ main, panel, exportBtn, bar, talk, setPanel = () => {}, onLayout = () => {}, onOpen = () => {}, onList = () => {}, onGone = () => {}, onEdit = () => {} }) {
   let list = [], work = null, cur = null, on = false, styling = false, tgt = 'ink'; // styling: the Edit panel is showing; tgt: the colour being picked
   let picking = null;              // the add-page screen in an open design: { start, brief }
   const open = new Map(); // id -> { id, design, sel, folder, hand, pics }
@@ -133,8 +133,6 @@ export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {},
     // every page, one under another like a PDF: the current one is the page you edit, the rest are pictures that pick a page when clicked
     const peek = i => `<div class="pframe" data-i="${i}" style="aspect-ratio:${F.w}/${F.h};--ar:${F.w / F.h};--z:${cur.zoom ?? 1}" title="Page ${i + 1}"><div class="tin" data-w="${F.w}">${pageHTML(d.pages[i], V, { show: true })}</div></div>`;
     main.innerHTML = `<div class="medit">
-      <div class="mbar"><input class="mname" value="${esc(d.name)}" aria-label="Design name" title="${F.name} · ${F.w}×${F.h}" spellcheck="false">${n ? `<button class="btn ghost sq" data-a="present" title="Present full screen (F5)" aria-label="Present">${icon('f-slides')}</button>` : ''}<span class="grow"></span>
-        ${pg && !isFree ? `<select id="mkLay" aria-label="Layout of this page">${Object.keys(LAYOUTS).map(k => `<option value="${k}"${k === pg.layout ? ' selected' : ''}>${nice(k)}</option>`).join('')}</select>` : ''}</div>
       ${isFree && live ? '<div class="ctx" role="toolbar" aria-label="Edit the page"></div>' : ''}
       <div class="mbody"><div class="thumbs">${d.pages.map((p, i) => `<div class="th${i === cur.sel && !picking ? ' on' : ''}" data-i="${i}"><span>${i + 1}</span><div class="tbox" style="aspect-ratio:${F.w}/${F.h}"><div class="tin" data-w="${F.w}">${pageHTML(p, V, { show: true })}</div></div></div>`).join('')}
         <div class="thadd"><button class="btn${pick ? ' on' : ''}" data-a="add">${icon('plus')}Page</button></div></div>
@@ -144,7 +142,8 @@ export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {},
         <i class="zsep"></i><button class="btn sq" data-a="pprev" title="Previous page" aria-label="Previous page" ${cur.sel ? '' : 'disabled'}>${icon('prev')}</button><input class="num" id="mkPg" value="${cur.sel + 1}" inputmode="numeric" aria-label="Page number" title="Type a page and press Enter"><span class="unit">/ ${n}</span><button class="btn sq" data-a="pnext" title="Next page" aria-label="Next page" ${cur.sel < n - 1 ? '' : 'disabled'}>${icon('next')}</button>
         <i class="zsep"></i><button class="btn sq" data-a="zout" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out">${icon('minus')}</button><input class="num" id="mkPct" inputmode="numeric" aria-label="Zoom percent" title="Type a zoom and press Enter"><span class="unit">%</span><button class="btn sq" data-a="zin" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in">${icon('plus')}</button><button class="btn sq" data-a="zfit" title="Show the whole page" aria-label="Show the whole page">${icon('fit')}</button>
         <i class="zsep"></i><button class="btn primary sq exp" data-a="export" title="Export this design as a PDF or images (Ctrl+S)" aria-label="Export" ${n ? '' : 'disabled'}>${icon('save')}</button></div>`}</div>`;
-    main.querySelector('.mname').after(exportBtn); exportBtn.disabled = !n; paintPanel();
+    bar.innerHTML = `${pg && !isFree ? `<select id="mkLay" aria-label="Layout of this page">${Object.keys(LAYOUTS).map(k => `<option value="${k}"${k === pg.layout ? ' selected' : ''}>${nice(k)}</option>`).join('')}</select>` : ''}${n ? `<button class="btn ghost sq" data-a="present" title="Present full screen (F5)" aria-label="Present">${icon('f-slides')}</button>` : ''}`;
+    bar.querySelectorAll('select').forEach(s => dropdown(s)); exportBtn.disabled = !n; paintPanel();
     for (const s of main.querySelectorAll('select')) dropdown(s);
     main.querySelector('.thumbs').scrollTop = keep; if (cur.seen !== cur.sel) { cur.seen = cur.sel; main.querySelector('.th.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
     fit(); canvas.draw(); if (framed) watch.unobserve(framed); framed = main.querySelector('.frame,.pframe'); drawn = framed?.clientWidth; if (framed) watch.observe(framed); if (at) { const s = main.querySelector('.stage'); [s.scrollLeft, s.scrollTop] = at; } // its width also changes with a scrollbar
@@ -300,7 +299,7 @@ export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {},
     if (a === 'noimg') return run(() => D.edit(n, { fields: { image: 'slot' } }));
     if (a === 'pprev' || a === 'pnext') { cur.sel += a === 'pnext' ? 1 : -1; canvas.clear(); return paint(); }
     if (a === 'zin' || a === 'zout') return zoomTo((cur.zoom ?? 1) * (a === 'zin' ? 1.2 : 1 / 1.2)); if (a === 'zfit') return zoomTo(1);
-    if (a === 'present') return present(); if (a === 'export') return exportBtn.click();
+    if (a === 'export') return exportBtn.click();
     // a fixed-layout page's look
     const lb = e.target.closest('[data-look]');
     if (lb && D.data.pages[cur.sel]) {
@@ -334,6 +333,11 @@ export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {},
     if (what === 'size') return setTheme({ size: 1 });
     if (what.startsWith('type:')) return setTheme({ type: { [what.slice(5)]: null } });
   }
+  // what is in the bar over the page, next to Export
+  bar.onclick = e => { if (e.target.closest('[data-a="present"]')) present(); };
+  bar.onchange = ({ target: t }) => {
+    if (t.id === 'mkLay') try { cur.design.edit(cur.sel + 1, { layout: t.value, fields: LAYOUTS[t.value].items && !cur.design.data.pages[cur.sel].items ? blank(t.value) : {} }); } catch (err) { flash(err.message); paint(); }
+  };
   exportBtn.onclick = async () => {
     const o = cur; if (!o?.design.data.pages.length) return;
     const how = await exportPop({ title: `Export ${esc(o.design.data.name)}`, n: o.design.data.pages.length, at: o.sel + 1, types: [['pdf', 'PDF'], ['png', 'PNG images']], folder: o.folder ? esc(work?.name ?? '') : null, pageList });
@@ -356,8 +360,6 @@ export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {},
     if (!cur) return;
     if (t.id === 'mkPg') { const v = parseInt(t.value), n = cur.design.data.pages.length; if (v >= 1) { cur.sel = Math.min(v, n) - 1; canvas.clear(); } return paint(); }
     if (t.id === 'mkPct') { const v = parseFloat(t.value), f = main.querySelector('.frame,.pframe'); if (v > 0) zoomTo(v / 100 * FORMATS[cur.design.data.format].w / (f.clientWidth / (cur.zoom ?? 1))); return fit(); }
-    if (t.id === 'mkLay') try { cur.design.edit(cur.sel + 1, { layout: t.value, fields: LAYOUTS[t.value].items && !cur.design.data.pages[cur.sel].items ? blank(t.value) : {} }); } catch (err) { flash(err.message); paint(); }
-    if (t.classList.contains('mname') && t.value.trim()) try { cur.design.set({ name: t.value }); } catch (err) { flash(err.message); }
   });
   // text: while typing you see the raw words (with *accent* marks); leaving the box saves it through the design
   const raw = path => { const p = cur.design.data.pages[cur.sel], [a, i, k] = path.split('.'); return (a === 'items' ? p.items?.[i]?.[k] : p.f[a]) ?? ''; };
@@ -394,7 +396,7 @@ export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {},
   both('keydown', e => {
     if (e.key === 'F5' && cur && !picking) { e.preventDefault(); return present(); }
     if (e.key === 'Escape' && e.target.closest('[data-f]')) e.target.blur();
-    if (e.key === 'Enter' && e.target.matches('.mname,.val,.hex,.pname,.num') && !e.target.closest('.ctx')) e.target.blur();
+    if (e.key === 'Enter' && e.target.matches('.val,.hex,.pname,.num') && !e.target.closest('.ctx')) e.target.blur();
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'mkBrief') { e.preventDefault(); main.querySelector('[data-a="addai"]')?.click(); }
     if ((e.key === 'Delete' || e.key === 'Backspace') && e.target.matches('.ball[data-c]')) { e.preventDefault(); tgt = e.target.dataset.c; return dropColour(); }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-pk]')) { e.preventDefault(); e.target.click(); }

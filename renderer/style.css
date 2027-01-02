@@ -159,21 +159,21 @@ dialog.pop .err{margin:0 0 12px}
 :is(#openList,#earlier,#wtree){display:flex;flex-direction:column;gap:1px}
 
 /* ---- document: tab strip on top, the page below. The top bars are also where you drag the window */
-#docPane{grid-column:4;position:relative;display:grid;grid-template:auto auto auto minmax(0,1fr)/minmax(0,1fr);min-width:0;min-height:0}
-#docPane>*{grid-column:1;min-width:0}#items{grid-row:1}#tabbar{grid-row:2}#lctx{grid-row:3}#docBody{grid-row:4}#makeMain{grid-row:2/5}
-#items:not([hidden])~*{--win:0px} /* only the top row is next to the window buttons */
-:is(#items,#tabbar,.mbar,.chead,#makeMain>.mgbar){-webkit-app-region:drag}
-:is(#items,#tabbar,.mbar,.chead,.mgbar,.ntop,.keys) :is(button,input,.tab){-webkit-app-region:no-drag}
+#docPane{grid-column:4;position:relative;display:grid;grid-template:auto auto minmax(0,1fr)/minmax(0,1fr);min-width:0;min-height:0}
+#docPane>*{grid-column:1;min-width:0}#tabbar{grid-row:1}#lctx{grid-row:2}#docBody{grid-row:3}#makeMain{grid-row:2/4}
+#makeMain{--win:0px} /* only the top row is next to the window buttons */
+:is(#tabbar,.mbar,.chead){-webkit-app-region:drag}
+:is(#tabbar,.mbar,.chead,.mgbar,.ntop,.keys) :is(button,input,.tab){-webkit-app-region:no-drag}
 /* room at the right for Export and for the three window buttons Windows draws over the page */
 :root{--win:calc(100vw - env(titlebar-area-width,100vw) - env(titlebar-area-x,0px))}
 /* the files of the chat, when there are more than one: plain words, the one on screen bright */
-#items{display:flex;align-items:center;gap:2px;flex:none;height:var(--top);padding:0 calc(var(--win) + 8px) 0 8px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+#items{display:flex;align-items:center;gap:2px;flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}#mkTools{display:flex;align-items:center;gap:4px;flex:none}
 .item{display:flex;align-items:center;gap:7px;flex:0 1 auto;min-width:72px;max-width:240px;height:28px;padding:0 9px;border:0;border-radius:7px;background:none;color:var(--dim);font:inherit;font-size:12px;cursor:pointer}.item:hover{background:var(--hover)}.item.on{color:var(--fg)}.item .i{flex:none;width:14px;height:14px}.item span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tab.gone{color:var(--mute)}
-#items:not([hidden])~#tabbar #docName{display:none} /* the row above says it */
-#tabbar{display:flex;align-items:center;gap:4px;flex:none;height:var(--top);padding:0 calc(var(--win) + 8px) 0 16px;border-bottom:1px solid var(--line);min-width:0}
+#tabbar{display:flex;align-items:center;gap:4px;height:var(--top);padding:0 calc(var(--win) + 8px) 0 8px;border-bottom:1px solid var(--line);min-width:0}
 .btn.send.primary{background:#c6613f;color:#fff}.btn.send.primary:is(:hover,:focus-visible){background:#d97757} /* Claude's orange: Send only */
-#docName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+#docPane:has(#makeMain:not([hidden])) #hwStat{display:none} /* handwriting is for a PDF */
+#docName{padding-left:8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 :is(#tabbar,.mbar) .btn.ghost{flex:none}
 .tab{display:flex;align-items:center;gap:9px;height:30px;padding:0 5px 0 10px;border-radius:7px;color:var(--fg);cursor:pointer;flex:0 1 auto;min-width:0}
 .tab:hover{background:var(--hover)}
@@ -694,7 +694,7 @@ dialog.pop textarea#rulesT{min-height:150px}dialog.pop textarea#edText{margin-bo
 /* the editor: a bar, the page list, the page */
 .medit{position:relative;container-type:inline-size;flex:1;min-height:0;display:flex;flex-direction:column}
 .mbar{display:flex;align-items:center;gap:8px;flex:none;height:var(--top);padding:0 calc(var(--win) + 8px) 0 16px;border-bottom:1px solid var(--line)}
-.mname{flex:0 1 auto;field-sizing:content;min-width:60px;text-overflow:ellipsis;border:0;border-bottom:1px solid transparent;background:none;color:var(--fg);font:inherit;font-size:13px;padding:2px 0;outline:0}
+.mname{flex:none;max-width:240px;margin:0 9px;field-sizing:content;min-width:60px;text-overflow:ellipsis;border:0;border-bottom:1px solid transparent;background:none;color:var(--fg);font:inherit;font-size:13px;padding:2px 0;outline:0}
 .mname:hover{border-bottom-color:var(--line2)}.mname:focus{border-bottom-color:var(--fg)}
 .mbody{flex:1;min-height:0;display:flex}
 .thumbs{flex:none;width:156px;overflow:auto;padding:12px 10px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:10px}

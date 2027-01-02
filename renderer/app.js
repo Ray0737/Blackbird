@@ -172,7 +172,7 @@ addEventListener('error', e => /^ResizeObserver loop/.test(e.message) || toast(w
 function rightPanel() {
   const cal = view === 'cal', des = onDesign();
   NB.hide(cal); planner.show(cal); if (cal) setPanel('chat'); exercises.show(view === 'ex'); timer.show(view === 'time'); past.show(view === 'hist');
-  $('makeMain').hidden = !des; $('tabbar').hidden = view !== 'hand' && kind() !== 'pdf';
+  $('makeMain').hidden = !des; $('mkTools').hidden = $('mkExport').hidden = !des; $('tabbar').hidden = view !== 'hand' && !(view === 'files' && kind());
   document.querySelector('.key[data-p="lines"]').hidden = $('save').hidden = des;
   document.querySelector('.key[data-p="edit"]').hidden = !des;
   if (panel === (des ? 'lines' : 'edit')) setPanel('chat'); keysUI();
@@ -189,17 +189,24 @@ function close(key) {
   const t = tabOf(key); if (t) { keep(t); if (t === cur()) show(-1); } if (was && maker.state.cur?.id === key) maker.open(null);
   const next = c.files[Math.min(i, c.files.length - 1)]; was && next ? showFile(next.key) : layoutNow();
 }
-// the chat's files: a list in the sidebar, and, when there are more than one, a row over the document to go between them
+// the chat's files: a list in the sidebar, and on the left of the one bar over the document. Its buttons are on the right
 const iconOf = f => f.kind === 'pdf' ? 'page' : 'f-' + (maker.get(f.key)?.design.data.format ?? 'slides');
 function renderTabs() {
   const c = NB.now; if (!c) return;
   $('openList').innerHTML = c.files.map((f, i) => `<div class="tab${f.key === c.on ? ' on' : ''}${f.gone ? ' gone' : ''}" data-i="${i}" data-key="${f.key}" title="${esc(f.name)}">${icon(iconOf(f))}<span>${esc(f.name)}</span><button title="Take out of this chat" aria-label="Take ${esc(f.name)} out of this chat">${icon('x')}</button></div>`).join('') || '<p class="none">No files yet</p>';
-  const many = c.files.length > 1 && view === 'files' && !!kind(); $('items').hidden = !many;
-  if (many) { $('items').innerHTML = c.files.map(f => `<button type="button" class="item pt${f.key === c.on ? ' on' : ''}" data-key="${f.key}" role="tab" aria-selected="${f.key === c.on}" title="${esc(f.name)}">${icon(iconOf(f))}<span>${esc(f.name)}</span></button>`).join(''); $('items').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  const show = view === 'files' && !!kind(); $('items').hidden = !show; $('docName').hidden = show;
+  if (show && !$('items').querySelector('input')) { $('items').innerHTML = c.files.map(f => { const ren = f.kind === 'design' && f.key === c.on; return `<button type="button" class="item${ren ? '' : ' pt'}${f.key === c.on ? ' on' : ''}" data-key="${f.key}" role="tab" aria-selected="${f.key === c.on}" title="${esc(f.name)}${ren ? ' · double-click to rename' : ''}">${icon(iconOf(f))}<span class="pt">${esc(f.name)}</span></button>`; }).join(''); $('items').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   $('docName').textContent = $('docName').title = cur()?.name ?? ''; renderEarlier();
 }
 $('openList').onclick = e => { const tab = e.target.closest('.tab'); if (!tab) return; if (e.target.closest('button')) return close(tab.dataset.key); setView('files'); showFile(tab.dataset.key); };
-$('items').onclick = e => { const b = e.target.closest('[data-key]'); if (b) showFile(b.dataset.key); };
+$('items').onclick = e => { const b = e.target.closest('[data-key]'); if (b && b.dataset.key !== NB.now.on) showFile(b.dataset.key); };
+// a design is renamed in its place
+$('items').ondblclick = e => {
+  const b = e.target.closest('.item'), o = b && maker.get(b.dataset.key); if (!o || e.target.matches('input')) return;
+  const t = Object.assign(document.createElement('input'), { className: 'mname', value: o.design.data.name, spellcheck: false }); t.setAttribute('aria-label', 'Design name'); b.replaceWith(t); t.select();
+  let back = false; t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') back = true; if (e.key === 'Enter' || e.key === 'Escape') t.blur(); };
+  t.onblur = () => { const v = t.value.trim(); t.remove(); if (v && !back) try { o.design.set({ name: v }); } catch (err) { toast(why(err), true); } renderTabs(); };
+};
 // a design joins the chat on screen, or goes on with its last chat from an empty start page
 async function openDesign(key, name) {
   setView('files'); const had = blank(NB.now) && NB.about(key); if (had) await NB.pick(had);
@@ -576,7 +583,7 @@ const toggleSide = () => { foldSide(!$('side').hidden); folded = false; localSto
 $('fold').onclick = toggleSide;
 $('act').onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (!v) return; if (v === view && $('side').hidden) toggleSide(); else setView(v); };
 // designs: slides, posters, posts and stories, edited beside the chat
-const maker = createMaker({ main: $('makeMain'), panel: $('makeEdit'), exportBtn: $('mkExport'), setPanel: p => setPanel(p),
+const maker = createMaker({ main: $('makeMain'), panel: $('makeEdit'), exportBtn: $('mkExport'), bar: $('mkTools'), setPanel: p => setPanel(p),
   talk: { box: () => NB.now.ui.box, say: (text, note) => { NB.now.note = note; NB.now.ui.say(text); }, busy: id => { let b = false; NB.each(c => { if (c.turn && designOf(c)?.key === id) b = true; }); return b; }, picked: t => NB.now?.ui.picked(t) },
   onLayout: () => { if (view === 'files') shape(); }, onOpen: () => roomy(), onList: () => { renderTree(); renderTabs(); },
   onEdit: o => NB.each(c => { const f = c.files.find(f => f.key === o.id); if (f && f.name !== o.design.data.name) { f.name = o.design.data.name; NB.save(c); if (c === NB.now) renderTabs(); } }),

@@ -113,14 +113,15 @@
 </section>
 <div id="grip" title="Drag to resize"></div>
 <section id="docPane" aria-label="Document">
-  <div id="items" role="tablist" aria-label="Files in this chat" hidden></div>
   <header id="tabbar">
+    <div id="items" role="tablist" aria-label="Files in this chat" hidden></div>
     <b id="docName"></b>
-    <button class="btn ghost sq" id="save" disabled title="Export the PDF with your handwriting (Ctrl+S)" aria-label="Export"><svg class="i"><use href="#i-save"/></svg></button>
     <span class="grow"></span>
     <span id="hwStat" hidden></span>
+    <span id="mkTools"></span>
+    <button class="btn ghost sq" id="mkExport" hidden aria-haspopup="menu" title="Export this design as a PDF or images (Ctrl+S)" aria-label="Export"><svg class="i"><use href="#i-save"/></svg></button>
+    <button class="btn ghost sq" id="save" disabled title="Export the PDF with your handwriting (Ctrl+S)" aria-label="Export"><svg class="i"><use href="#i-save"/></svg></button>
   </header>
-  <div hidden><button class="btn ghost sq" id="mkExport" aria-haspopup="menu" title="Export this design as a PDF or images (Ctrl+S)" aria-label="Export"><svg class="i"><use href="#i-save"/></svg></button></div><!-- make.js puts it next to the design's name -->
   <div id="lctx" class="ctx" role="toolbar" aria-label="Line tools" hidden></div>
   <div id="docBody">
     <div id="vc"><div id="viewer" class="pdfViewer"></div></div>
