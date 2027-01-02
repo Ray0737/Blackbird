@@ -1,0 +1,58 @@
+// The Brain: the marks (only a passed quiz makes a topic Known), its files in the work folder, lessons, and the Coder course list.
+import assert from 'node:assert';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, cpSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createWork } from '../src/work.js';
+import { createBrain } from '../src/brain.js';
+import { createCoder, forBrain, readCourses } from '../src/coder.js';
+import { checkTopics, makeLesson, nextOf, readLesson, readTopic, reviewOf, score, startOver, stateOf } from '../renderer/brain-rules.js';
+import { lessonHTML } from '../renderer/lesson.js';
+import { md } from '../renderer/md.js';
+
+// ---- the marks
+const DAY = 864e5, T = 1e12, t0 = readTopic({ id: 't1', title: 'Free fall' }), quiz = (t, right, total, at, missed = []) => score(t, { right, total, missed }, at);
+assert.strictEqual(stateOf(t0, T), 'new'); assert.strictEqual(stateOf({ ...t0, seen: T }, T), 'exploring', 'reading it is not knowing it');
+const k = quiz(t0, 5, 5, T); assert.strictEqual(stateOf(k, T), 'known'); assert.strictEqual(k.due, T + 3 * DAY); assert.strictEqual(stateOf(k, k.due), 'review');
+assert.strictEqual(stateOf(quiz(t0, 2, 2, T), T), 'exploring', 'two questions are too few'); assert.strictEqual(stateOf(quiz(t0, 3, 5, T), T), 'exploring');
+const part = quiz(t0, 4, 5, T, ['Why?']); assert.deepStrictEqual([stateOf(part, T), part.due, part.again], ['known', T + DAY, ['Why?']], 'a missed question brings it back sooner');
+assert.strictEqual(quiz(k, 5, 5, T + 1).step, 0, 'again the same day does not push it away'); assert.strictEqual(quiz(k, 5, 5, k.due).due, k.due + 7 * DAY);
+const lost = quiz(k, 1, 5, k.due, ['g?']); assert.deepStrictEqual([stateOf(lost, k.due), lost.known, lost.due], ['exploring', null, k.due]); assert.strictEqual(stateOf(startOver(lost), T), 'new');
+const M = { id: 'a'.repeat(32), topics: [k, { ...t0, id: 't2', seen: T }, { ...t0, id: 't3' }] };
+assert.strictEqual(nextOf([M], { m: M.id, t: 't3' }, T).t.id, 't3'); assert.strictEqual(nextOf([M], { m: M.id, t: 't1' }, T).t.id, 't2'); assert.strictEqual(nextOf([], null, T), null); assert.deepStrictEqual(reviewOf([M], k.due).map(x => x.t.id), ['t1']);
+assert.deepStrictEqual(checkTopics([{ title: ' Waves ', about: 'x' }, 'waves', { title: 'Light', part: 'P' }], [{ title: 'LIGHT' }]), [{ title: 'Waves', about: 'x', part: '' }]); assert.throws(() => checkTopics([{}]), /topic 1/); assert.throws(() => checkTopics(['a'], [{ title: 'A' }]), /already/);
+
+// ---- lessons
+const long = '> [!aha] One line.\n\n## Start\n' + 'Words about it. '.repeat(20), L = makeLesson('Free fall', { summary: 'Falls.\nFast', text: `---\ntitle: x\n---\n${long}` });
+assert.deepStrictEqual([readLesson(L).title, readLesson(L).summary, readLesson(L).body], ['Free fall', 'Falls. Fast', long.trim()]); assert.throws(() => makeLesson('x', { text: 'short' }), /too short/); assert.throws(() => makeLesson('x', { text: 'a'.repeat(300) }), /headings/);
+assert.strictEqual(readLesson('\uFEFF---\r\ntitle: A: b\r\n---\r\nHi').title, 'A: b'); assert.strictEqual(readLesson('just words').body, 'just words');
+const h = lessonHTML('> [!aha] **One**\n\n> [!more] Answers\n> 1. a\n> 2. <b>b</b>\n\n> plain\n\n```math\nA = [ 1  2 ]\n```\n\n```widget\nx\n```\n\n```flow\ncube | A | square\n```\n\n```js\n1<2\n```', { url: 'https://a.co/b' });
+assert.match(h, /<div class="call aha"><span>Aha!<\/span><p><b>One<\/b><\/p><\/div>/); assert.match(h, /<details class="more"><summary>Answers<\/summary><div><ol><li>a<\/li><li>&lt;b&gt;b/); assert.match(h, /<blockquote><p>plain/); assert.match(h, /<pre class="math">A = \[ 1 {2}2 \]/);
+assert.match(h, /class="wnote">.*href="https:\/\/a\.co\/b"/); assert.match(h, /<dt>A<\/dt><dd>square<\/dd>/); assert.match(h, /<pre><code>1&lt;2/); assert.ok(!/<script/.test(lessonHTML('```math\n<script>\n```\n> [!<script>] x'))); assert.match(md('> [!aha] x'), /<blockquote>/, 'the chat stays as it was');
+
+// ---- the files
+const top = mkdtempSync(join(tmpdir(), 'bb-brain-')), dir = join(top, 'school'); mkdirSync(dir); const w = createWork({ file: join(top, 'work.json') }), b = createBrain(w);
+try {
+  assert.strictEqual(b.list(), null); assert.throws(() => b.create({ name: 'x', topics: ['a'] }), /No folder/); w.open(dir); assert.deepStrictEqual(b.list(), []);
+  const id = b.create({ name: 'Physics: M.5', lang: 'th', topics: [{ title: 'Waves/light', part: 'P' }, { title: 'คลื่นเสียง' }] }), home = join(dir, 'brain', 'Physics M.5'); assert.ok(existsSync(join(home, 'module.json')));
+  let m = b.list()[0]; assert.deepStrictEqual(m.topics.map(t => [t.file, t.has]), [['01 Waves light.md', false], ['02 คลื่นเสียง.md', false]]); const a = m.topics[0].id;
+  b.write(id, a, L); b.note(id, a, 'mine'); assert.strictEqual(readFileSync(join(home, '01 Waves light.notes.md'), 'utf8'), 'mine'); assert.strictEqual(b.read(id, a).notes, 'mine'); m = b.list()[0]; assert.ok(m.topics[0].has); assert.strictEqual(m.topics.length, 2, 'notes are not a topic');
+  b.mark(id, { ...score(m.topics[0], { right: 5, total: 5 }, T), title: 'changed', file: '../../x.md' }); m = b.list()[0]; assert.deepStrictEqual([m.topics[0].known, m.topics[0].title, m.topics[0].file], [T, 'Waves/light', '01 Waves light.md']);
+  // changed in another program: a file of your own is a topic, a broken module.json is left alone, a copied folder is its own module
+  writeFileSync(join(home, 'My own.md'), '---\ntitle: Mine\n---\nhello'); assert.deepStrictEqual(b.list()[0].topics.at(-1).title, 'Mine'); const own = b.list()[0].topics.at(-1).id; b.mark(id, { id: own, seen: T, runs: [], again: [] }); assert.strictEqual(b.list()[0].topics.find(t => t.id === own).seen, T);
+  cpSync(home, join(dir, 'brain', 'Copy'), { recursive: true }); assert.strictEqual(new Set(b.list().map(m => m.id)).size, 2); mkdirSync(join(dir, 'brain', 'Bad')); writeFileSync(join(dir, 'brain', 'Bad', 'module.json'), '{'); assert.strictEqual(b.list().length, 2); rmSync(join(dir, 'brain', 'Copy'), { recursive: true });
+  const j = JSON.parse(readFileSync(join(home, 'module.json'), 'utf8')); j.topics[1].file = '../../../secret.md'; writeFileSync(join(home, 'module.json'), JSON.stringify(j)); writeFileSync(join(top, 'secret.md'), 'no'); assert.strictEqual(b.list()[0].topics[1].file, ''); assert.strictEqual(b.read(id, j.topics[1].id).lesson, ''); assert.throws(() => b.write(id, j.topics[1].id, 'x'), /no file/);
+  b.add(id, [{ title: 'Waves light', lesson: 'L' }]); assert.strictEqual(new Set(b.list()[0].topics.map(t => t.file)).size, 4); b.note(id, a, ' '); assert.ok(!existsSync(join(home, '01 Waves light.notes.md')));
+  const gone = b.drop(id, a); assert.deepStrictEqual(gone, [join(home, '01 Waves light.md')]); assert.ok(!JSON.parse(readFileSync(join(home, 'module.json'), 'utf8')).topics.some(t => t.id === a)); assert.deepStrictEqual(b.drop(id), [home]);
+  assert.ok(!readdirSync(home).some(f => f.endsWith('.tmp')));
+  // a folder of the same name that is not ours is never written into
+  mkdirSync(join(dir, 'brain', 'Art')); b.create({ name: 'Art', topics: ['x'].map(title => ({ title })) }); assert.ok(existsSync(join(dir, 'brain', 'Art 2', 'module.json'))); assert.deepStrictEqual(readdirSync(join(dir, 'brain', 'Art')), []);
+} finally { w.stop(); rmSync(top, { recursive: true, force: true }); }
+
+// ---- the Coder site
+const js = "x\n// c\nconst notes = [\n  ['Math','i','blue',['# It\\'s','Sets'],'M.4'],\n  // note\n  ['Empty','i','red',['Coming soon'],'M.6'],\n  ['AI & ML','i','red',['MLP',\n    'CNN'\n  ],'M.5 Applied AI'],\n];\nmore", C = readCourses(js);
+assert.deepStrictEqual(C.map(c => [c.key, c.name, c.school, c.chapters.length]), [['math-m-4', 'Math M.4', true, 1], ['ai-ml', 'AI & ML', false, 2]]); assert.deepStrictEqual(C[0].chapters[0], { title: 'Sets', part: "It's", path: 'math/sets', url: 'https://learnc0de.vercel.app/m4/math/sets' }); assert.throws(() => readCourses('no'), /course list/);
+assert.strictEqual(forBrain('![a](assets/x.png) [b](work.html#c) [d](https://e.f)'), '[a](https://learnc0de.vercel.app/assets/x.png) [b](https://learnc0de.vercel.app/work.html#c) [d](https://e.f)');
+const site = { 'shell.js': js, 'content/ai-ml/mlp.th.md': '---\ntitle: ไทย\n---\nก', 'content/ai-ml/mlp.md': 'en' }, c = createCoder(async u => { const t = site[u.slice(5)]; return { ok: t !== undefined, status: t === undefined ? 404 : 200, text: async () => t }; }, 'base/');
+assert.deepStrictEqual((await c.course('ai-ml', 'th')).topics.map(t => [t.title, t.lesson.slice(-1)]), [['ไทย', 'ก']]); assert.strictEqual((await c.course('ai-ml', 'en')).topics[0].title, 'MLP'); await assert.rejects(createCoder(async () => { throw new Error('x'); }).courses(), /Could not reach/);
+console.log('brain ok');

@@ -55,8 +55,9 @@ try {
   assert.strictEqual(await w.locator('.ctitle:visible').textContent(), 'Teach me about photosynthesis');
   // New chat is the start page again; the notes can be read and changed
   await w.click('#newChat'); assert.strictEqual(await w.locator('.ask:visible').count(), 1);
-  await w.click('#aiBtn'); await w.waitForSelector('#aiSet[open]'); await w.locator('#set-notes').evaluate(e => e.scrollIntoView()); assert.match(await w.inputValue('#notesSet [data-k="about"]'), /Likes short examples/); assert.match(await w.inputValue('#notesSet [data-k="here"]'), /light reactions/); await shot('notes');
-  await w.fill('#notesSet [data-k="here"]', 'My own note'); await w.keyboard.press('Escape'); await w.waitForTimeout(400); assert.strictEqual((await w.evaluate(() => bb.notes('f11e5c4a'))).here, 'My own note');
+  await w.click('#aiBtn'); await w.waitForSelector('#aiSet[open]'); await w.locator('#set-notes').evaluate(e => e.scrollIntoView()); assert.match(await w.inputValue('#notesSet [data-k="about"]'), /Likes short examples/); await shot('notes');
+  // the notes on each file are in the Brain
+  await w.click('#toBrain'); await w.waitForSelector('.pn1'); await w.click('.pn1 summary'); assert.match(await w.inputValue('.pn1 textarea'), /light reactions/); await w.fill('.pn1 textarea', 'My own note'); await w.click('#newChat'); await w.waitForTimeout(400); assert.strictEqual((await w.evaluate(() => bb.notes('f11e5c4a'))).here, 'My own note');
   // sections fold, and stay folded
   await w.click('#sideFold'); assert.ok(!await w.locator('#openList').isVisible() || await w.locator('#openList .none').count() === 1 && !await w.locator('#openList .none').isVisible()); await w.click('#sideFold');
 
@@ -88,8 +89,8 @@ try {
   await w.keyboard.press('Control+Tab'); await w.waitForSelector('.page canvas'); assert.ok(!await w.isVisible('#makeMain')); await th('KeyZ', 'ผ'); assert.strictEqual(await nLines(), 0); await th('KeyY', 'ั'); assert.strictEqual(await nLines(), 1); assert.strictEqual(await pages(), 2); await w.keyboard.press('Control+Tab'); await w.waitForSelector('#makeMain .pframe, #makeMain .frame');
   // + over the chat: a new chat with the same files. New chat: nothing
   await chat().locator('[data-a="new"]').click(); await w.waitForFunction(() => !window.__bb.nb.now.log.length && window.__bb.nb.now.on); assert.strictEqual((await state()).files.length, 2); await w.click('#newChat'); assert.strictEqual(await w.locator('.ask:visible').count(), 1); assert.strictEqual((await state()).files.length, 0);
-  // Settings lists the notes of what is open first, then the others
-  await w.click('#aiBtn'); await w.waitForSelector('#aiSet[open]'); assert.deepStrictEqual(await w.locator('#notesSet option').allTextContents(), ['Chats without a file', 'Biology chapter 4.pdf']); await w.keyboard.press('Escape');
+  // the Brain lists the notes of every file, newest first
+  await w.click('#act [data-v="brain"]'); await w.waitForSelector('.pn1'); assert.deepStrictEqual(await w.locator('.pname').allTextContents(), ['Biology chapter 4.pdf', 'Chats without a file']); await w.click('#act [data-v="files"]');
   // one history: the chat comes back with both files, and the one that was on
   await w.click('#act [data-v="hist"]'); await w.waitForFunction(() => document.querySelectorAll('.hrow').length === 3); assert.match(await w.locator('.hrow >> nth=0').textContent(), /Quiz me on page 1.*Biology chapter 4\.pdf, Plastic in the sea/); await shot('history'); await w.click('.hrow >> nth=0'); await w.waitForSelector('.pframe'); assert.strictEqual(await w.locator('.ctitle:visible').textContent(), 'Quiz me on page 1');
   await w.click('#items .item >> nth=0'); await w.waitForSelector('.page canvas'); await w.waitForTimeout(500); await app.close();

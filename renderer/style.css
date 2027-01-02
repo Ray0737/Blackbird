@@ -601,6 +601,46 @@ dialog.planpop textarea{margin:5px 0 16px;padding:10px 12px;border:0;border-radi
 .hrow:is(:hover,:focus-visible){background:var(--hover)}.hrow .i{color:var(--dim)}.hrow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hrow small{flex:none;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--mute)}
 .hist h2{margin-top:24px}.hist .none{margin-top:20px;padding:0}
 
+/* ---- Brain: modules, topics by how well you know them, lessons. Unexplored = an outline, Exploring = half, Review = red, Known = green */
+.cal.brain>*{max-width:720px}
+.bdot{display:inline-block;flex:none;width:9px;height:9px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--mute)}
+.bdot.exploring{background:linear-gradient(to top,#f9e2af 55%,transparent 55%);box-shadow:inset 0 0 0 1px #f9e2af}.bdot.review{background:var(--red);box-shadow:none}.bdot.known{background:var(--green);box-shadow:none}
+.bbar{flex-wrap:nowrap}.bbar>:is(.btn,.i){flex:none}.bbar>b,.bcr{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bbar>b{font-size:13px}.bcr{flex:0 1 auto;height:28px;margin:0 -6px;padding:0 6px;border:0;border-radius:7px;background:none;color:var(--dim);cursor:pointer}.bcr:is(:hover,:focus-visible){background:var(--hover);color:var(--fg)}
+.bsep{width:10px;height:10px;color:var(--mute)}
+.brain h2{margin:34px 0 6px;font-size:12px;line-height:1.3;color:var(--dim)}.bpage>h2:first-child{margin-top:0}.bsub{margin:0;font-size:12px;color:var(--dim)}.bpage .cdown+.btn{margin-top:18px}
+/* where to go on */
+.bgo{display:flex;align-items:center;gap:16px;width:100%;padding:16px 18px;border:1px solid var(--pick);border-radius:14px;background:none;text-align:left;cursor:pointer}.bgo:is(:hover,:focus-visible){background:var(--hover)}
+.bgo>span{flex:1;min-width:0;display:flex;flex-direction:column}.bgo .pt:not(small){font-size:20px;line-height:1.4;overflow-wrap:anywhere}.bgo small{font-size:12px;color:var(--dim)}.bgo .i{width:18px;height:18px;color:var(--dim)}
+.bmods{margin:0 -10px}.bmod{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,1.3fr) 104px;align-items:center;gap:16px;width:100%;min-height:40px;padding:8px 10px;border:0;border-radius:10px;background:none;text-align:left;cursor:pointer}.bmod:is(:hover,:focus-visible){background:var(--hover)}
+.bmod .pt{overflow-wrap:anywhere}.bmod small{font-size:12px;color:var(--dim);text-align:right;font-variant-numeric:tabular-nums}
+.bstrip{display:flex;flex-wrap:wrap;gap:3px}.cdown+.bstrip{margin-top:16px}.blegend{padding-left:0}
+.brow{display:flex;align-items:baseline;gap:12px;width:calc(100% + 20px);margin:0 -10px 2px;padding:8px 10px;border:0;border-radius:10px;background:none;text-align:left;cursor:pointer}.brow:is(:hover,:focus-visible){background:var(--hover)}
+.brow .pb,.bpick .pb{flex:1;min-width:0}.brow .pb small,.bpick .pb small{padding:0;line-height:1.5}.binfo{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0 12px;max-width:45%;font-size:12px;color:var(--dim)}.blist{margin-top:22px}.blist>h2:first-child{margin-top:0}
+.badd{display:flex;gap:8px;margin-top:10px}.cdown+.badd{margin-top:22px}.badd input{flex:1;min-width:0;height:36px;padding:0 12px;border:0;border-radius:8px;outline:0;background:var(--hover)}.badd input:is(:hover,:focus){background:var(--box)}.badd input::placeholder{color:var(--mute)}.badd .btn{height:36px}.badd+.bsub{margin-top:10px}
+.bpicks{margin:20px -10px 0}.bpicks h2{padding-left:10px}.bpick{padding:8px 10px;border-radius:10px;line-height:18px;cursor:pointer}.bpick:is(:hover,:focus-within){background:var(--hover)}.bpick:has(:checked) .pt{color:inherit;text-decoration:none}.bpick:not(:has(:checked)) .pb{opacity:.5}.bpick small.pt{color:var(--mute)!important}
+.bown{margin-top:16px}.bfoot{margin-top:22px}.bfoot .pn{margin-left:8px}
+/* the lesson: the chat's text, a little bigger and with more air */
+.blesson>h1{margin:0;font-size:26px;line-height:1.35;overflow-wrap:anywhere}.bsum{margin:4px 0 0;color:var(--dim)}.bstate{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:14px 0 0;font-size:12px;color:var(--dim)}
+.bagain{margin-top:20px;font-size:12px;color:var(--dim)}.bagain ul{margin:4px 0 0;padding-left:18px;color:var(--fg)}
+.lesson{margin-top:30px;font-size:14px;line-height:1.8}.lesson h2{margin:38px 0 10px;font-size:18px;color:var(--fg)}.lesson h3{margin:26px 0 8px;font-size:14px;color:var(--fg)}.lesson.ai table,.lesson.ai code{font-size:13px}.lesson>:last-child{margin-bottom:0}
+.lesson .math{font-family:"LINE Seed",system-ui,sans-serif;font-size:14px;white-space:pre-wrap;font-variant-numeric:tabular-nums}
+.call{--c:var(--mute);margin:0 0 17px;padding:2px 0 2px 16px;border-left:2px solid var(--c)}.call>span{font-size:12px;color:var(--c)}.call>:last-child{margin-bottom:0}
+.call.aha{--c:#f9e2af}.call.compare{--c:#8fb8e0}.call.tip{--c:var(--green)}.call.warn{--c:var(--red)}
+.more>summary{display:inline-block;padding:4px 0;color:var(--blue);cursor:pointer}.more>summary:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:3px}.more{margin:0 0 17px}.more>div{padding:10px 0 0 16px;border-left:2px solid var(--line2)}.more>div>:last-child{margin-bottom:0}
+.lesson .wnote{padding:14px 16px;border:1px dashed var(--line2);border-radius:10px;font-size:12px;color:var(--dim)}
+.gr{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px 22px;margin:0 0 20px}.gr dd{margin:0;font-size:13px;line-height:1.6;color:var(--dim)}
+.bfrom{margin-top:30px;color:var(--mute)}.bend{margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}.bend p{margin:0 0 12px;color:var(--dim)}.bend .row{flex-wrap:wrap}.bend .btn .pt{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.bwait{margin-top:40px;display:flex;flex-direction:column;align-items:flex-start;gap:12px}.bwait p{margin:0}.bwait .busy{font-size:13px}
+/* in the sidebar, and your notes beside the lesson */
+#brainSide{padding:0 8px 16px}#brainSide .tab{margin-bottom:1px}#brainSide .tab>.i{width:10px;height:10px;color:var(--mute)}.btab{padding-left:28px;height:28px}
+#brainNotes{margin-top:var(--top);display:flex;flex-direction:column;padding:8px 20px 14px}.bnotes{flex:1;width:100%;border:0;outline:0;resize:none;background:none;line-height:1.8}.bnotes::placeholder{color:var(--mute)}#brainNotes .nsaved{min-height:18px;text-align:right}
+/* the AI's progress notes */
+.prog{margin-top:12px}.pns{margin-top:10px}.pn1{margin:0 -10px 2px;border-radius:10px}.pn1 summary{display:flex;align-items:baseline;gap:12px;padding:8px 10px;border-radius:10px;cursor:pointer;list-style:none}.pn1 summary:is(:hover,:focus-visible){background:var(--hover)}
+.pn1 summary .i{align-self:center;width:10px;height:10px;color:var(--mute)}.pn1[open] summary .i{transform:rotate(90deg)}.pname{flex:0 1 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pn1 small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--mute)}.pn1[open] small{visibility:hidden}
+.pn1 textarea{display:block;width:calc(100% - 42px);margin:2px 10px 0 32px;padding:10px 12px;border:0;border-radius:8px;outline:0;resize:none;field-sizing:content;min-height:84px;max-height:40vh;background:var(--hover);font-size:12px;line-height:1.7}.pn1 .rbar{margin:6px 10px 10px 32px}
+.bcoder{max-height:50vh;overflow:auto}.bcoder .btn{margin-right:8px}
+@container (max-width:560px){.bmod{grid-template-columns:minmax(0,1fr) auto;gap:6px 14px}.bmod .bstrip{grid-row:2;grid-column:1/-1}.binfo{max-width:40%}}
+
 /* ---- the AI's notes, in Settings */
 .nh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px}.setmain .nh h3{margin:0;font-size:12px;color:var(--fg)}
 .nh .dd{min-width:0;max-width:75%;height:28px;margin-left:-8px;padding:0 8px;background:none}.nh .dd:is(:hover,[aria-expanded=true]){background:var(--hover)}.nh .dd>span{min-width:0;overflow:hidden;text-overflow:ellipsis}

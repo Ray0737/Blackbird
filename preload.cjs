@@ -27,6 +27,17 @@ contextBridge.exposeInMainWorld('bb', {
   addImage: (name, bytes) => call('addImage', name, bytes),
   openFile: rel => call('openFile', rel),
   showFile: rel => call('showFile', rel),
+  // the Brain: modules and lessons in the work folder's brain folder
+  brain: () => call('brain'), // the modules, or null when no folder is open
+  brainNew: m => call('brainNew', m),
+  brainAdd: (id, topics) => call('brainAdd', id, topics),
+  brainMark: (id, topic) => call('brainMark', id, topic),
+  brainRead: (id, tid) => call('brainRead', id, tid), // { lesson, notes, rel }
+  brainWrite: (id, tid, text) => call('brainWrite', id, tid, text),
+  brainNote: (id, tid, text) => call('brainNote', id, tid, text),
+  brainDrop: (id, tid) => call('brainDrop', id, tid),
+  coder: () => call('coder'), // the courses on the Coder site
+  coderAdd: (key, lang) => call('coderAdd', key, lang),
   rules: () => call('rules'),
   setRules: t => call('setRules', t),
   onWork: f => ipcRenderer.on('bb:workChanged', (e, ids) => f(ids)),
@@ -47,7 +58,7 @@ contextBridge.exposeInMainWorld('bb', {
   sets: () => call('sets'), // quizzes and flashcards
   saveSets: list => call('saveSets', list),
   notes: key => call('notes', key), // the AI's notes: { about, here }
-  noteList: () => call('noteList'), // [{ key, name }]
+  noteList: () => call('noteList'), // [{ key, name, text, at }]
   setNotes: (key, text) => call('setNotes', key, text), // key = 'about' or a chat's key
   weak: (add, drop) => call('weak', add, drop),
   onNotes: f => ipcRenderer.on('bb:notes', (e, key) => f(key)),

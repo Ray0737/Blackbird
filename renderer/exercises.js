@@ -8,16 +8,16 @@ const ICO = { quiz: 'exam', cards: 'cards' };
 const day = at => new Date(at).toLocaleDateString(document.documentElement.lang === 'th' ? 'th-TH' : 'en-GB', { day: 'numeric', month: 'short' });
 const count = s => s.type === 'quiz' ? `${s.items.length} question${s.items.length === 1 ? '' : 's'}` : `${s.items.length} card${s.items.length === 1 ? '' : 's'}`;
 
-// openSource(src, page): show the PDF page a question came from. onDone(set, text): tell the set's chat how it went
+// openSource(src, page): show the PDF page a question came from. onDone(set, text, { right, total, missed }): a quiz is finished; text tells its chat how it went
 export function createExercises({ main, openSource, onDone = () => {} }) {
   const sets = []; let on = false, playing = null; // playing = the player's own close, while one is open here
   const ready = bb.sets().then(l => { sets.push(...readSets(l)); paint(); drawAll(); });
   const save = () => bb.saveSets(sets), get = id => sets.find(s => s.id === id);
   const inChat = new Set(); // the cards drawn in chats: { el, id, title }
 
-  async function make(type, args, from, src) {
+  async function make(type, args, from, src, topic) { // topic = { m, t } of the Brain: its quiz says how well you know it
     await ready; const s = makeSet(type, args ?? {}, { id: crypto.randomUUID().slice(0, 8), from, src, now: Date.now() });
-    sets.push(s); await save(); paint(); return s;
+    if (topic) s.topic = topic; sets.push(s); await save(); paint(); return s;
   }
 
   // ---- the player: one question or card at a time in el. list = [{ set, card }] for cards; close() goes back
@@ -65,7 +65,7 @@ export function createExercises({ main, openSource, onDone = () => {} }) {
       if (quiz) {
         set.runs.push({ at: now, right, total }); set.runs = set.runs.slice(-50);
         if (missed.length) { addMissed(sets, set, missed, now); bb.weak(missed.map(q => topic(set.title, q.q)), []); }
-        save(); onDone(set, `The user just took your quiz "${set.title}": ${right} of ${total} right.${missed.length ? ' They missed: ' + missed.map(q => q.q.slice(0, 160)).join(' | ') : ''}`);
+        save(); onDone(set, `The user just took your quiz "${set.title}": ${right} of ${total} right.${missed.length ? ' They missed: ' + missed.map(q => q.q.slice(0, 160)).join(' | ') : ''}`, { right, total, missed: missed.map(q => q.q) });
       }
       box.innerHTML = `<div class="pend"><h2>${quiz ? `${right} of ${total} right` : 'All done'}</h2><p>${quiz ? missed.length ? 'What you missed is now in Missed questions, and comes back soon.' : 'Nothing missed.' : missed.length ? `${missed.length} forgotten, they come back sooner.` : 'You knew every one.'}</p>
         <div class="row">${quiz ? '<button type="button" class="btn" data-p="again">Try again</button>' : ''}<button type="button" class="btn primary" data-p="close">Done</button></div></div>`;

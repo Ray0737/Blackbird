@@ -1,0 +1,73 @@
+// The Brain's rules: no page and no files, so check/brain.check.mjs can run them alone.
+// A module is a folder in the work folder's brain/ with a module.json: { v, id, name, at, lang, src: { key, name } | null (its PDF), coder (its course on the Coder site) | null, topics }.
+// A topic is { id, title, about, part, file (its lesson, a Markdown file), url?, seen, known, due, step, runs: [{ at, right, total }], again: [questions missed last] }.
+export const PASS = 0.8, LEAST = 3; // only a quiz with this share right, and at least this many questions, makes a topic Known
+const DAY = 864e5, BACK = [3, 7, 14, 30, 60]; // days until a Known topic is asked again, longer each time it is passed when due
+export const STATES = { new: 'Unexplored', exploring: 'Exploring', review: 'Review', known: 'Known' };
+
+const words = (v, most) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
+const when = v => Number.isFinite(v) && v > 0 ? v : null;
+export const ID = /^[0-9a-f]{32}$/, TID = /^[\w-]{1,40}$/;
+const plain = s => words(s, 200).toLowerCase();
+const run = r => r && Number.isInteger(r.right) && Number.isInteger(r.total) && r.total > 0 && r.right >= 0 && r.right <= r.total ? { at: +r.at || 0, right: r.right, total: r.total } : null;
+
+// module.json is the user's own file: whatever is in it comes out as a whole topic, or null
+export function readTopic(t) {
+  if (!t || typeof t !== 'object' || !TID.test(t.id) || !words(t.title, 120)) return null;
+  return { id: t.id, title: words(t.title, 120), about: words(t.about, 300), part: words(t.part, 80), file: typeof t.file === 'string' ? t.file : '', ...(/^https:\/\//.test(t.url) ? { url: words(t.url, 300) } : {}),
+    seen: when(t.seen), known: when(t.known), due: when(t.due), step: Math.min(BACK.length - 1, Math.max(0, Math.trunc(+t.step) || 0)), runs: (Array.isArray(t.runs) ? t.runs : []).map(run).filter(Boolean).slice(-30), again: (Array.isArray(t.again) ? t.again : []).filter(s => typeof s === 'string').map(s => words(s, 300)).slice(0, 20) };
+}
+export function readModule(m) {
+  if (!m || typeof m !== 'object' || !ID.test(m.id) || !words(m.name, 80) || !Array.isArray(m.topics)) return null;
+  const ids = new Set(), topics = m.topics.map(readTopic).filter(t => t && !ids.has(t.id) && ids.add(t.id));
+  return { v: 1, id: m.id, name: words(m.name, 80), at: +m.at || 0, lang: m.lang === 'th' ? 'th' : 'en', src: m.src && /^[0-9a-f]{8,64}$/i.test(m.src.key) ? { key: m.src.key, name: words(m.src.name, 300) } : null, coder: m.coder ? words(m.coder, 80) : null, topics };
+}
+
+// the topics the AI suggests, or a list typed by hand: new ones only. A wrong value throws words the AI can act on
+export function checkTopics(list, have = []) {
+  if (!Array.isArray(list) || !list.length || list.length > 40) throw new Error('topics must be a list of 1 to 40');
+  const was = new Set(have.map(t => plain(t.title))), out = [];
+  list.forEach((x, i) => {
+    const title = words(typeof x === 'string' ? x : x?.title, 120); if (!title) throw new Error(`topic ${i + 1}: title is missing`);
+    if (was.has(plain(title))) return; was.add(plain(title)); out.push({ title, about: words(x?.about, 300), part: words(x?.part, 80) });
+  });
+  if (!out.length) throw new Error('The module already has all of these topics');
+  return out;
+}
+
+export const stateOf = (t, now) => t.known ? t.due && t.due <= now ? 'review' : 'known' : t.seen || t.runs.length ? 'exploring' : 'new';
+// a quiz on the topic is done. Passed = Known, and it comes back later; what was missed brings it back sooner. Not passed = Exploring again, and due now
+export function score(t, { right, total, missed = [] }, now) {
+  const runs = [...t.runs, { at: now, right, total }].slice(-30), again = missed.map(s => words(s, 300)).slice(0, 20), next = { ...t, seen: t.seen ?? now, runs, again };
+  if (total < LEAST) return { ...next, ...(again.length ? { due: now } : {}) }; // too short to say anything about the whole topic
+  if (right / total < PASS) return { ...next, known: null, step: 0, due: now };
+  const step = !t.known ? 0 : t.due && t.due <= now ? Math.min(t.step + 1, BACK.length - 1) : t.step; // passing it twice in a row does not push it away
+  return { ...next, known: now, step, due: now + (again.length ? 1 : BACK[step]) * DAY };
+}
+export const startOver = t => ({ ...t, seen: null, known: null, due: null, step: 0, runs: [], again: [] });
+
+export const tally = (m, now) => { const n = { new: 0, exploring: 0, review: 0, known: 0 }; for (const t of m.topics) n[stateOf(t, now)]++; return n; };
+// what to study now: [{ m, t }], the longest overdue first
+export const reviewOf = (mods, now) => mods.flatMap(m => m.topics.filter(t => t.due && t.due <= now).map(t => ({ m, t }))).sort((a, b) => a.t.due - b.t.due);
+// where to go on: the topic open last unless it is Known by now, then one being explored, then the next new one, in the module used last
+export function nextOf(mods, last, now) {
+  const m = mods.find(m => m.id === last?.m), all = m ? [m, ...mods.filter(x => x !== m)] : mods, open = m?.topics.find(t => t.id === last.t);
+  if (open && stateOf(open, now) !== 'known') return { m, t: open };
+  for (const s of ['exploring', 'new']) for (const x of all) { const i = Math.max(0, x === m && open ? x.topics.indexOf(open) : 0), t = [...x.topics.slice(i), ...x.topics.slice(0, i)].find(t => stateOf(t, now) === s); if (t) return { m: x, t }; }
+  return null;
+}
+// what the AI may know of a module: its topics and how well the user knows each
+export const infoOf = (m, now) => ({ module: m.name, ...(m.src ? { pdf: m.src.name } : {}), topics: m.topics.map(t => ({ title: t.title, ...(t.part ? { part: t.part } : {}), state: STATES[stateOf(t, now)], ...(t.runs.length ? { lastQuiz: `${t.runs.at(-1).right} of ${t.runs.at(-1).total}` } : {}), ...(t.again.length ? { missed: t.again } : {}) })) });
+
+// a lesson file: the part between --- lines on top, then the words
+export function readLesson(text) {
+  const s = String(text ?? '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'), f = s.match(/^---\n([\s\S]*?)\n---(?:\n|$)/), meta = {};
+  if (f) for (const l of f[1].split('\n')) { const i = l.indexOf(':'); if (i > 0) meta[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
+  return { title: words(meta.title, 120), summary: words(meta.summary, 400), body: f ? s.slice(f[0].length).trim() : s.trim() };
+}
+export const LESSON_MAX = 60000;
+export function makeLesson(title, { summary, text }) {
+  const body = String(text ?? '').replace(/\r\n/g, '\n').trim(); if (body.length < 200) throw new Error('text is too short for a lesson');
+  if (body.length > LESSON_MAX) throw new Error(`text can be at most ${LESSON_MAX} characters`); if (!/^## /m.test(body)) throw new Error('text needs ## headings');
+  return `---\ntitle: ${words(title, 120)}\nsummary: ${words(summary, 400)}\n---\n\n${readLesson(body).body}\n`;
+}

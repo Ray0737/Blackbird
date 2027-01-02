@@ -12,6 +12,7 @@
     "ui": "node check/ui.mjs",
     "ui:make": "node check/make-ui.mjs",
     "ui:study": "node check/study-ui.mjs",
+    "ui:brain": "node check/brain-ui.mjs",
     "dist": "electron-builder --win nsis --publish never"
   },
   "dependencies": {

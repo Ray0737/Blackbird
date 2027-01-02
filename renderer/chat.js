@@ -20,7 +20,8 @@ const NICE = { doc_info: 'Looked at the document', page_text: 'Read page', page_
   list_plans: 'Looked at your plans', add_plan: 'Added a plan', edit_plan: 'Changed a plan', delete_plan: 'Deleted a plan',
   design_info: 'Looked at the design', add_page: 'Added page', edit_page: 'Changed page', delete_page: 'Removed page', move_page: 'Moved page', set_design: 'Changed the design',
   list_images: 'Looked for images', see_image: 'Looked at an image', find_files: 'Looked for files', read_file: 'Read a file', export_design: 'Saved the files',
-  make_quiz: 'Made a quiz', make_cards: 'Made flashcards', save_notes: 'Updated its notes' };
+  make_quiz: 'Made a quiz', make_cards: 'Made flashcards', save_notes: 'Updated its notes',
+  brain_info: 'Looked at your Brain', read_topic: 'Read the lesson', write_lesson: 'Wrote the lesson', suggest_topics: 'Suggested topics' };
 const stepText = (name, a = {}) => {
   const n = name.replace(/^(mcp__doc__|bb_)/, ''), base = NICE[n] || n;
   if (['new_design', 'use_file'].includes(n) && a.name) return `${base}: ${String(a.name).slice(0, 40)}`;
@@ -173,7 +174,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
       block.src += (block.src ? '\n\n' : '') + it.text; block.innerHTML = md(block.src) + `<button type="button" class="btn ghost sq copy" title="Copy" aria-label="Copy">${icon('copy')}</button>`;
     } else if (it.kind === 'set') { did = true; drawSet(put('set', ''), it); block = steps = null;
     } else if (it.kind === 'tool') {
-      if (/write_line|edit_line|delete_line|draw$|new_design|set_design|(add|edit|delete|move)_page/.test(it.name)) did = true;
+      if (/write_lesson|suggest_topics|write_line|edit_line|delete_line|draw$|new_design|set_design|(add|edit|delete|move)_page/.test(it.name)) did = true;
       if (!steps) { steps = put('steps', '<details><summary></summary><ul></ul></details>'); steps.n = 0; block = null; }
       steps.querySelector('ul').insertAdjacentHTML('beforeend', `<li data-id="${esc(it.id)}">${icon('check')}${esc(stepText(it.name, it.input))}</li>`);
       steps.querySelector('summary').innerHTML = `${icon('next')}${++steps.n} step${steps.n > 1 ? 's' : ''}`;

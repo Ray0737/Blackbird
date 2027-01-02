@@ -22,6 +22,19 @@ Make is no longer a tab. This replaces what older notes below say about Files, M
 - **Saves** wait 300 ms; `pagehide` writes what is still waiting.
 - **Not done:** a run with a real model, Windows, and letting the AI open a PDF from the work folder by itself.
 
+## Brain (2027-01-02, on a branch, no version bump)
+
+Ray asked for a second brain in its own tab, in the style of his Coder site (Ray0737/coder), where he chooses what goes in.
+
+- **Files**: `brain/<module>/module.json` (the topics with their state), `NN Title.md` (the lesson) and `NN Title.notes.md` (his own notes) in the work folder. `src/brain.js` is the only writer and every path goes through `work.pathOf`. A `.md` he puts in a module's folder becomes a topic. Removing a module or topic moves files to the recycle bin.
+- **States** (`renderer/brain-rules.js`, pure): Unexplored, Exploring (opened), Known (a quiz of 3 or more questions with 80% right), Review (3, 7, 14, 30, 60 days after that). Reading never makes a topic Known, and the AI has no tool that does.
+- **Screen**: `renderer/brain.js`. `brain.wide` = the home page, with no chat. Its chats are a second notebook, `BN` in app.js, saved in `chats/` with `brain: { m, t }`; `brainTool` runs their tools. `suggest_topics` writes nothing until he presses Make the module.
+- **Prompt and tools**: `BRAIN_PROMPT` (main.js) and `BRAIN_TOOLS` (src/mcp.js). Notebook chats have only `brain_info`, so the tutor there knows what he knows.
+- **Lessons** (`renderer/lesson.js`): Coder's Markdown, with its callouts, folds and math. Interactive diagrams show a link to the site instead.
+- **Coder chapters** (`src/coder.js`): `shell.js` is read as text, never run. `BB_CODER` points it at another address in the checks.
+- **Progress notes** moved here from Settings (`createProgress` in `notes.js`); About you stays in Settings.
+- **Not done:** a run with a real model, Windows, and the interactive diagrams. The chapter list was fetched from GitHub with Node, not through the app's own `net.fetch`.
+
 ## Where things are
 
 - **Repo:** https://github.com/Ray0737/Blackbird. Local branch `master`; push with `git push origin HEAD:main`.
@@ -61,7 +74,7 @@ The layout is Claude desktop style (since 2027-01-01; older notes below describe
 - **Prompts** (main.js): tools `make_quiz` and `make_cards` check every value in `study.js`, and answer with an error the AI can fix.
 - **After an explanation** chat.js shows the `next()` links (a reply of 160+ characters with nothing written or made).
 - **Quiz result**: goes to the AI with the next message, unseen (`c.note`, `NB.tell`). Missed questions go to the set `missed` and to "## Weak topics" in the notes; knowing a missed card twice takes its topic out again.
-- **Notes**: shown in Settings, AI notes (`renderer/notes.js`), with a list of every PDF, design and chat that has some. `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). They are put in the system prompt on every turn, so there is no tool to read them.
+- **Notes**: about you in Settings, AI notes; the ones on each PDF, design, chat and module in Brain (`renderer/notes.js`). `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). They are put in the system prompt on every turn, so there is no tool to read them.
 - **Designs**: `set_design` takes `format` (only with no pages), `preset` and `save_as`. By hand: `o.hand`.
 - **Timer**: the page counts, main.js holds the alarm and watches for you leaving (`powerMonitor` idle time, or the window not in front). Settings in `bb-timer`.
 - **Delete my data**: `wipeData` in backup.js. A new data file is deleted only if it is listed there.
@@ -167,7 +180,8 @@ Second activity button (between Files and Hand). Slides 1920Ã—1080, poster 1240Ã
 
 - `npm run ui:make -- <shots dir>`: Make end to end, no AI, with a throwaway folder.
 - `npm run ui:study -- <shots dir>`: tutor, Exercises, Timer, History, notes, Delete my data (Linux and macOS).
-- `npm run check`: 14 unit checks (agent.check needs Windows), each prints `ok` (`hand.check.mjs` prints several lines).
+- `npm run ui:brain -- <shots dir>`: the Brain end to end (Linux and macOS). `SHOT_SCALE=2` makes sharp pictures.
+- `npm run check`: 16 unit checks (agent.check needs Windows), each prints `ok` (`hand.check.mjs` prints several lines).
 - `npm run ui -- <shots dir>`: Playwright Electron run with a throwaway `BB_DATA` folder. It is sometimes flaky ("box select missed"); rerun it once.
 - `cd cli && npm run check` prints `blackbird-cli ok`.
 - Real AI test: `claude -p "<task>" --strict-mcp-config --mcp-config <cfg.json> --tools "" --allowedTools mcp__blackbird --model sonnet`, with a config that runs `node cli/blackbird-cli.mjs mcp`. Make test PDFs with pdf-lib in a temp folder. An image-only "scan" is a `pdfImage` PNG embedded in a new PDF.

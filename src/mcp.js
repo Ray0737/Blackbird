@@ -53,6 +53,15 @@ const CHAT_TOOLS = [
     inputSchema: obj({ name: { type: 'string', description: 'A short name' }, format: { type: 'string', enum: ['slides', 'poster', 'post', 'story'], description: 'slides 16:9, poster A4, post square, story tall' } }, ['name', 'format']) },
   { name: 'use_file', description: 'When this chat has more than one PDF, or more than one design: pick the one the PDF tools or the design tools work on, by its name.', inputSchema: obj({ name: { type: 'string' } }, ['name']) },
 ];
+// the Brain (renderer/brain.js): its tutor reads and writes the lessons; the user picks the topics
+const BRAIN_INFO = { name: 'brain_info', description: 'The modules in the user\'s Brain: every topic and how well they know it (Unexplored, Exploring, Review, Known), their last quiz and what they missed. In the Brain tab: the module on screen.', inputSchema: obj({}) };
+export const BRAIN_TOOLS = pdf => [
+  BRAIN_INFO,
+  { name: 'suggest_topics', description: 'Suggest topics for the module on screen. The user ticks the ones they want in Blackbird; nothing is added before that. Topics it already has are left out.', inputSchema: obj({ topics: { type: 'array', items: { type: 'object', properties: { title: { type: 'string', description: 'A few words, in the language of the module' }, about: { type: 'string', description: 'One line: what it covers' }, part: { type: 'string', description: 'The group it belongs to' } }, required: ['title'] } } }, ['topics']) },
+  { name: 'read_topic', description: 'A topic\'s lesson, the user\'s own notes on it, and what they missed in its last quiz. The topic on screen when no title is given.', inputSchema: obj({ title: { type: 'string', description: 'A topic of this module, as brain_info names it' } }) },
+  { name: 'write_lesson', description: 'Write the whole lesson of the topic on screen, as Markdown. It replaces the lesson that is there; the user\'s own notes are kept apart and stay.', inputSchema: obj({ summary: { type: 'string', description: 'One sentence that goes under the title' }, text: { type: 'string', description: 'The lesson, from the first box to the recap, without the title' } }, ['summary', 'text']) },
+  ...(pdf ? TOOLS.filter(t => ['doc_info', 'page_text', 'page_image'].includes(t.name)) : []), ...FILE_TOOLS, ...STUDY_TOOLS, NOTE_TOOL,
+];
 // a design: the AI lays out free pages from elements (renderer/make-free.js checks every value)
 const FIELDS = { type: 'object', description: 'Fixed-layout pages only: the layout\'s fields (design_info: layouts); items is a list for layouts that take one.' };
 const LOOK = { type: 'object', description: 'Fixed-layout pages only: align center|left, place middle|top|bottom, bg paper|back1 to back5|ink|accent, flip true, size 0.7 to 1.5.',
@@ -82,7 +91,7 @@ export const DESIGN_TOOLS = [
   { name: 'export_design', description: 'Write the design to the work folder\'s output folder as a PDF, or as one PNG per page. Only when the user asks for the files.', inputSchema: obj({ type: { type: 'string', enum: ['pdf', 'png'] } }, ['type']) },
 ];
 // a chat in Notebook: the design tools are always there, since a design can start in the middle of a turn; the PDF tools only with a PDF, which the user opens
-export const chatTools = pdf => [...(pdf ? TOOLS.slice(0, TOOLS.indexOf(FILE_TOOLS[0])) : []), ...CHAT_TOOLS, ...DESIGN_TOOLS, ...FILE_TOOLS, ...STUDY_TOOLS, NOTE_TOOL];
+export const chatTools = pdf => [...(pdf ? TOOLS.slice(0, TOOLS.indexOf(FILE_TOOLS[0])) : []), ...CHAT_TOOLS, ...DESIGN_TOOLS, ...FILE_TOOLS, ...STUDY_TOOLS, BRAIN_INFO, NOTE_TOOL];
 // Calendar: the user's plans (renderer/plans.js checks every value)
 const PLAN = { title: { type: 'string', description: 'Short name, in the user\'s language' }, date: { type: 'string', description: 'YYYY-MM-DD, common era' }, time: { type: 'string', description: 'HH:MM in 24 hours; empty = all day' }, note: { type: 'string', description: 'Anything worth keeping: place, what to bring' }, yearly: { type: 'boolean', description: 'Comes back every year, like a birthday' }, kind: { type: 'string', enum: ['admission', 'competition', 'school', 'other'], description: 'Its colour. admission = applying to a university and the tests for it (SAT, IELTS, TCAS); competition = contests and hackathons; school = lessons, homework and school exams; other = the rest' }, tasks: { type: 'array', description: 'Its checklist, in order. Replaces the whole list: to tick or add one, send every task again', items: { type: 'object', properties: { text: { type: 'string' }, done: { type: 'boolean' } }, required: ['text'] } } };
 export const PLAN_TOOLS = [
@@ -92,7 +101,7 @@ export const PLAN_TOOLS = [
   { name: 'delete_plan', description: 'Delete a plan. Only when the user asks for it.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
   ...FILE_TOOLS, NOTE_TOOL,
 ];
-const NAMES = new Set([...TOOLS, ...CHAT_TOOLS, ...DESIGN_TOOLS, ...PLAN_TOOLS].map(t => t.name));
+const NAMES = new Set([...TOOLS, ...CHAT_TOOLS, ...DESIGN_TOOLS, ...PLAN_TOOLS, ...BRAIN_TOOLS(true)].map(t => t.name));
 
 const ok = (id, result) => ({ jsonrpc: '2.0', id, result });
 const fail = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });

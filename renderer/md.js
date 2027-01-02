@@ -1,7 +1,7 @@
 // Markdown for chat replies: paragraphs, line breaks, headings, nested and numbered lists, [ ] tasks, tables, > quotes, --- lines,
 // ``` code, **bold**, *italic*, ~~struck~~, `code` and web links.
 // Everything is escaped, and only http(s) addresses become links (chat.js opens them in the browser), so a reply can never inject HTML or a script.
-const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const link = (url, label) => `<a href="${esc(url)}" title="${esc(url)}">${label}</a>`;
 function inline(s) {
   const held = [], hold = h => `\0${held.push(h) - 1}\0`; // finished pieces wait here, so * or _ inside code and addresses stays as written
@@ -22,7 +22,8 @@ const pad = l => l.match(/^\s*/)[0].length;
 const cells = l => l.trim().replace(/^\||(?<!\\)\|$/g, '').replace(/`[^`]*`/g, c => c.replace(/(?<!\\)\|/g, '\\|')).split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'));
 const cell = c => c.split(/<br\s*\/?>/i).map(inline).join('<br>'); // the only tag models use, for a second line in a cell
 
-function blocks(lines, deep = 0) {
+// x = what a lesson adds (lesson.js): fence(language, lines) and quote(lines, draw) give their own HTML, or null for the usual
+function blocks(lines, deep = 0, x = null) {
   const out = []; let para = [];
   const flush = () => { if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; };
   for (let i = 0; i < lines.length; i++) {
@@ -30,7 +31,7 @@ function blocks(lines, deep = 0) {
     if (f) {
       flush(); const code = [], n = pad(l);
       while (++i < lines.length && !lines[i].trim().startsWith(f[1])) code.push(lines[i].slice(Math.min(n, pad(lines[i]))));
-      out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+      out.push(x?.fence(l.trim().slice(f[1].length).trim().toLowerCase(), code) ?? `<pre><code>${esc(code.join('\n'))}</code></pre>`);
     } else if (!l.trim()) flush();
     else if (HR.test(l)) { flush(); out.push('<hr>'); }
     else if (h) { flush(); const n = Math.min(3, h[1].length); out.push(`<h${n}>${inline(h[2])}</h${n}>`); }
@@ -41,7 +42,8 @@ function blocks(lines, deep = 0) {
       out.push(`<div class="tw"><table><thead>${row(head, 'th')}</thead><tbody>${rows.map(r => row(r, 'td')).join('')}</tbody></table></div>`);
     } else if (QUOTE.test(l) && deep < 20) {
       flush(); const q = [l]; while (QUOTE.test(lines[i + 1] ?? '')) q.push(lines[++i]);
-      out.push(`<blockquote>${blocks(q.map(x => x.replace(QUOTE, '')), deep + 1)}</blockquote>`);
+      const inner = q.map(s => s.replace(QUOTE, '')), draw = ls => blocks(ls, deep + 1, x);
+      out.push(x?.quote(inner, draw) ?? `<blockquote>${draw(inner)}</blockquote>`);
     } else if (it && deep < 20) {
       // one list: items of the same kind at this depth; what is indented more belongs to the item above it, also after an empty line
       flush(); const n = it[1].length, ol = /\d/.test(it[2]), items = []; let first = it[2].slice(0, -1);
@@ -54,7 +56,7 @@ function blocks(lines, deep = 0) {
       i--;
       out.push(`<${ol ? `ol${first !== '1' ? ` start="${+first}"` : ''}` : 'ul'}>${items.map(([t, ...more]) => {
         const k = t.match(/^\[([ xX])\]\s+(.*)/), by = Math.min(...more.filter(x => x.trim()).map(pad));
-        const html = blocks([k ? k[2] : t, ...more.map(x => x.slice(by))], deep + 1).replace(/^<p>(.*?)<\/p>/s, '$1');
+        const html = blocks([k ? k[2] : t, ...more.map(l => l.slice(by))], deep + 1, x).replace(/^<p>(.*?)<\/p>/s, '$1');
         return `<li${k ? ` class="tk${k[1] === ' ' ? '' : ' on'}"` : ''}>${html}</li>`;
       }).join('')}</${ol ? 'ol' : 'ul'}>`);
     } else para.push(l);
@@ -62,4 +64,4 @@ function blocks(lines, deep = 0) {
   flush();
   return out.join('');
 }
-export const md = src => blocks(String(src).replace(/\r|\0/g, '').replace(/\t/g, '    ').split('\n'));
+export const md = (src, x) => { if (x) x.inline = inline; return blocks(String(src).replace(/\r|\0/g, '').replace(/\t/g, '    ').split('\n'), 0, x ?? null); };
