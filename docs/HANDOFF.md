@@ -40,7 +40,7 @@ The layout is Claude desktop style (since 2027-01-01; older notes below describe
 - **Layouts** (`shape()` in app.js): `body.solo` = a chat with the whole window (Files with no PDF, Make with no design or one with no pages); `body.wide` = a view with no chat (Exercises, Timer, History). A chat made with `home` shows its start page while it is empty and solo.
 - **Files with no PDF** is `renderer/tutor.js`, chats kept under `TUTOR_KEY`. Every start is a new chat; old ones are in its history and in History.
 - **Prompts** (main.js): `TEACH` is shared by `TUTOR_PROMPT` and `PDF_PROMPT`. Tools `make_quiz` and `make_cards` check every value in `study.js`, and answer with an error the AI can fix.
-- **After an explanation** chat.js shows the `next()` buttons (a reply of 160+ characters with nothing written or made).
+- **After an explanation** chat.js shows the `next()` links (a reply of 160+ characters with nothing written or made).
 - **Quiz result**: goes to the AI with the next message, unseen (`t.note`, `tutor.tell`). Missed questions go to the set `missed` and to "## Weak topics" in the notes; knowing a missed card twice takes its topic out again.
 - **Notes**: shown in Settings, AI notes (`renderer/notes.js`), with a list of every PDF, design and chat that has some. `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). They are put in the system prompt on every turn, so there is no tool to read them.
 - **Make**: the first message creates a design and goes on in its own chat (`lobby` in make.js). `set_design` takes `format` (only with no pages), `preset` and `save_as`. By hand: `o.hand`.

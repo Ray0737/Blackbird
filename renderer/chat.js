@@ -155,9 +155,9 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   }
   btn.onclick = go;
   const say = (text, p = []) => { if (busy) return false; ta.value = text; pics = p; paintPics(); go(); return true; };
-  // after an explanation (words, and nothing written or made): what to do next, as buttons under it
+  // after an explanation (words, and nothing written or made): what to do next, as links under it
   let said = 0, did = false;
-  const offer = () => { log.querySelector('.next')?.remove(); if (!next || did || said < 160) return; const d = put('next', next().map(([t], i) => `<button type="button" class="btn sm" data-n="${i}">${esc(t)}</button>`).join('')); d.onclick = e => { const n = e.target.closest('[data-n]')?.dataset.n; if (n) say(next()[n][1]); }; };
+  const offer = () => { log.querySelector('.next')?.remove(); if (!next || did || said < 160) return; const d = put('next', next().map(([t], i) => `<button type="button" class="link" data-n="${i}">${esc(t)}</button>`).join('')); d.onclick = e => { const n = e.target.closest('[data-n]')?.dataset.n; if (n) say(next()[n][1]); }; };
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } });
   el.querySelectorAll('select[data-k]').forEach(s => s.onchange = () => { localStorage.setItem(s.dataset.k, s.value); if (s === aiSel) effortBtn().hidden = !s.value.startsWith('claude:'); });
   fill();
