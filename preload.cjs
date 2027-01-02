@@ -27,6 +27,20 @@ contextBridge.exposeInMainWorld('bb', {
   addImage: (name, bytes) => call('addImage', name, bytes),
   openFile: rel => call('openFile', rel),
   showFile: rel => call('showFile', rel),
+  // the Brain: modules and lessons in the work folder's brain folder
+  brain: () => call('brain'), // the modules, or null when no folder is open
+  brainNew: m => call('brainNew', m),
+  brainAdd: (id, topics, up) => call('brainAdd', id, topics, up),
+  brainHome: () => call('brainHome'), brainUse: () => call('brainUse'), brainPick: () => call('brainPick'),
+  ctx: () => call('ctx'), // { ok, handoff: { working, decided, next, rest, by, at }, now: [lines], list: [{ key, name, file, kind, topics, by, text, at }] }
+  setHandoff: parts => call('setHandoff', parts), ctxTopics: (key, topics, f) => call('ctxTopics', key, topics, f), ctxDrop: key => call('ctxDrop', key),
+  ctxAdd: () => call('ctxAdd'), // the user picks files -> { added: [key], failed: [words] }
+  brainMark: (id, topic) => call('brainMark', id, topic),
+  brainLink: (id, tid, links) => call('brainLink', id, tid, links),
+  brainRead: (id, tid) => call('brainRead', id, tid), // { lesson, notes, rel }
+  brainWrite: (id, tid, text) => call('brainWrite', id, tid, text),
+  brainNote: (id, tid, text) => call('brainNote', id, tid, text),
+  brainDrop: (id, tid) => call('brainDrop', id, tid),
   rules: () => call('rules'),
   setRules: t => call('setRules', t),
   onWork: f => ipcRenderer.on('bb:workChanged', (e, ids) => f(ids)),
@@ -47,7 +61,6 @@ contextBridge.exposeInMainWorld('bb', {
   sets: () => call('sets'), // quizzes and flashcards
   saveSets: list => call('saveSets', list),
   notes: key => call('notes', key), // the AI's notes: { about, here }
-  noteList: () => call('noteList'), // [{ key, name }]
   setNotes: (key, text) => call('setNotes', key, text), // key = 'about' or a chat's key
   weak: (add, drop) => call('weak', add, drop),
   onNotes: f => ipcRenderer.on('bb:notes', (e, key) => f(key)),

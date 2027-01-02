@@ -8,11 +8,11 @@ import { createMaker, DEFAULT_RULES } from './make.js';
 import { createPlanner } from './calendar.js';
 import { PLAN_KEY } from './plans.js';
 import { createNotebook } from './notebook.js';
+import { createBrainView } from './brain.js';
 import { createExercises } from './exercises.js';
 import { createTimer } from './timer.js';
 import { createHistory } from './history.js';
 import { createNotes } from './notes.js';
-import { TUTOR_KEY } from './study.js';
 import { ask, dropdown, exportPop, foldBtn, icon, keyOf, mentionIn, paintFolds, shapeLines, toast, toggleDir, treeHTML } from './ui.js';
 import { pageList } from './make-layouts.js';
 
@@ -146,7 +146,7 @@ $('uUndo').onclick = () => { select(null); cur()?.doc.undo(); };
 $('uRedo').onclick = () => { select(null); cur()?.doc.redo(); };
 // the last layout (the chat, its files, view, right panel), reopened at the next start. A chat with no words yet is only its files
 let restored = false;
-const flushAll = () => Promise.all([maker.flush(), NB.flush(), ...tabs.map(keep)]);
+const flushAll = () => Promise.all([maker.flush(), NB.flush(), BN.flush(), brain.flush(), ...tabs.map(keep)]);
 addEventListener('pagehide', flushAll); // closing right after a change: what was still waiting to be written goes now
 const remember = () => { if (!restored || !NB.now) return; const c = NB.now; localStorage.setItem('bb-last', JSON.stringify({ chat: c.id, files: c.files.map(({ kind, key, name }) => ({ kind, key, name })), on: c.on, view, panel })); };
 async function restore() {
@@ -157,7 +157,7 @@ async function restore() {
     // a chat with no files starts new; the old one is in History
     if (files.length && !(last.chat && await NB.pick(last.chat))) await NB.fresh(files, last.on);
     const lost = NB.now.files.filter(f => f.gone).map(f => f.name);
-    if (['hand', 'cal', 'ex', 'time', 'hist'].includes(last.view)) setView(last.view);
+    if (['brain', 'hand', 'cal', 'ex', 'time', 'hist'].includes(last.view)) setView(last.view);
     if (last.panel === 'lines' && kind() === 'pdf' && cur()?.doc.lines.length) setPanel('lines');
     if (lost.length) toast(`Could not reopen ${lost.join(', ')}: moved or deleted.`, true);
   }
@@ -170,18 +170,18 @@ addEventListener('unhandledrejection', e => toast(why(e.reason), true));
 addEventListener('error', e => /^ResizeObserver loop/.test(e.message) || toast(why(e.error || e.message), true));
 // what goes with the chat on screen: its PDF with Lines, its design with Edit, or nothing
 function rightPanel() {
-  const cal = view === 'cal', des = onDesign();
-  NB.hide(cal); planner.show(cal); if (cal) setPanel('chat'); exercises.show(view === 'ex'); timer.show(view === 'time'); past.show(view === 'hist');
+  const cal = view === 'cal', des = onDesign(), br = view === 'brain';
+  NB.hide(cal || br); BN.hide(!br); planner.show(cal); brain.show(br); if (cal) setPanel('chat'); exercises.show(view === 'ex'); timer.show(view === 'time'); past.show(view === 'hist');
   $('makeMain').hidden = !des; $('mkTools').hidden = $('mkExport').hidden = !des; $('tabbar').hidden = view !== 'hand' && !(view === 'files' && kind());
-  document.querySelector('.key[data-p="lines"]').hidden = $('save').hidden = des;
+  document.querySelector('.key[data-p="lines"]').hidden = des || br; $('save').hidden = des; document.querySelector('.key[data-p="notes"]').hidden = !br;
   document.querySelector('.key[data-p="edit"]').hidden = !des;
-  if (panel === (des ? 'lines' : 'edit')) setPanel('chat'); keysUI();
+  if (!(br ? ['chat', 'notes'] : des ? ['chat', 'edit'] : ['chat', 'lines']).includes(panel)) setPanel('chat'); keysUI();
   maker.show(des); shape();
 }
 // solo = the chat has the whole window (no file on screen, or a design with no pages yet); wide = a view with no chat
 function shape() {
   const solo = view === 'files' && (!kind() || onDesign() && maker.solo); if (solo && panel !== 'chat') setPanel('chat');
-  document.body.classList.toggle('solo', solo); document.body.classList.toggle('wide', ['ex', 'time', 'hist'].includes(view)); keysUI();
+  document.body.classList.toggle('solo', solo); document.body.classList.toggle('wide', ['ex', 'time', 'hist'].includes(view) || view === 'brain' && brain.wide); keysUI();
 }
 // take a file out of the chat. The file itself, its lines and its other chats stay
 function close(key) {
@@ -225,6 +225,7 @@ $('openDir').onclick = () => maker.folder(() => bb.pickWork()).then(renderTree);
 // the work folder: a PDF or a design joins the chat, a picture goes on the open page, @ mentions a file in the chat
 const wOpen = new Set();
 async function renderTree() {
+  brain.reload();
   const w = await bb.work([...wOpen]); setPlace(w?.name, v => v === 'open' ? $('openDir').click() : closeWork());
   $('wtree').innerHTML = w ? treeHTML(w, wOpen, { on: NB.now?.on }) : `<h2>${foldBtn('work')}<span>Work folder</span></h2><p class="none">Open a folder, like in VS Code, to see its files here. <button class="link" data-a="pick">Open folder</button></p>`;
 }
@@ -412,9 +413,11 @@ addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey, k = keyOf(e), t = cur(), stop = () => e.preventDefault(), des = onDesign(), c = NB.now;
   if (mod && !e.altKey) {
     if (view === 'cal' && k === 'n') return stop(), planner.chat.el.querySelector('[data-a="new"]').click();
+    if (view === 'brain' && k === 'n' && BN.now && !brain.wide) return stop(), BN.now.ui.el.querySelector('[data-a="new"]').click();
     if (k === 'n') return stop(), startChat();
     if (k === 'o') return stop(), openPdf();
-    if ((view === 'cal' || document.body.classList.contains('wide')) && ['s', 'f', 'w', 'tab', '2', '=', '+', '-', '0'].includes(k)) return stop(); // these act on the PDF behind the Calendar
+    if (view === 'brain' && k === '2') return stop(), setPanel('notes');
+    if ((view === 'cal' || view === 'brain' || document.body.classList.contains('wide')) && ['s', 'f', 'w', 'tab', '2', '=', '+', '-', '0'].includes(k)) return stop(); // these act on the PDF behind the Calendar
     if (k === 's') return stop(), $(des ? 'mkExport' : 'save')?.click();
     if (des && '=+-0'.includes(k)) return stop(), maker.zoom(k === '0' ? 0 : k === '-' ? 1 / 1.2 : 1.2);
     if (['1', '2', '3'].includes(k)) return stop(), setPanel(['chat', 'lines', 'hand'][k - 1]);
@@ -428,7 +431,7 @@ addEventListener('keydown', e => {
     if (k === '0') return stop(), $('zFit').click();
   }
   if (des) return maker.key(e); // a design has its own undo; the keys below are for PDF lines
-  if (view === 'cal' || document.body.classList.contains('wide') || e.target.closest('textarea,input,dialog,select') || !t) return;
+  if (view === 'cal' || view === 'brain' || document.body.classList.contains('wide') || e.target.closest('textarea,input,dialog,select') || !t) return;
   if (k === 'escape') return select(null);
   if (mod && k === 'a') { stop(); picked.clear(); t.doc.lines.forEach(l => picked.add(l.id)); sel = [...picked].at(-1) ?? null; return mark(); }
   if (mod && view !== 'hand' && (k === 'z' || k === 'y')) { stop(); const redo = k === 'y' || e.shiftKey; select(null); return redo ? t.doc.redo() : t.doc.undo(); } // Hand has its own Ctrl+Z for strokes
@@ -509,7 +512,7 @@ function addLine() {
 }
 let lq = '', lpg = 0; // Lines search text and page filter (0 = all pages)
 // Chat / Lines: no switch until this PDF has a line (it stays while you are in Lines, so there is a way back)
-const keysUI = () => { document.querySelector('.keys').hidden = view === 'cal' || document.body.classList.contains('solo') || !onDesign() && panel === 'chat' && !cur()?.doc.lines.length; };
+const keysUI = () => { document.querySelector('.keys').hidden = view === 'brain' ? !brain.topic : view === 'cal' || document.body.classList.contains('solo') || !onDesign() && panel === 'chat' && !cur()?.doc.lines.length; };
 function renderLines() {
   const t = cur(), box = $('lineList'); keysUI(); lineTools();
   $('lines').querySelector('.lbar').hidden = !t;
@@ -568,19 +571,19 @@ function setView(v) {
   if (v === view) return;
   view = v;
   document.querySelectorAll('#act [data-v]').forEach(b => { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-selected', b.dataset.v === v); });
-  $('files').hidden = $('openDir').hidden = $('sideFold').hidden = !START.includes(v); $('handTools').hidden = v !== 'hand'; $('handSide').hidden = $('handMain').hidden = v !== 'hand';
+  $('files').hidden = $('sideFold').hidden = !START.includes(v); $('openDir').hidden = v === 'hand'; $('brainSide').hidden = $('brainMain').hidden = v !== 'brain'; $('handTools').hidden = v !== 'hand'; $('handSide').hidden = $('handMain').hidden = v !== 'hand';
   $('calMain').hidden = v !== 'cal'; $('exMain').hidden = v !== 'ex'; $('timeMain').hidden = v !== 'time'; $('histMain').hidden = v !== 'hist';
-  $('sideT').textContent = v === 'hand' ? 'Letters' : 'Notebook files';
+  $('sideT').textContent = v === 'hand' ? 'Letters' : v === 'brain' ? 'Modules' : 'Notebook files';
   if (v === 'hand') editor.render();
   layoutNow();
 }
 function setPanel(p) {
   if (p === 'hand') return setView('hand');
-  const des = onDesign(); if (des ? p === 'lines' : p === 'edit') p = des ? 'edit' : 'lines'; // the second panel: Lines for a PDF, Edit for a design
+  const des = onDesign(), br = view === 'brain'; if (br) p = p === 'chat' || !brain.topic ? 'chat' : 'notes'; else if (p !== 'chat') p = des ? 'edit' : 'lines'; // the second panel: Lines for a PDF, Edit for a design, your notes in the Brain
   if (p === 'lines' && (!cur() || view === 'files' && !kind()) || p === 'edit' && maker.solo) p = 'chat';
   panel = p;
   document.querySelectorAll('.key').forEach(k => { k.classList.toggle('on', k.dataset.p === p); k.setAttribute('aria-selected', k.dataset.p === p); });
-  $('chat').hidden = p !== 'chat'; $('lines').hidden = p !== 'lines'; $('makeEdit').hidden = p !== 'edit'; maker?.editing(p === 'edit');
+  $('chat').hidden = p !== 'chat'; $('lines').hidden = p !== 'lines'; $('makeEdit').hidden = p !== 'edit'; $('brainNotes').hidden = p !== 'notes'; if (p === 'notes') $('brainNotes').querySelector('textarea').focus(); maker?.editing(p === 'edit');
   if (p === 'lines') renderLines(); keysUI();
   remember();
 }
@@ -631,10 +634,24 @@ async function context(c) {
     : `design ${q(f)}${f === D ? ` (${maker.where(maker.get(f.key))}${many('design') ? '; the design tools work on this one' : ''})` : ''}`);
   return { files: c.files.filter(f => !f.gone).map(({ kind, key, name }) => ({ kind, key, name })), note: noteKey(c), line: says.length ? `In this chat: ${says.join(', ')}.${on && says.length > 1 ? ` On screen: ${q(on)}.` : ''}` : '' };
 }
+// the Brain: its own chats, one for each module and topic, beside the lessons. Everything else about it is in brain.js
+const BN = createNotebook({ chatBox: $('chat'), brain: true, settings: () => openAiSettings(), context: c => brain.context(c), onShow: () => {}, more: () => [], hint: 'Ask about this topic, or ask for other topics in the module.' });
+const brain = createBrainView({ main: $('brainMain'), side: $('brainSide'), notesBox: $('brainNotes'), chats: BN, onLayout: () => { if (view !== 'brain') return; if (panel === 'notes' && !brain.topic) setPanel('chat'); shape(); },
+  pickFolder: () => maker.folder(() => bb.brainPick()).then(renderTree),
+  openFile: async x => { if (x.kind === 'file') return bb.showFile(x.file).catch(e => toast(String(e?.message || e), true)); setView('files'); if (!NB.now?.files.some(f => f.key === x.key)) { const id = NB.about(x.key); if (id) await NB.pick(id); else await NB.fresh([{ kind: x.kind, key: x.key, name: x.name }], x.key); } return showFile(x.key); },
+  pickPdf: async () => { const [f] = await bb.openPdf(); if (!f) return null; await readIn(f); return { key: f.key, name: f.name }; } });
+async function brainTool(c, name, a) {
+  if (name === 'brain_info') return brain.info(c);
+  if (study[name]) { const f = c.files.find(f => f.kind === 'pdf'), s = await exercises.make(study[name], a, c.id, f ? { key: f.key, name: f.name } : null, c.brain.t ? c.brain : undefined); BN.push(c, { kind: 'set', id: s.id, type: study[name], title: s.title, n: s.items.length }); return { made: s.items.length, note: 'It is in the chat now, with a Start button.' }; }
+  if (FILES[name]) return FILES[name](null, a);
+  if (name === 'design_info' || name === 'see_page') return chatTool(c, name, a);
+  if (Object.hasOwn(TOOLS, name)) { const f = c.files.find(f => f.kind === 'pdf'), t = f && await load(f); if (!t) throw new Error('The PDF of this module was moved, changed or deleted: work without it and say so'); return TOOLS[name](t, a); }
+  return brain.tool(c, name, a);
+}
 function startChat() { setView('files'); return NB.fresh(); }
 $('newChat').onclick = startChat;
 // quizzes and flashcards: in the chat that made them, and kept in Exercises
-const exercises = createExercises({ main: $('exMain'), openSource, onDone: (set, text) => NB.tell(String(set.from), text) });
+const exercises = createExercises({ main: $('exMain'), openSource, onDone: (set, text, how) => { NB.tell(String(set.from), text); BN.tell(String(set.from), text); if (set.topic) brain.scored(set.topic, how); } });
 onSet(exercises.draw);
 async function openSource(src, page) { // the PDF a question came from, at its page; none = a chat to make one in
   if (!src) return startChat();
@@ -650,8 +667,9 @@ async function makeSetIn(id, type, args) { // the AI's make_quiz and make_cards
 }
 const timer = createTimer({ main: $('timeMain'), badge: $('tmLeft') });
 // a past chat, opened with its files
-const past = createHistory({ flush: () => NB.flush(), main: $('histMain'), open: async h => {
+const past = createHistory({ flush: () => Promise.all([NB.flush(), BN.flush()]), main: $('histMain'), open: async h => {
   if (h.plan) { if (!await planner.pick(h.cid)) return toast('The AI is still answering there. Try again when it is done.'); return setView('cal'); }
+  if (h.brain) { setView('brain'); if (await brain.openChat(h)) return setPanel('chat'); toast('Its module is not in the open folder, so the chat opens by itself.'); }
   setView('files'); if (!await NB.pick(h.id)) toast('That chat is not here any more.', true); setPanel('chat');
 } });
 const editor = createHandEditor($('handSide'), $('handMain'), $('handTools'), {
@@ -709,6 +727,7 @@ const WRITES = new Set(['write_line', 'draw', 'edit_line', 'delete_line']), DRAW
 const reveal = async (c, key) => { if (c !== NB.now || view !== 'files' || c.seen.has(key)) return; c.seen.add(key); if (c.on !== key) await showFile(key); };
 async function chatTool(c, name, a) {
   if (study[name]) return makeSetIn(c.id, study[name], a);
+  if (name === 'brain_info') return brain.info();
   if (FILES[name]) return FILES[name](null, a);
   const tell = () => bb.context(c.id, c.files.filter(f => !f.gone).map(({ kind, key, name }) => ({ kind, key, name })), noteKey(c)); // the notes follow the file it works on
   if (name === 'new_design') {
@@ -725,11 +744,11 @@ async function chatTool(c, name, a) {
 }
 bb.onTool(async (id, key, name, args) => {
   try {
-    const c = NB.get(key); if (key !== PLAN_KEY && !c) throw new Error('That chat is no longer open');
-    bb.toolReply(id, { result: await (c ? chatTool(c, name, args ?? {}) : planner.tool(name, args)) });
+    const b = BN.get(key), c = b ?? NB.get(key); if (key !== PLAN_KEY && !c) throw new Error('That chat is no longer open');
+    bb.toolReply(id, { result: await (b ? brainTool(b, name, args ?? {}) : c ? chatTool(c, name, args ?? {}) : planner.tool(name, args)) });
   } catch (e) { bb.toolReply(id, { error: e.message || String(e) }); }
 });
-bb.onItem((key, item) => key === PLAN_KEY ? planner.item(item) : NB.item(key, item));
+bb.onItem((key, item) => { if (key === PLAN_KEY) return planner.item(item); if (!BN.get(key)) return NB.item(key, item); BN.item(key, item); if (item.kind === 'done') brain.turned(key); });
 
 // ---- save: the original PDF plus every line drawn in as vector strokes (same as pdf.html)
 // nums = the pages to keep (all when left out), in order
@@ -776,20 +795,20 @@ async function refreshAI() {
   setEngines(L); return a;
 }
 $('aiBtn').onclick = () => openAiSettings();
-// Settings: one page top to bottom, like the Coder site's (big title, section headings, outlined lists of rows)
+// Settings: one page top to bottom (big title, section headings, outlined lists of rows)
 function paintPrefs() {
   const { lang } = bbPrefs.now;
   $('langSel').value = lang; dropdown($('langSel'), 'globe').paint();
 }
 $('langSel').onchange = () => { bbPrefs.lang($('langSel').value); planner.paint(); paintPrefs(); requestAnimationFrame(shapeSet); };
 const shapeSet = () => shapeLines($('aiSet').querySelectorAll('.lead,.rnote,.sr .st p'));
-// the AI's notes: about you, and about what is open now (or any other, from the list)
-const noteNames = { [TUTOR_KEY]: 'Chats without a file', [PLAN_KEY]: 'Calendar' }, notesSet = createNotes($('notesSet'), noteNames);
-const noteNow = () => { const f = itemOf(NB.now); return view === 'cal' ? { key: PLAN_KEY, name: noteNames[PLAN_KEY] } : f ? { key: f.key, name: f.name } : { key: TUTOR_KEY, name: noteNames[TUTOR_KEY] }; };
+// what the AI knows about you; what it knows about each file is in the Brain
+const notesSet = createNotes($('notesSet'));
+$('toBrain').onclick = () => { $('aiSet').close(); setView('brain'); brain.openContext(); };
 // to = a section to show (rules), else the top
 async function openAiSettings(to) {
   paintPrefs(); loadRules();
-  const [a] = await Promise.all([refreshAI(), notesSet.show(noteNow())]), d = $('aiSet');
+  const [a] = await Promise.all([refreshAI(), notesSet.show()]), d = $('aiSet');
   $('kA').value = $('kG').value = $('kO').value = ''; delete $('kA').dataset.rm; delete $('kG').dataset.rm; delete $('kO').dataset.rm;
   $('kA').placeholder = a.anthropic ? 'Saved: type a new key to replace it' : 'sk-ant-…';
   $('kG').placeholder = a.gemini ? 'Saved: type a new key to replace it' : 'AIza…';
@@ -854,4 +873,4 @@ refreshAI(); bb.ocModels().then(l => { ocList = l; if (l.length) $('kOC').textCo
 
 paintFolds(); await startChat(); useHandwriting(readFile(await bb.findHandwriting())); await maker.refresh();
 await openFiles(await bb.initialFiles()); await restore();
-window.__bb = { tabs, cur, planner, outBytes: async () => [...await outBytes(cur())], tool: (name, args) => ({ ...FILES, ...TOOLS })[name](cur(), args), maker, nb: NB, exercises, timer, chatTool, showFile }; // for the end-to-end checks
+window.__bb = { tabs, cur, planner, outBytes: async () => [...await outBytes(cur())], tool: (name, args) => ({ ...FILES, ...TOOLS })[name](cur(), args), maker, nb: NB, exercises, timer, brain, chatTool, showFile }; // for the end-to-end checks

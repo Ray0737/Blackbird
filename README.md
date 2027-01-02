@@ -23,7 +23,8 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 - **Exercises.** Every quiz and set of flashcards, with your scores. Questions you miss become cards. A card you forget comes back in ten minutes, one you know after 1, 3, 7, 14, then 30 days.
 - **Timer.** Pomodoro: 25 minutes of study, 5 of rest, a longer break after 4 rounds, all editable. It notifies you when to rest and when to come back, and reminds you when you stop using Blackbird in the middle of a round (with an off switch).
 - **History.** Every past chat in one list, each with the files it works with. Search by title or file name. Opening a chat opens its files too; if one was moved or deleted, the chat still goes on without it.
-- **AI notes.** What the AI keeps in mind, like a handoff file: about you (with your weak topics from quizzes) and about the PDF, design or chat you are in. They are in Settings, under AI notes, and you can change anything.
+- **Brain.** Your second brain, as a map. Choose the folder it is saved in first; nothing is written before that. Type a title, like Physics M.5, and it is on the map. Click any title for its menu: Talk with AI opens the chat beside the map, and Explore more grows new topics under it, as deep as you like. Each topic is Unexplored, Exploring, Review or Known. A quiz with at least 80% right makes it Known, or you tick it yourself, and it comes back for review after 3, 7, 14, 30, then 60 days. You can also keep your own notes on a topic, and ask for a written lesson. Start from a PDF if you like. Add files from your work folder too: lines show which topics each one is about, and you change them by clicking. Everything is files in a `brain` folder.
+- **One page for every AI.** Brain, Handoff. `HANDOFF.md` says what you are working on, what is decided and what comes next. Every chat (Notebook, Calendar, Brain) and every model reads it before it answers, with what your Calendar, Exercises and map say right now, so you can switch model and go on. Under Brain, Files, each file also has its own context: what it is, what is done, what is next. The AI keeps them up to date and you can change anything. The notes about you are in Settings, under AI notes.
 - **Chat that writes on the page.** Say "answer questions 1 to 5 on page 2" and the lines land in your handwriting.
 - **Math written properly.** `x^2`, `x_i` and `{top}/{bottom}` come out as raised and lowered letters and stacked fractions with a straight bar. Math, physics and chemistry answers follow a fixed layout: the given values, then one equation per line, then a one-line answer with its unit.
 - **Thai done right.** Vowels and tone marks are measured so they sit clear of the letter below them.
@@ -164,6 +165,8 @@ src/
   doc.js           the handwritten lines; every change goes through here
   design.js        a design's pages, with undo; every change goes through here
   work.js          the work folder: designs, rules.md, images/ and output/ as files
+  brain.js         the Brain's modules in the work folder
+  context.js       HANDOFF.md and the context of each file, shared by every chat and model
   backup.js        everything in one file for another PC, and back in
   store.js         saved state, handwriting and encrypted keys
 renderer/
@@ -176,6 +179,7 @@ renderer/
   exercises.js     the quiz and card player and the Exercises view
   timer.js         the Timer; pomo.js its rules
   history.js       every past chat; notes.js the AI's notes
+  brain.js         the Brain; brain-rules.js its topics, quizzes and review days; lesson.js draws a lesson; context.js its Handoff and Files pages
   make.js          designs: start by hand, the editor, the AI's tools
   make-canvas.js   picking, dragging, typing and the bar over the page
   make-free.js     what can be on a page, the opening layouts, text styles; make-layouts.js formats and palettes; make.css the page style
@@ -199,6 +203,7 @@ npm run check   # fast logic checks, no window: handwriting, math, documents, pa
 npm run ui      # drives the real app with no AI: lines, selection, zoom, pages, Hand, chat history, AI settings
 npm run ui:make # the same for designs: one in a folder, touch-ups, the AI's tools, exports, a small window
 npm run ui:study # the tutor, a PDF and a design in one chat, Exercises, Timer, History, notes and Delete my data, with a stand-in for Claude (not on Windows)
+npm run ui:brain # the Brain: its folder, the map, exploring, talking, lessons, your notes, quizzes, files and their topics, the shared context (not on Windows)
 npm run e2e     # one real Claude Code turn (uses your subscription)
 cd cli && npm run check   # the CLI and MCP server: page corners, text positions, writing, tools
 ```

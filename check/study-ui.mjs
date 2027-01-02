@@ -32,15 +32,17 @@ try {
   assert.match(sent()[0].prompt, /patient tutor/); assert.match(sent()[0].prompt, /<notes_about_the_user>\nnone yet/);
   await w.click('.next button'); await w.waitForSelector('.scard'); await idle(); await shot('quiz-card'); assert.strictEqual(await chat().locator('.err,.steps .bad').count(), 0);
   // the quiz, in the chat: one wrong, one typed right, one right
-  await w.click('.scard .btn'); await w.click('.opt >> nth=0'); await w.waitForSelector('.opt.bad'); assert.match(await w.locator('.pwhy').textContent(), /carbon dioxide/i); await shot('quiz');
-  await w.click('[data-p="next"]'); await w.fill('.sin', 'Chlorophyll.'); await w.press('.sin', 'Enter'); await w.waitForSelector('.pwhy .good'); await w.keyboard.press('Enter'); await w.keyboard.press('a'); await w.keyboard.press('Enter');
-  assert.match(await w.locator('.pend').textContent(), /2 of 3 right/); await shot('quiz-end'); await w.click('.pend [data-p="close"]'); assert.match(await w.locator('.scard').textContent(), /best 2 of 3/);
+  await w.click('.scard .btn'); await w.waitForSelector('.exam'); assert.strictEqual(await w.locator('.q').count(), 3, 'not every question is on the page'); await w.click('.opt >> nth=1'); await w.click('.opt >> nth=0'); assert.strictEqual(await w.locator('.opt input:checked').count(), 1, 'an answer can not be changed'); assert.strictEqual(await w.locator('.opt.good,.opt.bad').count(), 0, 'it is marked before Submit'); await w.fill('.sin', 'Chlorophyll.');
+  // a blank one is pointed at first; the keys answer it
+  await w.click('[data-p="submit"]'); assert.match(await w.textContent('.pfoot'), /1 left blank/); assert.strictEqual(await w.evaluate(() => document.activeElement.closest('.q')?.dataset.n), '2'); await w.keyboard.press('a'); assert.match(await w.textContent('.pfoot'), /3 of 3 answered/); await shot('quiz'); await w.keyboard.press('Enter');
+  assert.match(await w.textContent('.xr'), /2 of 3 right/); assert.deepStrictEqual([await w.locator('.opt.bad').textContent(), await w.locator('.opt.good').count(), await w.locator('.sin.good').count()], ['AOxygen', 2, 1]); assert.match(await w.locator('.pwhy >> nth=0').textContent(), /carbon dioxide/i); await shot('quiz-end'); await w.click('.pfoot [data-p="close"]'); assert.match(await w.locator('.scard').textContent(), /best 2 of 3/);
   // the next message tells the AI how it went, unseen; its notes are in the prompt now
   await send('Make flashcards from that'); const last = sent().at(-1); assert.match(last.text, /2 of 3 right.*missed: What do plants take in/s); assert.match(last.prompt, /Studies biology, M\.5/); assert.match(last.prompt, /Weak topics\n- Photosynthesis: What do plants/);
   assert.ok(!(await chat().locator('.you').last().textContent()).includes('2 of 3')); await w.click('.scard >> nth=1 >> .btn'); await w.keyboard.press(' '); await w.waitForSelector('.fcard.back'); await shot('cards'); await w.click('[data-p="yes"]'); await w.click('.play [data-p="close"]');
 
   // Exercises keeps both, and the missed question as a card
-  await w.click('#act [data-v="ex"]'); assert.ok(await w.evaluate(() => document.body.classList.contains('wide'))); assert.strictEqual(await w.locator('.exrow').count(), 3); assert.match(await w.locator('.exs h1').textContent(), /2 cards to review/); await shot('exercises');
+  await w.click('#act [data-v="ex"]'); assert.ok(await w.evaluate(() => document.body.classList.contains('wide'))); assert.strictEqual(await w.locator('.exrow').count(), 3); assert.match(await w.locator('.exdue').textContent(), /2 cards to review/); assert.deepStrictEqual(await w.locator('.exlist h2').allTextContents(), ['To do', 'Done']); await shot('exercises');
+  await w.click('.exs [data-v="quiz"]'); assert.strictEqual(await w.locator('.exrow').count(), 1); assert.match(await w.locator('.exrow').textContent(), /last 2 of 3/); await w.click('.exs [data-v="all"]'); await w.click('.exrow:has-text("Photosynthesis") .exgo'); await w.waitForSelector('.opt'); await shot('exam'); await w.click('#exMain .bcr'); assert.strictEqual(await w.locator('.exrow').count(), 3);
   await w.click('.exs [data-x="due"]'); await w.keyboard.press(' '); await w.keyboard.press('1'); await shot('review'); await w.click('.play [data-p="close"]');
   await w.click('.exrow >> nth=2 >> [data-x="del"]'); await w.click('dialog.pop[open] .danger'); await w.waitForFunction(() => document.querySelectorAll('.exrow').length === 2);
 
@@ -55,8 +57,9 @@ try {
   assert.strictEqual(await w.locator('.ctitle:visible').textContent(), 'Teach me about photosynthesis');
   // New chat is the start page again; the notes can be read and changed
   await w.click('#newChat'); assert.strictEqual(await w.locator('.ask:visible').count(), 1);
-  await w.click('#aiBtn'); await w.waitForSelector('#aiSet[open]'); await w.locator('#set-notes').evaluate(e => e.scrollIntoView()); assert.match(await w.inputValue('#notesSet [data-k="about"]'), /Likes short examples/); assert.match(await w.inputValue('#notesSet [data-k="here"]'), /light reactions/); await shot('notes');
-  await w.fill('#notesSet [data-k="here"]', 'My own note'); await w.keyboard.press('Escape'); await w.waitForTimeout(400); assert.strictEqual((await w.evaluate(() => bb.notes('f11e5c4a'))).here, 'My own note');
+  await w.click('#aiBtn'); await w.waitForSelector('#aiSet[open]'); await w.locator('#set-notes').evaluate(e => e.scrollIntoView()); assert.match(await w.inputValue('#notesSet [data-k="about"]'), /Likes short examples/); await shot('notes');
+  // the notes on each file are in the Brain
+  await w.click('#toBrain'); await w.waitForSelector('#hf-next'); await w.click('[data-b="tab"][data-v="files"]'); await w.click('.kxi:has-text("Chats without a file")'); assert.match(await w.inputValue('#cxText'), /light reactions/); await w.fill('#cxText', 'My own note'); await w.click('#newChat'); await w.waitForTimeout(400); assert.strictEqual((await w.evaluate(() => bb.notes('f11e5c4a'))).here, 'My own note');
   // sections fold, and stay folded
   await w.click('#sideFold'); assert.ok(!await w.locator('#openList').isVisible() || await w.locator('#openList .none').count() === 1 && !await w.locator('#openList .none').isVisible()); await w.click('#sideFold');
 
@@ -77,8 +80,10 @@ try {
 
   // a PDF and a design in one chat: the tutor with the page on each question, slides from the PDF, writing on it, and both tools in one place
   [app, w] = await launch(pdf); await w.waitForSelector('.page canvas'); assert.ok(!await w.evaluate(() => document.body.classList.contains('solo')));
-  await send('Quiz me on page 1'); await w.waitForSelector('.scard'); assert.match(sent().at(-1).prompt, /tutor for this PDF/); assert.match((await w.evaluate(() => bb.notes())).about, /Weak topics\n- Photosynthesis/, 'rewriting the notes lost the weak topics'); await w.click('.scard .btn'); await w.click('.opt >> nth=1'); await shot('pdf-quiz'); await w.click('[data-p="src"]');
-  await w.click('.play [data-p="close"]'); assert.match((await w.evaluate(() => bb.notes(window.__bb.cur().key))).here, /light reactions/, 'the notes did not go to the PDF');
+  await send('Quiz me on page 1'); await w.waitForSelector('.scard'); assert.match(sent().at(-1).prompt, /tutor for this PDF/); assert.match((await w.evaluate(() => bb.notes())).about, /Weak topics\n- Photosynthesis/, 'rewriting the notes lost the weak topics'); await w.click('.scard .btn'); await w.click('.opt >> nth=1'); await w.fill('.sin', 'the green stuff'); await w.click('.opt:has-text("Oxygen") >> nth=-1'); await shot('pdf-quiz'); await w.click('[data-p="submit"]'); await w.click('[data-p="src"] >> nth=0');
+  // a typed answer in other words can be counted by hand, and only then the result is saved
+  const runs = () => w.evaluate(() => window.__bb.exercises.sets.filter(s => s.type === 'quiz').at(-1).runs.map(r => r.right)); assert.match(await w.textContent('.xr'), /2 of 3/); assert.deepStrictEqual(await runs(), []); await w.click('[data-p="count"]'); assert.match(await w.textContent('.xr'), /3 of 3/); assert.deepStrictEqual(await runs(), [3]);
+  await w.click('.pfoot [data-p="close"]'); assert.match((await w.evaluate(() => bb.notes(window.__bb.cur().key))).here, /light reactions/, 'the notes did not go to the PDF');
   await send('Make 2 slides from this PDF'); await w.waitForSelector('.pframe'); assert.deepStrictEqual(await state(), { on: 'design', files: ['pdf:Biology chapter 4.pdf', 'design:Plastic in the sea'], log: (await state()).log }); assert.ok(!/FAILED/.test(await chat().locator('.log').textContent())); assert.ok(!await w.isVisible('#save') && await w.evaluate(() => document.querySelector('#makeMain').clientWidth === document.querySelector('#docPane').clientWidth), 'both files are on screen'); await shot('both');
   await send('Write the answer on the PDF'); assert.strictEqual((await state()).on, 'pdf', 'the PDF did not come up'); assert.strictEqual(await w.evaluate(() => window.__bb.cur().doc.lines.length), 1); assert.match(sent().at(-1).text, /On screen: "Plastic in the sea"/); assert.match(sent().at(-1).prompt, /# Writing on a PDF[\s\S]*# Designing/); await shot('both-pdf');
   assert.ok(sent().at(-1).prompt.length < 24000, 'the prompt may not fit on a Windows command line'); await w.keyboard.press('Control+Tab'); await w.waitForFunction(() => window.__bb.nb.now.on === window.__bb.maker.state.cur?.id);
@@ -88,8 +93,8 @@ try {
   await w.keyboard.press('Control+Tab'); await w.waitForSelector('.page canvas'); assert.ok(!await w.isVisible('#makeMain')); await th('KeyZ', 'ผ'); assert.strictEqual(await nLines(), 0); await th('KeyY', 'ั'); assert.strictEqual(await nLines(), 1); assert.strictEqual(await pages(), 2); await w.keyboard.press('Control+Tab'); await w.waitForSelector('#makeMain .pframe, #makeMain .frame');
   // + over the chat: a new chat with the same files. New chat: nothing
   await chat().locator('[data-a="new"]').click(); await w.waitForFunction(() => !window.__bb.nb.now.log.length && window.__bb.nb.now.on); assert.strictEqual((await state()).files.length, 2); await w.click('#newChat'); assert.strictEqual(await w.locator('.ask:visible').count(), 1); assert.strictEqual((await state()).files.length, 0);
-  // Settings lists the notes of what is open first, then the others
-  await w.click('#aiBtn'); await w.waitForSelector('#aiSet[open]'); assert.deepStrictEqual(await w.locator('#notesSet option').allTextContents(), ['Chats without a file', 'Biology chapter 4.pdf']); await w.keyboard.press('Escape');
+  // the Brain lists the notes of every file, newest first
+  await w.click('#act [data-v="brain"]'); await w.click('[data-b="tab"][data-v="files"]'); await w.waitForSelector('.kxi >> nth=1'); assert.deepStrictEqual(await w.locator('.kxi span').allTextContents(), ['Biology chapter 4.pdf', 'Chats without a file']); await w.click('#act [data-v="files"]');
   // one history: the chat comes back with both files, and the one that was on
   await w.click('#act [data-v="hist"]'); await w.waitForFunction(() => document.querySelectorAll('.hrow').length === 3); assert.match(await w.locator('.hrow >> nth=0').textContent(), /Quiz me on page 1.*Biology chapter 4\.pdf, Plastic in the sea/); await shot('history'); await w.click('.hrow >> nth=0'); await w.waitForSelector('.pframe'); assert.strictEqual(await w.locator('.ctitle:visible').textContent(), 'Quiz me on page 1');
   await w.click('#items .item >> nth=0'); await w.waitForSelector('.page canvas'); await w.waitForTimeout(500); await app.close();

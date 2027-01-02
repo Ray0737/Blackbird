@@ -4,7 +4,7 @@ import { app, BrowserWindow, ipcMain, dialog, safeStorage, Menu, shell, Notifica
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync, unlinkSync } from 'node:fs';
-import { join, basename, dirname } from 'node:path';
+import { join, basename, dirname, isAbsolute, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore, NOTE_MAX } from './src/store.js';
 import { runTurn, findClaude, findCli } from './src/agent.js';
@@ -13,9 +13,12 @@ import { parseOc, ocError } from './src/parse.js';
 import { createWork, fileName } from './src/work.js';
 import { makeBackup, readBackup, wipeData, writeBackup } from './src/backup.js';
 import { startServer } from './src/server.js';
-import { chatTools, PLAN_TOOLS } from './src/mcp.js';
+import { createBrain } from './src/brain.js';
+import { createContext, fileKey, nowPage, PARTS, readHandoff, writeHandoff } from './src/context.js';
+import { checkPlaces } from './renderer/brain-rules.js';
+import { BRAIN_TOOLS, chatTools, PLAN_TOOLS } from './src/mcp.js';
 import { PLAN_KEY } from './renderer/plans.js';
-import { keepWeak, TUTOR_KEY } from './renderer/study.js';
+import { keepWeak, readSets, TUTOR_KEY } from './renderer/study.js';
 import updater from 'electron-updater';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -49,7 +52,23 @@ const CHAT_PROMPT = "You are a patient tutor in Blackbird, a student's desktop a
   'First see what the message asks for. A question, or something to learn: answer in the chat and change nothing else. Write on a PDF only when they ask for answers, writing or marks on it. Make or change a design only when they ask for slides, a poster, a post or a story, or for a change to one in this chat: new_design starts one. When you cannot tell, answer in the chat and offer the other in one short line. ' +
   'This chat can hold several PDFs and designs. A note in brackets at the end of a message names them and says which one is on screen; the user does not see that note, so never mention it. use_file picks another one. ' +
   'If they ask about a PDF and there is none here, ask them to open it with the + button. Anything else they ask, just answer, briefly. ' +
+  'When you teach something, brain_info says which topics they already know from their Brain and what they missed: call it once before you start, and build on that. ' +
   'When the user mentions a file with @path or @"path", or pastes a path, read it with read_file (find_files finds one by part of its name); both reach only the work folder. ' + TEACH;
+// the Brain: a map of what the user wants to know, and the workspace the models share
+const BRAIN_PROMPT = "You are a patient tutor in the Brain tab of Blackbird, a student's desktop app. There the student builds a second brain: a map of what they want to know. They type a title (a module), and topics grow out of it, and more topics out of those. Use only Blackbird's tools. " +
+  'A note in brackets at the end of a message names the module and the topic on screen; the user does not see that note, so never mention it. ' +
+  'brain_info lists the topics with how well the student knows each: Unexplored, Exploring, Review (due again) or Known. read_topic gives a lesson, the student\'s own notes on it and what they missed. Build on what is Known and do not teach it again; start from what they missed. A passed quiz makes a topic Known, or the student ticks it on the map; you cannot. ' +
+  'When the module has a PDF, the lessons and topics come from it: see its pages with doc_info and page_text (page_image when a page has no text) before you write. ' +
+  '\n\n# Explore more\nWhen asked to explore more, call add_topics once. For a whole module: 6 to 12 topics, or about what the PDF covers, from the basics up, grouped in parts; for a school level, keep to what that level is taught. For one topic: 3 to 7 smaller topics inside it, or the ones that come right after it. Titles only, a few words each, never one that is on the map. They show on the map at once, so answer with one short line, do not list them, explain nothing and write no lesson. ' +
+  '\n\n# Other subjects\nA topic often leans on another subject: simple harmonic motion needs trigonometry from Math, a neural network needs matrices. Right after add_topics, or when asked to suggest related topics, call suggest_links once, with at most 4 in all and only where knowing the other one really helps. The student sees each as a faded branch and decides. When brain_info shows that subject or topic in otherModules, use its exact name. ' +
+  '\n\n# Talk\nWhen the student talks with you about a topic, teach it in the chat, one small part at a time, and check that they follow. Write no lesson and no summary unless they ask for one. ' +
+  '\n\n# Lessons\nOnly when asked for the lesson of a topic: call read_topic if it may have one already, then write_lesson once with the whole lesson, then say in one line what to look at first. Never paste the lesson in the chat. Write it like a story, not a manual, about 400 to 900 words, in the language of the module: ' +
+  'open with "> [!aha] " and the one sentence that makes it click; then 2 to 5 "## " parts, each starting from something the student can picture and then explaining it in plain words; one "> [!compare] " box with the real-life comparison that matters most; a table where two things line up; "> [!warn] " for the mistake people make; "### Case" parts with worked examples, one step per line; then "## Try it" with 2 to 4 small tasks and their answers hidden under "> [!more] Answers" (the lines after it start with "> " too); then "## Quick recap", a small table. One or two boxes of a kind are plenty. ' +
+  'Formulas go in a ```math block, one per line, with real characters (x², v₀, √, ×, ÷), never LaTeX; units on every number. Code goes in a block with its language. No pictures, no HTML. ' +
+  'Be right rather than complete: work every example through before you write it, and leave out what you are not sure of. With a PDF, name the page of each part, like (page 4), and put anything that is not from the PDF in a "> [!outside] " box. ' +
+  '\n\n# Context\nWhen asked to write the context of a file: read all of it that matters, then call brain_info and save_notes once, with here (what the file is, what is in it and where, what is done, what was decided, what is next, for a model that has never seen it) and topics (only the topics on the map it is really about). Then one short line; do not repeat it. ' +
+  '\n\n# Handoff\nWhen asked to write the handoff: call brain_info, and read_context for the files that matter, then save_notes once with only handoff: working, decided and next, 1 to 4 short lines each. Build it from the notes, app_now and what is there; keep what the student wrote while it is still true, guess nothing, and leave out a part you know nothing about. If you know nothing at all, save nothing and ask one question. Then one short line. ' +
+  '\n\n# Teaching\n' + TEACH + 'A quiz in the Brain decides what they know: give 5 to 8 questions that cover the whole topic, ask again what they missed before, and do not reuse the tasks from the lesson. ';
 const PDF_PROMPT = 'You are their tutor for this PDF too: when they ask to learn, explain, be quizzed or make flashcards, write nothing on the page. Read the pages it is about first. Use the PDF and what you know yourself together; say in a few words when something important is not from the PDF, and put page on every question and card that comes from one.';
 
 // slides, posters, posts, stories: the AI designs on free pages, by the user's rules
@@ -77,24 +96,49 @@ const PLAN_PROMPT = "You keep the user's calendar in Blackbird. Use only the pla
   'When the user sends a picture (a timetable, a poster, a screenshot of a message), read every date in it and add each as a plan; ask only about what you cannot read. ' +
   "Reply in the user's language in a line or two: what you added or changed, with the weekday and date. Never use dashes as punctuation.";
 // what each chat works with, told by the page with every message: its files, and which one the AI's notes are for (TUTOR_KEY = none)
-const ctx = new Map(), told = new Set(), ctxOf = key => ctx.get(key) ?? { files: [], note: TUTOR_KEY }; // told = the chats whose AI knows how to design in this turn
-const setCtx = (key, files, note) => { const ok = (Array.isArray(files) ? files : []).filter(f => ['pdf', 'design'].includes(f?.kind) && /^[0-9a-f]{8,64}$/i.test(f.key)).slice(0, 60); ctx.set(key, { files: ok, note: ok.some(f => f.key === note) ? note : TUTOR_KEY }); };
+const ctx = new Map(), told = new Set(), ctxOf = key => ctx.get(key) ?? { files: [], note: TUTOR_KEY, brain: null }; // told = the chats whose AI knows how to design in this turn
+const setCtx = (key, files, note, b) => { const brain = b && /^[0-9a-f]{32}$/.test(b.m) ? { m: b.m, note: /^[0-9a-f]{8,64}$/i.test(b.note) ? b.note : b.m, name: String(b.name ?? '').slice(0, 300), kind: b.kind === 'file' ? 'file' : 'module' } : null; const ok = (Array.isArray(files) ? files : []).filter(f => ['pdf', 'design'].includes(f?.kind) && /^[0-9a-f]{8,64}$/i.test(f.key)).slice(0, 60); ctx.set(key, { files: ok, note: brain ? brain.note : ok.some(f => f.key === note) ? note : TUTOR_KEY, brain }); };
 // the AI's own notes go with every message, so a new chat picks up where the last one stopped. They are words to keep in mind, not orders.
 // At most two files' notes: the one it works on and one more, since a Windows command line holds 32,767 characters in all
+// what the notes of a chat are for: { key, file, kind }
+function mainOf(key) {
+  if (key === PLAN_KEY) return { key, file: 'Calendar', kind: 'calendar' }; const c = ctxOf(key), f = c.files.find(f => f.key === c.note);
+  return f ? { key: f.key, file: f.name, kind: f.kind } : c.brain ? { key: c.brain.note, file: c.brain.name, kind: c.brain.kind } : { key: TUTOR_KEY, file: 'Chats without a file', kind: 'chat' };
+}
+// with a folder for the Brain they are files in it; a copy stays in the app's data, for when another folder is open
+const shared = () => !!brain.home()?.ok, noteOf = f => (shared() ? context.find(f.key, f.file ?? f.name, f.kind)?.text : '') || store.note(f.key);
+const HAND = 'ba0d0ff0', handoff = () => (shared() ? context.handoff() : null) ?? { text: store.note(HAND), by: '', at: 0 }; // HAND = its copy in the app's data
+function setHandoff(parts, by) {
+  const h = readHandoff(handoff().text); for (const k in PARTS) if (parts?.[k] !== undefined) { if (typeof parts[k] !== 'string') throw new Error(`handoff: ${k} must be words`); h[k] = parts[k].replace(/^## /gm, '### ').trim(); }
+  const text = writeHandoff(h); if (text.length > NOTE_MAX) throw new Error(`The handoff can be at most ${NOTE_MAX} characters in all: shorten it`);
+  if (shared()) context.setHandoff(text, by); store.setNote(HAND, text);
+}
+const appNow = () => nowPage({ plans: store.plans(), sets: readSets(store.sets()), mods: brain.list() ?? [] });
+function setHere(f, { text, topics, by }) { if (shared()) context.set(f.key, { ...f, text, topics, by }); if (text !== undefined) store.setNote(f.key, text); }
+// everything that has notes: the files in the brain folder, then what is only in the app's data
+function allNotes() {
+  const list = shared() ? context.list() : [], have = new Set(list.map(x => x.key)), mods = new Map((brain.list() ?? []).map(m => [m.id, m.name]));
+  return [...list, ...store.noteList().filter(x => !have.has(x.key) && x.key !== HAND).map(x => { const kind = x.key === PLAN_KEY ? 'calendar' : x.key === TUTOR_KEY ? 'chat' : mods.has(x.key) ? 'module' : /\.pdf$/i.test(x.name) ? 'pdf' : 'design', name = mods.get(x.key) ?? x.name; return { ...x, name, file: name, kind, topics: [], by: '' }; })];
+}
+const whoOf = new Map(); // chat -> the model that answers in it, for "Last written by"
+const ENGINES = { claude: 'Claude Code', opencode: 'OpenCode', anthropic: 'Claude API', gemini: 'Gemini', openai: 'OpenAI API' };
 function notesOf(key) {
-  const c = ctxOf(key), plan = key === PLAN_KEY, main = plan ? { key, name: 'the calendar' } : c.files.find(f => f.key === c.note) ?? { key: TUTOR_KEY, name: 'chats with no file' };
-  const other = plan ? null : c.files.find(f => f.key !== main.key && store.note(f.key)), clean = s => String(s ?? '').replace(/[<>"\s]+/g, ' ').trim().slice(0, 80);
-  const part = f => `\n<notes_for_this file="${clean(f.name)}">\n${store.note(f.key) || 'none yet'}\n</notes_for_this>`;
-  return `\n\n# Notes\nYou keep notes for yourself, like a handoff to the next chat; the user can read and change them. What they say now wins over the notes. ` +
-    'Call save_notes, once, at the end of a turn that taught you something lasting: how they like things, a correction, what is done, decided or next. Never for small talk, never a secret such as a password or a key, and never tell them you saved it. ' +
-    `here replaces the notes for ${clean(main.name)}. ` +
-    `\n<notes_about_the_user>\n${store.note('about') || 'none yet'}\n</notes_about_the_user>` + part(main) + (other ? part(other) : '');
+  const c = ctxOf(key), main = mainOf(key), clean = s => String(s ?? '').replace(/[<>"\s]+/g, ' ').trim().slice(0, 80), none = t => t || 'none yet';
+  const other = key === PLAN_KEY ? null : c.files.find(f => f.key !== main.key && noteOf(f)), part = f => `\n<notes_for_this file="${clean(f.file ?? f.name)}">\n${none(noteOf(f))}\n</notes_for_this>`;
+  const index = []; let n = 0; // one line for each other file, so the model knows what there is
+  for (const x of allNotes()) { if (x.key === main.key || x.key === other?.key) continue; const l = `- ${clean(x.file)}${x.topics.length ? ` (${clean(x.topics.join(', ').replaceAll(' > ', ': '))})` : ''}: ${clean(x.text) || 'no context yet'}`; if (index.length >= 40 || (n += l.length) > 3000) break; index.push(l); }
+  const now = []; n = 0; for (const l of appNow()) { if ((n += l.length) > 2500) break; now.push(l); } // all of it together has to fit on the Windows command line
+  const bridge = `\n<handoff>\n${none(handoff().text)}\n</handoff>\n<app_now>\n${now.join('\n')}\n</app_now>` + (index.length ? `\n<other_contexts>\n${index.join('\n')}\n</other_contexts>` : '');
+  return `\n\n# Notes\nThe user switches between AI models. These notes are the bridge between them: what one writes, the next one reads, so write for a model that has seen nothing. The user can read and change them. What they say now wins over the notes. ` +
+    'Call save_notes, once, at the end of a turn that changed something lasting: how they like things, a correction, what a file is, what is done, decided or next. Never for small talk, never a secret such as a password or a key, and never tell them you saved it. ' +
+    `here replaces the notes for ${clean(main.file)}. ` + 'handoff is the page every chat in Blackbird shares, in Notebook, the Calendar and the Brain: change a part of it when the work as a whole moved. read_context gives the context of another file. app_now is what the Calendar, Exercises and the map say at this moment; Blackbird keeps it, so do not copy it into your notes. ' +
+    `\n<notes_about_the_user>\n${none(store.note('about'))}\n</notes_about_the_user>` + bridge + part(main) + (other ? part(other) : '');
 }
 const has = (key, kind) => ctxOf(key).files.some(f => f.kind === kind);
-const promptOf = key => (key === PLAN_KEY ? PLAN_PROMPT : CHAT_PROMPT + (has(key, 'pdf') ? PROMPT + PDF_PROMPT : '') + (has(key, 'design') ? '\n\n' + MAKE_PROMPT : '')) + notesOf(key);
-const toolsOf = key => key === PLAN_KEY ? PLAN_TOOLS : chatTools(has(key, 'pdf'));
+const promptOf = key => (key === PLAN_KEY ? PLAN_PROMPT : ctxOf(key).brain ? BRAIN_PROMPT : CHAT_PROMPT + (has(key, 'pdf') ? PROMPT + PDF_PROMPT : '') + (has(key, 'design') ? '\n\n' + MAKE_PROMPT : '')) + notesOf(key);
+const toolsOf = key => key === PLAN_KEY ? PLAN_TOOLS : ctxOf(key).brain ? BRAIN_TOOLS(has(key, 'pdf'), has(key, 'design')) : chatTools(has(key, 'pdf'));
 
-let win = null, server = null, store = null, work = null;
+let win = null, server = null, store = null, work = null, brain = null, context = null;
 const token = randomBytes(24).toString('hex');
 const turns = new Map();   // tab key -> running turn
 const pending = new Map(); // tool call id -> { res, rej }
@@ -114,13 +158,23 @@ function toRenderer(key, name, args) {
 async function runTool(key, name, args) {
   // a design begun in the middle of a turn: how to design comes with the answer, since the prompt went out without it
   if (name === 'new_design') { const had = told.has(key), r = await toRenderer(key, name, args); told.add(key); return had ? r : { ...r, how: MAKE_PROMPT }; }
+  if (name === 'read_context') { const w = String(args?.name ?? '').trim().toLowerCase(), l = allNotes(), x = w && (l.find(x => x.file.toLowerCase() === w || x.name.toLowerCase() === w) ?? l.find(x => x.file.toLowerCase().includes(w))); if (!x) throw new Error(`There is no context for ${args?.name}: there is ${l.map(x => x.file).slice(0, 30).join(', ') || 'none yet'}`); return { file: x.file, topics: x.topics, context: x.text || 'none yet' }; }
   if (name !== 'save_notes') return toRenderer(key, name, args);
   if (moving) throw new Error('Blackbird is reloading');
-  const { about, here } = args ?? {}; if (about === undefined && here === undefined) throw new Error('Send about, here or both');
+  const { about, here, topics, file, handoff: hand } = args ?? {}; if ([about, here, topics, hand].every(x => x === undefined)) throw new Error('Send about, here, topics or handoff');
   for (const t of [about, here]) if (t !== undefined && (typeof t !== 'string' || t.length > NOTE_MAX)) throw new Error(`Notes can be at most ${NOTE_MAX} characters: shorten them`);
-  const at = key === PLAN_KEY ? key : ctxOf(key).note;
-  if (about !== undefined) { const all = keepWeak(store.note('about'), about); store.setNote('about', all.length > NOTE_MAX ? about : all); } if (here !== undefined) store.setNote(at, here);
-  win?.webContents.send('bb:notes', at); return { saved: true };
+  let at = mainOf(key), unknown = []; const by = whoOf.get(key) ?? 'AI', places = topics === undefined ? undefined : checkPlaces(topics, brain.list() ?? []); if (places) unknown = places.unknown;
+  if (file !== undefined && String(file).trim() && ![at.file, at.file.split('/').pop()].includes(String(file).trim())) { if (!shared()) throw new Error('No folder is chosen for the Brain yet, so only the file of this chat can have a context'); at = fileAt(work.find(String(file)).find(r => r.toLowerCase() === String(file).trim().toLowerCase() || r.split('/').pop().toLowerCase() === String(file).trim().toLowerCase())); }
+  if (about !== undefined) { const all = keepWeak(store.note('about'), about); store.setNote('about', all.length > NOTE_MAX ? about : all); }
+  if (here !== undefined || topics !== undefined) setHere(at, { text: here, topics: places?.topics, by });
+  if (hand !== undefined) setHandoff(hand, by);
+  win?.webContents.send('bb:notes', at.key); return { saved: true, ...(unknown.length ? { notOnTheMap: unknown } : {}) };
+}
+// a file in the work folder, by its path there -> { key, file, kind }
+function fileAt(rel) {
+  if (!rel) throw new Error('That file is not in the work folder; find_files looks for it by name');
+  if (/\.pdf$/i.test(rel)) return { key: readPdf(work.pathOf(rel)).key, file: basename(rel), kind: 'pdf' };
+  const d = /\.blackbird\.json$/i.test(rel) && work.list().files.find(f => f.rel === rel); return d ? { key: d.id, file: d.title, kind: 'design' } : { key: fileKey(rel), file: rel, kind: 'file' };
 }
 ipcMain.on('bb:toolReply', (e, id, r) => {
   const p = pending.get(id); if (!p) return;
@@ -158,9 +212,21 @@ ipcMain.handle('bb:plans', () => store.plans());
 ipcMain.handle('bb:savePlans', (e, list) => moving || store.savePlans(list));
 ipcMain.handle('bb:sets', () => store.sets());
 ipcMain.handle('bb:saveSets', (e, list) => moving || store.saveSets(list));
-ipcMain.handle('bb:notes', (e, key) => ({ about: store.note('about'), here: key ? store.note(key) : '', max: NOTE_MAX }));
-ipcMain.handle('bb:noteList', () => store.noteList());
-ipcMain.handle('bb:setNotes', (e, key, text) => moving || store.setNote(key, text));
+ipcMain.handle('bb:notes', (e, key) => ({ about: store.note('about'), here: key ? noteOf({ key }) : '', max: NOTE_MAX }));
+ipcMain.handle('bb:setNotes', (e, key, text) => { if (moving) return; if (key === 'about') return store.setNote(key, text); const x = allNotes().find(x => x.key === key); setHere(x ?? { key, file: 'Notes', kind: 'chat' }, { text, by: 'You' }); });
+ipcMain.handle('bb:ctx', () => { const { text, by, at } = handoff(); return { ok: shared(), handoff: { ...readHandoff(text), by, at }, now: appNow(), list: allNotes() }; });
+ipcMain.handle('bb:setHandoff', (e, parts) => { if (!moving) setHandoff(parts, 'You'); });
+// the topics a file is about, picked on the map. f = { file, kind } for one that has no context yet
+ipcMain.handle('bb:ctxTopics', (e, key, topics, f) => { if (!shared()) throw new Error('Choose the folder for your Brain first'); const x = allNotes().find(x => x.key === key) ?? { file: String(f?.file ?? ''), kind: f?.kind === 'design' ? 'design' : 'pdf' }; context.set(String(key), { file: x.file, kind: x.kind, text: x.text, topics: checkPlaces(topics, brain.list()).topics }); });
+ipcMain.handle('bb:ctxDrop', async (e, key) => { const p = shared() && context.pathOf(key); if (p) await shell.trashItem(p); store.setNote(key, ''); });
+ipcMain.handle('bb:ctxAdd', async () => {
+  if (!shared()) throw new Error('Choose the folder for your Brain first'); const added = [], failed = [], r = await dialog.showOpenDialog(win, { defaultPath: work.root, properties: ['openFile', 'multiSelections'] });
+  for (const p of r.canceled ? [] : r.filePaths.slice(0, 50)) try {
+    const rel = relative(work.root, p).split(sep).join('/'), out = rel.startsWith('..') || isAbsolute(rel); if (out && !/\.pdf$/i.test(p)) throw new Error(`${basename(p)} is not in ${basename(work.root)}: move it there first`);
+    const f = out ? { key: readPdf(p).key, file: basename(p), kind: 'pdf' } : fileAt(rel); if (!context.find(f.key, f.file, f.kind)) context.set(f.key, { ...f, text: store.note(f.key) }); added.push(f.key);
+  } catch (e) { failed.push(e.message); }
+  return { added, failed };
+});
 ipcMain.handle('bb:weak', (e, add, drop) => moving || store.weak(add, drop));
 // the chats: every one is a file, with the PDFs and designs it works with
 ipcMain.handle('bb:history', () => store.history());
@@ -282,6 +348,21 @@ ipcMain.handle('bb:addImage', (e, name, bytes) => { if (!(bytes instanceof Uint8
 // only pictures, PDFs and plain text open from the list: never a program that happens to sit in the folder
 ipcMain.handle('bb:openFile', (e, rel) => { const p = work.pathOf(rel); return /\.(png|jpe?g|webp|gif|pdf|md|txt)$/i.test(p) ? shell.openPath(p) : shell.showItemInFolder(p); });
 ipcMain.handle('bb:showFile', (e, rel) => shell.showItemInFolder(rel ? work.pathOf(rel) : work.root));
+// ---- the Brain (src/brain.js): modules, lessons and your notes on them, as files in the work folder
+ipcMain.handle('bb:brain', () => brain.list());
+ipcMain.handle('bb:brainNew', (e, m) => brain.create(m));
+ipcMain.handle('bb:brainAdd', (e, id, topics, up) => brain.add(id, topics, up));
+ipcMain.handle('bb:brainHome', () => brain.home());
+// what was handed off before there was a folder goes into it
+ipcMain.handle('bb:brainUse', () => { brain.use(); const old = store.note(HAND); if (old && !context.handoff()) context.setHandoff(old, ''); });
+// another folder for the Brain: it becomes the work folder
+ipcMain.handle('bb:brainPick', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] }); if (!r.canceled) { work.open(r.filePaths[0]); } return work.list(); });
+ipcMain.handle('bb:brainMark', (e, id, topic) => brain.mark(id, topic));
+ipcMain.handle('bb:brainLink', (e, id, tid, links) => brain.link(id, tid, links));
+ipcMain.handle('bb:brainRead', (e, id, tid) => brain.read(id, tid));
+ipcMain.handle('bb:brainWrite', (e, id, tid, text) => brain.write(id, tid, text));
+ipcMain.handle('bb:brainNote', (e, id, tid, text) => brain.note(id, tid, text));
+ipcMain.handle('bb:brainDrop', async (e, id, tid) => { for (const p of brain.drop(id, tid)) await shell.trashItem(p); }); // the user's own files: to the recycle bin
 // the user's rules: rules.md in the work folder, or one for the app when no folder is open
 const ownRules = () => join(app.getPath('userData'), 'rules.md');
 ipcMain.handle('bb:rules', () => work.root ? work.rules() : existsSync(ownRules()) ? readFileSync(ownRules(), 'utf8') : null);
@@ -365,8 +446,9 @@ ipcMain.handle('bb:ocModels', () => ocModels ??= new Promise(res => {
 }));
 
 const apiChats = new Map(); // ponytail: API-key chats live in memory (with their page images); after a restart only their words come back via seed()
-ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, session, past, files, note, images } = {}) => {
-  if (key !== PLAN_KEY) { setCtx(key, files, note); told.delete(key); if (ctxOf(key).files.some(f => f.kind === 'design')) told.add(key); }
+ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, session, past, files, note, brain, images } = {}) => {
+  whoOf.set(key, [ENGINES[engine], typeof model === 'string' ? model.slice(0, 60) : ''].filter(Boolean).join(', '));
+  if (key !== PLAN_KEY) { setCtx(key, files, note, brain); told.delete(key); if (ctxOf(key).files.some(f => f.kind === 'design')) told.add(key); }
   const say = item => win?.webContents.send('bb:item', key, item);
   if (turns.has(key)) return say({ kind: 'done', ok: false, error: 'The AI is still working on the last message.' });
   const pics = [].concat(images ?? []).filter(d => typeof d === 'string' && d.length < 7e6 && /^[A-Za-z0-9+/]+=*$/.test(d)).slice(0, 5); // JPEGs in base64
@@ -425,6 +507,7 @@ app.whenReady().then(async () => {
   store = createStore({ cipher, dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
   try { store.moveChats(); } catch (e) { console.error('The old chats could not be moved:', e.message); } // tried again at the next start
   work = createWork({ file: join(app.getPath('userData'), 'work.json'), onChange: ids => win?.webContents.send('bb:workChanged', ids) });
+  brain = createBrain(work, join(app.getPath('userData'), 'brain.json')); context = createContext(work, NOTE_MAX);
   if (process.env.BB_WORK) work.open(process.env.BB_WORK); else work.resume(); // BB_WORK = test hook: open this folder at start
   server = await startServer({ token, call: runTool, toolsFor: toolsOf });
   // no app menu: its Select All grabbed all PDF text on Ctrl+A (slow), and the page has its own shortcuts.

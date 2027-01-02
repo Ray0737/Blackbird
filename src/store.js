@@ -34,9 +34,10 @@ export function createStore({ dataDir, downloads, cipher }) {
   }
   const jsonIn = d => existsSync(join(dataDir, d)) ? readdirSync(join(dataDir, d)).filter(n => /^[0-9a-f]{8,64}\.json$/i.test(n)).map(n => [n.slice(0, -5), readJson(join(dataDir, d, n), {})]) : [];
   const pathOf = (key, s) => s.path ?? recentRaw().find(r => r.key === key)?.path ?? null;
-  // a chat: { title, at, engine, sid (the engine's session to resume), files: [{ kind: 'pdf' | 'design', key, name }], on (the file on screen), log }
+  // a chat: { title, at, engine, sid (the engine's session to resume), files: [{ kind: 'pdf' | 'design', key, name }], on (the file on screen), brain ({ m, t }: the module and topic of the Brain it is about, or null), log }
   const chatDir = join(dataDir, 'chats'), chatFile = id => { if (!/^[0-9a-f]{32}$/.test(String(id))) throw new Error('bad chat id'); return join(chatDir, id + '.json'); };
   const filesOf = l => (Array.isArray(l) ? l : []).filter(f => ['pdf', 'design'].includes(f?.kind) && /^[0-9a-f]{8,64}$/i.test(f.key)).slice(0, 60).map(({ kind, key, name }) => ({ kind, key, name: String(name ?? '').slice(0, 300) }));
+  const brainOf = b => b && /^[0-9a-f]{32}$/.test(b.m) ? { m: b.m, t: /^[\w-]{1,40}$/.test(b.t) ? b.t : null } : null;
   const moved = join(chatDir, 'moved.json'), keepChats = f => { if (existsSync(moved)) return {}; const { chats } = readJson(f, {}); return chats?.length ? { chats } : {}; }; // old chats that could not be copied yet are never written over
   const chatsNow = () => jsonIn('chats').filter(([, c]) => Array.isArray(c.log) && c.log.length);
 
@@ -66,8 +67,8 @@ export function createStore({ dataDir, downloads, cipher }) {
     // a PDF's lines; name and path find it again from a chat. The Calendar keeps its chats here too, under PLAN_KEY
     saveState: (key, state) => writeJson(docFile(key), { lines: state.lines, ...(key === PLAN_KEY ? { chats: Array.isArray(state.chats) ? state.chats : [], cid: state.cid ?? null } : keepChats(docFile(key))), ...(state.name ? { name: String(state.name).slice(0, 300) } : {}), ...(state.path ? { path: state.path } : {}) }),
     // ---- the chats
-    loadChat: id => { const c = readJson(chatFile(id), null); return c && { ...c, files: filesOf(c.files), log: Array.isArray(c.log) ? c.log : [] }; },
-    saveChat(id, { title, at, engine, sid, files, on, log }) { const f = chatFile(id); if (!Array.isArray(log)) throw new Error('bad chat'); mkdirSync(chatDir, { recursive: true }); writeJson(f, { title: String(title || 'Chat').slice(0, 200), at: +at || Date.now(), engine: engine ?? 'claude', sid: sid ?? null, files: filesOf(files), on: on ?? null, log }); },
+    loadChat: id => { const c = readJson(chatFile(id), null); return c && { ...c, brain: brainOf(c.brain), files: filesOf(c.files), log: Array.isArray(c.log) ? c.log : [] }; },
+    saveChat(id, { title, at, engine, sid, files, on, brain, log }) { const f = chatFile(id); if (!Array.isArray(log)) throw new Error('bad chat'); mkdirSync(chatDir, { recursive: true }); writeJson(f, { title: String(title || 'Chat').slice(0, 200), at: +at || Date.now(), engine: engine ?? 'claude', sid: sid ?? null, files: filesOf(files), on: on ?? null, ...(brainOf(brain) ? { brain: brainOf(brain) } : {}), log }); },
     // until 2027-01-02 a chat lived inside its PDF's or design's own file. Each one is copied to chats/ once, with that file linked;
     // the old copies are left alone, and moved.json says it is done. An id comes from where the chat was, so a run that was cut short can start over
     moveChats() {
@@ -85,7 +86,7 @@ export function createStore({ dataDir, downloads, cipher }) {
     // ponytail: reads every file each time History opens; fine for hundreds, upgrade = an index
     history() {
       const plans = (readJson(docFile(PLAN_KEY), {}).chats ?? []).filter(c => c?.cid && c.log?.length).map(c => ({ plan: true, cid: c.cid, title: String(c.title || 'Chat'), at: +c.at || 0, files: [] }));
-      return [...chatsNow().map(([id, c]) => ({ id, title: String(c.title || 'Chat'), at: +c.at || 0, files: filesOf(c.files) })), ...plans].sort((a, b) => b.at - a.at);
+      return [...chatsNow().map(([id, c]) => ({ id, title: String(c.title || 'Chat'), at: +c.at || 0, files: filesOf(c.files), ...(brainOf(c.brain) ? { brain: brainOf(c.brain) } : {}) })), ...plans].sort((a, b) => b.at - a.at);
     },
     docPath: key => pathOf(key, readJson(docFile(key), {})),
     // quizzes and flashcards (renderer/study.js)
@@ -96,7 +97,7 @@ export function createStore({ dataDir, downloads, cipher }) {
     noteList() {
       const d = join(dataDir, 'notes'); if (!existsSync(d)) return [];
       const names = new Map(chatsNow().flatMap(([, c]) => filesOf(c.files)).map(f => [f.key, f.name])); // a design in a work folder has its name only there and in its chats
-      return readdirSync(d).filter(n => /^[0-9a-f]{8,64}\.md$/i.test(n) && statSync(join(d, n)).size).map(n => { const key = n.slice(0, -3), s = ['docs', 'designs', 'design-chats'].map(x => readJson(join(dataDir, x, key + '.json'), {})).find(s => s.name); return { key, name: s?.name ?? names.get(key) ?? '', at: statSync(join(d, n)).mtimeMs }; }).sort((a, b) => b.at - a.at);
+      return readdirSync(d).filter(n => /^[0-9a-f]{8,64}\.md$/i.test(n) && statSync(join(d, n)).size).map(n => { const key = n.slice(0, -3), s = ['docs', 'designs', 'design-chats'].map(x => readJson(join(dataDir, x, key + '.json'), {})).find(s => s.name); return { key, name: s?.name ?? names.get(key) ?? '', text: readFileSync(join(d, n), 'utf8').slice(0, NOTE_MAX), at: statSync(join(d, n)).mtimeMs }; }).sort((a, b) => b.at - a.at);
     },
     // topics the user just got wrong, or has learned, in their own part of the notes
     weak(add, drop) { const words = l => (Array.isArray(l) ? l : []).filter(s => typeof s === 'string').slice(0, 50), was = note('about'), now = weakTopics(was, words(add), words(drop)); if (now !== was && now.length <= NOTE_MAX) setNote('about', now); },

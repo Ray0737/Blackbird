@@ -22,6 +22,29 @@ Make is no longer a tab. This replaces what older notes below say about Files, M
 - **Saves** wait 300 ms; `pagehide` writes what is still waiting.
 - **Not done:** a run with a real model, Windows, and letting the AI open a PDF from the work folder by itself.
 
+## Brain (2027-01-02, on a branch, no version bump)
+
+Ray asked for a second brain in its own tab. The first version (suggested topics to tick, a lesson written on opening) was not what he wanted. It is now **a map like his Coder site's Roadmap page**: he types a title, clicks it, and picks Talk with AI or Explore more.
+
+- **Folder first**: the first page has a label on every box and shows what will be made. Nothing is written before Create my Brain (`brain.home()`, `brain.use()`, `bb:brainUse`). Chosen folders are kept in `brain.json` in the app's data; a folder that has modules already counts as chosen. The chosen folder is the work folder.
+- **Files**: `brain/<module>/module.json` (the topics, their state, and `up` = the topic each grew out of), `NN Title.md` (a lesson, only when asked for) and `NN Title.notes.md` (his own notes). `src/brain.js` is the only writer and every path goes through `work.pathOf`. A `.md` he puts in a module's folder becomes a topic. Removing a topic takes the ones under it too, and moves files to the recycle bin.
+- **States** (`renderer/brain-rules.js`, pure): Unexplored, Exploring (talked about or opened), Known (a quiz of 3 or more questions with 80% right, or ticked by hand), Review (3, 7, 14, 30, 60 days after that). The AI has no tool that marks a topic.
+- **Screen**: `renderer/brain.js`. `at.chat` = a chat is open beside the map, `at.page` = a lesson in place of the map, `brain.wide` = the map alone. Its chats are a second notebook, `BN` in app.js, saved in `chats/` with `brain: { m, t }`; `brainTool` runs their tools.
+- **Suggestions** (`suggest_links`, `links` in module.json, `.bsug`): topics of other subjects, such as Trigonometry (Math) under Simple harmonic motion, as a faded branch. Nothing is added until he picks Explore it (`sugMenu`); then the branch leads to the topic in its own subject. Explore more suggests them too.
+- **Write with AI** on the Handoff page runs in a chat of its own, out of sight, with `brain: { m: FILES, t: null }`.
+- **Files** (`filesHTML` in context.js): a folder tree on the left (`.ftree`, the same lines as What it makes), the picked entry on the right with its topics and what the AI knows, in a box to edit. One screen, no second page.
+- **Lines on the map** are drawn by `lines()` from where the rings and dots are (`treeOf` for the topics, `.btree`; files in `.blinks`), not with CSS borders, so every end meets its dot. `check/brain-ui.mjs` tests each joint.
+- **The plus** (`plus`, `grow`, `growAdd` in brain.js): beside a topic he points at it adds one under it; at the end of a part's line (`.btip`) it adds to that part. He types, Enter adds and the box stays for the next one; the spark button asks the AI instead (Explore more).
+- **Explore more** runs in the topic's own chat, out of sight (`runs`). `add_topics` puts topics on the map at once. When the AI added nothing, or no AI is set up, that chat opens to show why.
+- **Prompt and tools**: `BRAIN_PROMPT` (main.js) and `BRAIN_TOOLS` (src/mcp.js). Notebook chats have only `brain_info`, so the tutor there knows what he knows.
+- **Lessons** (`renderer/lesson.js`): Markdown with callouts, folds and math.
+- **The same page for every AI** (`src/context.js`, `notesOf` in main.js): `brain/HANDOFF.md` has three parts, Working on, Decided and Next; other text in it is kept. `brain/context/<file>.md` is the context of one file, with its key, the topics it is about and who wrote last in the front matter. Every chat's system prompt gets the handoff, `<app_now>` (Calendar, Exercises, map, made fresh by `nowPage`), its own file's context and one line for each other file; `read_context` gives the rest. Without a brain folder the handoff and the notes live only in the app's data; with one, the files win.
+- **Files on the map**: `FILES` in brain.js is a module that is made up from the contexts. `lines()` draws which topics a file is about; the link mode changes them, and `save_notes` can too, but only with topics that are on the map (`checkPlaces`).
+- **Tabs**: Map, Handoff and Files (`renderer/context.js`), which took the place of the progress notes. Laid out by the UI repository article on c0der.vercel.app: the title with the tabs as plain words under it, one column of 820px in the middle, and like Settings: a short name, a few words, then the box, with space between the parts and no cards. Keep the names and hints to a few words. Boxes are filled, at least 3 lines tall, and grow. On the first page each line of the last box is a title. About you stays in Settings.
+- **Exercises** (`renderer/exercises.js`, he asked for the look of Claude Code desktop): what is due in a box, then one line for each set under To do and Done, with All, Quizzes and Flashcards as tabs. A quiz is an exam paper (`exam`, he pointed at College Board): every question down one page, a letter in a circle for each choice, no boxes, marked in place after Submit. Its result is saved at once, or when he leaves it if a typed answer can still be counted as right (`settle`). Flashcards stay one at a time in one filled box. In a chat it has a thin border.
+- **Coder is gone** on Ray's word: no import and no links to the site.
+- **Not done:** a run with a real model, and Windows.
+
 ## Where things are
 
 - **Repo:** https://github.com/Ray0737/Blackbird. Local branch `master`; push with `git push origin HEAD:main`.
@@ -61,7 +84,7 @@ The layout is Claude desktop style (since 2027-01-01; older notes below describe
 - **Prompts** (main.js): tools `make_quiz` and `make_cards` check every value in `study.js`, and answer with an error the AI can fix.
 - **After an explanation** chat.js shows the `next()` links (a reply of 160+ characters with nothing written or made).
 - **Quiz result**: goes to the AI with the next message, unseen (`c.note`, `NB.tell`). Missed questions go to the set `missed` and to "## Weak topics" in the notes; knowing a missed card twice takes its topic out again.
-- **Notes**: shown in Settings, AI notes (`renderer/notes.js`), with a list of every PDF, design and chat that has some. `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). They are put in the system prompt on every turn, so there is no tool to read them.
+- **Notes**: about you in Settings, AI notes; the handoff and the context of each file in Brain, Handoff and Files. `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). What a chat needs is in its system prompt on every turn; `read_context` is for the other files.
 - **Designs**: `set_design` takes `format` (only with no pages), `preset` and `save_as`. By hand: `o.hand`.
 - **Timer**: the page counts, main.js holds the alarm and watches for you leaving (`powerMonitor` idle time, or the window not in front). Settings in `bb-timer`.
 - **Delete my data**: `wipeData` in backup.js. A new data file is deleted only if it is listed there.
@@ -167,7 +190,8 @@ Second activity button (between Files and Hand). Slides 1920Ã—1080, poster 1240Ã
 
 - `npm run ui:make -- <shots dir>`: Make end to end, no AI, with a throwaway folder.
 - `npm run ui:study -- <shots dir>`: tutor, Exercises, Timer, History, notes, Delete my data (Linux and macOS).
-- `npm run check`: 14 unit checks (agent.check needs Windows), each prints `ok` (`hand.check.mjs` prints several lines).
+- `npm run ui:brain -- <shots dir>`: the Brain end to end (Linux and macOS). `SHOT_SCALE=2` makes sharp pictures.
+- `npm run check`: 16 unit checks (agent.check needs Windows), each prints `ok` (`hand.check.mjs` prints several lines).
 - `npm run ui -- <shots dir>`: Playwright Electron run with a throwaway `BB_DATA` folder. It is sometimes flaky ("box select missed"); rerun it once.
 - `cd cli && npm run check` prints `blackbird-cli ok`.
 - Real AI test: `claude -p "<task>" --strict-mcp-config --mcp-config <cfg.json> --tools "" --allowedTools mcp__blackbird --model sonnet`, with a config that runs `node cli/blackbird-cli.mjs mcp`. Make test PDFs with pdf-lib in a temp folder. An image-only "scan" is a `pdfImage` PNG embedded in a new PDF.
