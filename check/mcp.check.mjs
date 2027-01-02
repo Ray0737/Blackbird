@@ -39,10 +39,10 @@ assert.strictEqual(calls.at(-1)[0], 'delete_line', 'unknown tool reached the doc
 
 assert.strictEqual((await rpc('resources/list')).error.code, -32601);
 assert.strictEqual((await rpc('ping')).result && typeof (await rpc('ping')).result, 'object');
-// a design chat lists and runs only the design tools, and a PDF chat cannot call them
+// a list runs only its own tools
 const drpc = (method, params) => handleRpc({ jsonrpc: '2.0', id: 9, method, params }, call, DESIGN_TOOLS);
-assert.deepStrictEqual((await drpc('tools/list')).result.tools.map(t => t.name), ['design_info', 'add_page', 'edit_page', 'delete_page', 'move_page', 'set_design', 'page_image', 'list_images', 'see_image', 'find_files', 'read_file', 'export_design', 'save_notes']);
+assert.deepStrictEqual((await drpc('tools/list')).result.tools.map(t => t.name), ['design_info', 'add_page', 'edit_page', 'delete_page', 'move_page', 'set_design', 'see_page', 'list_images', 'see_image', 'export_design']);
 assert.strictEqual((await drpc('tools/call', { name: 'write_line', arguments: { page: 1 } })).result.isError, true);
 assert.strictEqual((await rpc('tools/call', { name: 'add_page', arguments: { layout: 'cover' } })).result.isError, true);
-assert.notStrictEqual(calls.at(-1)[0], 'add_page', 'a PDF chat ran a design tool');
+assert.notStrictEqual(calls.at(-1)[0], 'add_page', 'a tool outside the list ran');
 console.log('mcp ok');

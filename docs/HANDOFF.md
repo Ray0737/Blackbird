@@ -2,6 +2,20 @@
 
 Written for the next session on Blackbird. Read this first, then `README.md`. Ray may be editing UI components at the same time: check `git status` and `git diff` before touching `renderer/`, and never overwrite his changes.
 
+## One Notebook: chats own their files (2027-01-02, pushed to main, no version bump)
+
+Make is no longer a tab. This replaces what older notes below say about Files, Make, `tutor.js`, `TUTOR_PROMPT`, `lobby` and where chats are kept.
+
+- **A chat** is `chats/<32 hex>.json`: `{ title, at, engine, sid, files: [{ kind: 'pdf' | 'design', key, name }], on, log }`. `renderer/notebook.js` holds the open ones; `NB.now` is the one on screen and `on` is the file beside it. `docs/<hash>.json` holds only lines, name and path; a design holds no chats. The Calendar's chats stay in `docs/ca1e0da5.json`.
+- **Old chats** are copied once by `store.moveChats()` at start, before the window opens (checked in `check/chats.check.mjs`). The originals are left alone and `chats/moved.json` marks it done. If the copy fails half way it starts over without doubles.
+- **Opening a file** adds it to the chat on screen. From an empty start page, a file that already has a chat goes on with its newest one. New chat is empty; + over the chat keeps the files. Closing a file takes it out of the chat and deletes nothing.
+- **Prompt** (main.js `promptOf`): `CHAT_PROMPT`, then `PROMPT` + `PDF_PROMPT` when there is a PDF and `MAKE_PROMPT` when there is a design, then the notes. With both it must stay under the Windows command line limit (32,767 characters; the check allows 24,000). `MAKE_PROMPT` comes back from `new_design` in the turn that starts the first design.
+- **Tools** (src/mcp.js `chatTools(pdf)`): `new_design`, `use_file`, the design tools, study, notes and files always; the PDF tools only with a PDF. A design's picture is `see_page`, a PDF's is `page_image`. They run on the files of the chat the turn belongs to (`chatTool` in app.js), even when another chat is on screen. The first time a turn changes a file, `reveal` brings it up.
+- **Notes** stay with the file (PDF hash, design id, or `f11e5c4a` for chats with no file), not with the chat.
+- **Delete my data** keeps `chats/`, the Calendar's chats, and the name and path of the PDFs they work with. Designs go.
+- **Saves** wait 300 ms; `pagehide` writes what is still waiting.
+- **Not done:** a run with a real model, Windows, and letting the AI open a PDF from the work folder by itself.
+
 ## Where things are
 
 - **Repo:** https://github.com/Ray0737/Blackbird. Local branch `master`; push with `git push origin HEAD:main`.
@@ -22,8 +36,8 @@ Electron app: a chat (Claude Code, OpenCode, or an API key) fills an open PDF in
 - `cli/blackbird-cli.mjs`: the same engine without the window, plus a stdio MCP server. Tools: `handwriting_status`, `pdf_info`, `pdf_text`, `pdf_image`, `pdf_list`, `pdf_write`, `handwriting_svg`. It ships inside the installer.
 
 The layout is Claude desktop style (since 2027-01-01; older notes below describe the VS Code layout it replaced):
-- One sidebar (`#nav`): New chat, Notebook (called Files until 2027-01-02; the code still says `files`, and so do older notes), Make, My handwriting, Calendar, Exercises, Timer, History, then open files, folder and recents, with Settings at the bottom. Ctrl+B folds it to icons.
-- Chat in the middle (`#right`), switching between Chat and Lines (Edit in Make).
+- One sidebar (`#nav`): New chat, Notebook (called Files until 2027-01-02; the code still says `files`, and so do older notes), My handwriting, Calendar, Exercises, Timer, History, then the chat's files, the work folder, designs and recents, with Settings at the bottom. Ctrl+B folds it to icons.
+- Chat in the middle (`#right`), switching between Chat and Lines (Edit for a design).
   The switch is hidden until the PDF has a line; + in the message box adds one by hand.
 - A row in Lines is only the words and the page. Page, size, spacing, ink, duplicate and delete are in the bar over the page (`#lctx`, `lineTools()` in app.js), for every picked line at once. It is not redrawn while you type in it.
 - Move to another PC (`src/backup.js`, Settings, Your data): one JSON with a fixed list of file names. Import leaves chat history out (Ray's choice) and keeps the chats already on the PC. A new data file must be added to `JSONS` there, or it stays behind.
@@ -32,18 +46,17 @@ The layout is Claude desktop style (since 2027-01-01; older notes below describe
 - Settings, AI engines: the left column lists every engine and whether it is ready; the right one holds the keys.
 - Pictures in any chat (chat.js `addPics`): shrunk to 1568 px JPEG in the page, sent as `images`; only a small copy stays in the chat's log. Claude Code and the API engines get them as content blocks, OpenCode as `--file` (never run for real). After a restart an API chat remembers the words, not the pictures.
 - The pixel bird on the start page and in empty chats is `renderer/bird.js`. It hops when clicked and flaps while files are dragged in.
-- The document on the right (`#docPane`), with its name and a grey Export icon next to it on top (and a white one in the page bar) (no tabs: the sidebar's Open list switches and closes PDFs). On Windows there is no title bar: `--win` in `style.css` keeps room for the window buttons.
+- The document on the right (`#docPane`), with its name and a grey Export icon next to it on top (and a white one in the page bar) (the sidebar's In this chat list switches and closes files; with more than one, so does the row on top, `#items`). On Windows there is no title bar: `--win` in `style.css` keeps room for the window buttons.
 - The look follows the "UI repository" article on c0der.vercel.app. Nothing in the app is bold; `make.css` is the user's own slides and keeps bold.
 
 ## Tutor and chat-first pages (2027-01-01, after v1.1.0, no version bump)
 
-- **Layouts** (`shape()` in app.js): `body.solo` = a chat with the whole window (Files with no PDF, Make with no design or one with no pages); `body.wide` = a view with no chat (Exercises, Timer, History). A chat made with `home` shows its start page while it is empty and solo.
-- **Files with no PDF** is `renderer/tutor.js`, chats kept under `TUTOR_KEY`. Every start is a new chat; old ones are in its history and in History.
-- **Prompts** (main.js): `TEACH` is shared by `TUTOR_PROMPT` and `PDF_PROMPT`. Tools `make_quiz` and `make_cards` check every value in `study.js`, and answer with an error the AI can fix.
+- **Layouts** (`shape()` in app.js): `body.solo` = a chat with the whole window (no file on screen, or a design with no pages); `body.wide` = a view with no chat (Exercises, Timer, History). A chat made with `home` shows its start page while it is empty and solo.
+- **Prompts** (main.js): tools `make_quiz` and `make_cards` check every value in `study.js`, and answer with an error the AI can fix.
 - **After an explanation** chat.js shows the `next()` links (a reply of 160+ characters with nothing written or made).
-- **Quiz result**: goes to the AI with the next message, unseen (`t.note`, `tutor.tell`). Missed questions go to the set `missed` and to "## Weak topics" in the notes; knowing a missed card twice takes its topic out again.
+- **Quiz result**: goes to the AI with the next message, unseen (`c.note`, `NB.tell`). Missed questions go to the set `missed` and to "## Weak topics" in the notes; knowing a missed card twice takes its topic out again.
 - **Notes**: shown in Settings, AI notes (`renderer/notes.js`), with a list of every PDF, design and chat that has some. `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). They are put in the system prompt on every turn, so there is no tool to read them.
-- **Make**: the first message creates a design and goes on in its own chat (`lobby` in make.js). `set_design` takes `format` (only with no pages), `preset` and `save_as`. By hand: `o.hand`.
+- **Designs**: `set_design` takes `format` (only with no pages), `preset` and `save_as`. By hand: `o.hand`.
 - **Timer**: the page counts, main.js holds the alarm and watches for you leaving (`powerMonitor` idle time, or the window not in front). Settings in `bb-timer`.
 - **Delete my data**: `wipeData` in backup.js. A new data file is deleted only if it is listed there.
 - **Folding**: `.sec[data-sec]` with `foldBtn()` in its h2 (ui.js), remembered in `bb-shut`.

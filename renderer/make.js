@@ -1,13 +1,12 @@
-// Make view: slides, posters, posts and stories. It starts as a chat: say what you need, and the AI picks the size, the look
-// and the layouts by your rules; then touch up any piece by hand (make-canvas.js) or keep asking in the chat.
+// Designs: slides, posters, posts and stories, beside the chat in Notebook. The AI picks the size, the look and the layouts by your
+// rules; then touch up any piece by hand (make-canvas.js) or keep asking in the chat. The chats themselves are in notebook.js.
 // Pages change only through src/design.js, so the AI's steps and yours never clash and every step can be undone.
 // With a work folder open, designs, rules, images and exports are files in it (src/work.js), like a folder in VS Code.
 import { FORMATS, PLAIN, LAYOUTS, pageHTML, pageList } from './make-layouts.js';
 import { STARTS, STYLES, FONTS, SLOT, IMG_FILE, startEls, typeOf } from './make-free.js';
 import { createDesign } from '../src/design.js';
-import { createChat, setPlace } from './chat.js';
 import { createCanvas, describe } from './make-canvas.js';
-import { ask, dropdown, exportPop, foldBtn, icon, isShut, mentionIn, menu, toast, toggleDir, treeHTML } from './ui.js';
+import { ask, dropdown, exportPop, icon, menu, toast } from './ui.js';
 import { pickColour, closeColour } from './colour-pick.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -36,51 +35,27 @@ export const DEFAULT_RULES = `# Design rules
 - No small label above a heading.
 - Every page looks different, but clearly from the same set.
 `;
-export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setPanel = () => {}, settings, onLayout = () => {}, onOpen = () => {} }) {
+// talk = the chat beside the design: { box(), say(text, note), busy(id), picked(words) }. onList(): the designs or the work folder changed;
+// onGone(id): a design was deleted, or its folder was closed; onEdit(o): one changed; onLayout(): it got its first page, or lost its last
+export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {}, onLayout = () => {}, onOpen = () => {}, onList = () => {}, onGone = () => {}, onEdit = () => {} }) {
   let list = [], work = null, cur = null, on = false, styling = false, tgt = 'ink'; // styling: the Edit panel is showing; tgt: the colour being picked
   let picking = null;              // the add-page screen in an open design: { start, brief }
-  const opened = new Set();        // unfolded folders in the list: all start folded, like VS Code
-  const open = new Map(); // id -> { id, design, chats, cid, chat, turn, sel, folder }
+  const open = new Map(); // id -> { id, design, sel, folder, hand, pics }
   const saveT = new Map();
-  const write = o => { clearTimeout(saveT.get(o.id)); saveT.delete(o.id); const { assets, ...d } = o.design.data; return bb.saveDesign(o.id, { ...d, ...(o.folder ? { folder: true } : { assets }), chats: o.chats, cid: o.cid, at: Date.now() }).then(refresh); };
+  const write = o => { clearTimeout(saveT.get(o.id)); saveT.delete(o.id); const { assets, ...d } = o.design.data; return bb.saveDesign(o.id, { ...d, ...(o.folder ? { folder: true } : { assets }), at: Date.now() }).then(refresh); };
   const save = o => { clearTimeout(saveT.get(o.id)); saveT.set(o.id, setTimeout(() => write(o), 300)); };
   const flush = () => Promise.all([...saveT.keys()].map(id => open.get(id)).filter(Boolean).map(write));
-  const refresh = async () => { [list, work] = await Promise.all([bb.designs(), bb.work([...opened])]); setPlace(work?.name); paintSide(); };
-  // a chat with the whole window: no design open, or one with no pages that is not being made by hand
+  const refresh = async () => { [list, work] = await Promise.all([bb.designs(), bb.work([])]); onList(); };
+  // nothing to show: no design, or one with no pages that is not being made by hand
   const solo = () => !cur || !cur.design.data.pages.length && !cur.hand;
 
-  // ---- sidebar: the work folder as files, then the designs kept inside the app
-  tools.innerHTML = `<button class="btn ghost sm sq" data-a="new" title="New design" aria-label="New design">${icon('plus')}</button><button class="btn ghost sm sq" data-a="folder" title="Open a work folder" aria-label="Open a work folder">${icon('open')}</button>`;
-  tools.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'new') goHome(); if (a === 'folder') pickFolder(); };
-  const row = (id, name, format, pages, cls = '') => `<div class="tab mrow${id === cur?.id ? ' on' : ''}${cls}" data-id="${id}" title="${esc(name)}">${icon(FORMATS[format] ? 'f-' + format : 'f-slides')}<span><b>${esc(name)}</b><small>${FORMATS[format]?.name ?? ''} · ${pages} page${pages === 1 ? '' : 's'}</small></span><button data-a="del" aria-label="Delete ${esc(name)}" title="Delete">${icon('trash')}</button></div>`;
-  function paintSide() {
-    const sec = (k, html) => `<div class="sec${isShut(k) ? ' shut' : ''}" data-sec="${k}">${html}</div>`;
-    side.innerHTML = (work ? sec('work', treeHTML(work, opened, { on: cur?.id })) : '')
-      + (list.length || !work ? sec('designs', `<h2>${foldBtn('designs')}<span>Kept in Blackbird</span></h2>` + (list.map(d => row(d.id, d.name, d.format, d.pages)).join('') || '<p class="none">Nothing made yet</p>')) : '');
-  }
-  side.onclick = async e => {
-    const a = e.target.closest('[data-a]')?.dataset.a, r = e.target.closest('.tab');
-    if (a === 'showdir') return bb.showFile(); if (a === 'closedir') return setFolder(async () => { await bb.closeWork(); return null; });
-    if (!r) return;
-    if (a === 'mention') return mention(r.dataset.rel);
-    if (r.dataset.id) { if (a === 'del') { const f = work?.files.find(x => x.id === r.dataset.id); return askDelete(f ? { id: f.id, name: f.title, file: f.rel } : list.find(x => x.id === r.dataset.id)); } return openDesign(r.dataset.id); }
-    const { rel, kind } = r.dataset;
-    if (kind === 'dir') { toggleDir(opened, rel); return refresh(); }
-    if (kind === 'rules') return settings('rules');
-    if (kind === 'image' && !rel.startsWith('output/') && canvasNow()) return placeFile(rel); // onto the open page
-    bb.openFile(rel);
-  };
-  // @path into the open design's chat, so the AI reads that file (read_file)
-  function mention(rel) { if (!rel) return; setPanel('chat'); mentionIn((cur?.chat ?? lobby).box, rel); }
-  side.addEventListener('dragstart', e => { const r = e.target.closest?.('[data-kind="image"]'); if (r) e.dataTransfer.setData('application/x-bb-image', r.dataset.rel); });
   // changing folder closes the designs that live in the old one, after their last changes are written
   async function setFolder(pick) {
-    await flush(); const was = work?.path, w = await pick();
-    if (w?.path !== was) for (const o of [...open.values()]) if (o.folder) { if (o.turn) bb.stop(o.id); clearTimeout(saveT.get(o.id)); saveT.delete(o.id); o.chat.el.remove(); drop(o); open.delete(o.id); if (cur === o) cur = null; }
-    opened.clear(); await refresh(); paint();
+    await flush(); const was = work?.path, w = await pick(), gone = [];
+    if (w?.path !== was) for (const o of [...open.values()]) if (o.folder) { clearTimeout(saveT.get(o.id)); saveT.delete(o.id); drop(o); open.delete(o.id); if (cur === o) cur = null; gone.push(o.id); }
+    gone.forEach(onGone); await refresh(); paint();
   }
   const addPage = () => { picking = { start: 'cards', brief: '' }; canvas.clear(); paint(); main.querySelector('#mkBrief')?.focus(); };
-  const pickFolder = () => setFolder(() => bb.pickWork());
   bb.onWork(async ids => { // files changed on disk
     await refresh();
     for (const id of ids) { const o = open.get(id); if (o) try { o.design.load(await bb.loadDesign(id)); syncPics(o); } catch (e) { toast(`${o.design.data.name} was changed outside Blackbird, but the file cannot be read: ${why(e)}`, true); } }
@@ -89,44 +64,25 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   // delete asks first, in the same popup as clearing the handwriting
   async function askDelete(d) {
     if (!d) return;
-    if (!await ask({ title: 'Delete this design', text: `<b>${esc(d.name)}</b> ${d.file ? 'goes to the recycle bin and its chats are erased.' : 'and its chats will be erased. This can\'t be undone.'}`, ok: 'Delete design', danger: true })) return;
-    const o = open.get(d.id); if (o?.turn) bb.stop(d.id);
-    clearTimeout(saveT.get(d.id)); saveT.delete(d.id);
-    if (o) { o.chat.el.remove(); drop(o); open.delete(d.id); } if (cur?.id === d.id) cur = null;
-    await bb.deleteDesign(d.id); await refresh(); paint();
+    if (!await ask({ title: 'Delete this design', text: `<b>${esc(d.name)}</b> ${d.file ? 'goes to the recycle bin.' : 'will be deleted. This can\'t be undone.'}`, ok: 'Delete design', danger: true })) return;
+    const o = open.get(d.id); clearTimeout(saveT.get(d.id)); saveT.delete(d.id);
+    if (o) { drop(o); open.delete(d.id); } if (cur?.id === d.id) cur = null;
+    await bb.deleteDesign(d.id); onGone(d.id); await refresh(); paint();
   }
-  async function openDesign(id, data) {
-    let o = open.get(id);
-    if (!o) {
-      let raw, design; try { raw = data ?? await bb.loadDesign(id); design = createDesign(raw); } catch (e) { return toast(`This design cannot be opened: ${why(e)}`, true); }
-      o = { id, design, chats: raw.chats ?? [], cid: raw.cid ?? null, sel: 0, turn: null, hand: !!design.data.pages.length, folder: !!work?.files.some(f => f.id === id), pics: {} };
-      o.design.onChange(() => { save(o); if (o === cur) paint(); });
-      o.chat = createChat(chatBox, {
-        home, hint: 'Say what to make or change, e.g. "6 slides on climate change for my M.5 science class" or "make page 3 shorter".',
-        send: (text, opts) => {
-          let c = o.chats.find(c => c.cid === o.cid);
-          if (!c) { c = { cid: Date.now().toString(36), sid: null, title: text.replace(/\s+/g, ' ').slice(0, 48), at: Date.now(), log: [] }; o.chats.push(c); o.cid = c.cid; }
-          const past = c.log.slice(); c.log.push({ kind: 'you', text, pics: opts.pics }); c.at = Date.now(); o.turn = c; o.engine = opts.engine; save(o); o.chat.setHist(o.chats, o.cid); if (o === cur && !o.design.data.pages.length) paint();
-          const note = [o.note, where(o)].filter(Boolean).join(' '); o.note = null; // what "this page" and "it" mean, for the AI only
-          return bb.send(id, note ? `${text}\n\n(${note})` : text, { ...opts, kind: 'design', session: (c.engine ?? 'claude') === opts.engine ? c.sid : null, past });
-        },
-        stop: () => bb.stop(id),
-        pick: cid => pickChat(o, cid),
-        settings,
-        more: () => [['Add a page', addPage], ['Change colours and text', () => setPanel('edit')]],
-        fresh: () => pickChat(o, null),
-      });
-      o.chat.el.querySelector('.box').insertAdjacentHTML('afterbegin', '<div class="csel" hidden></div>');
-      o.chat.load(o.chats.find(c => c.cid === o.cid)?.log ?? []); o.chat.setHist(o.chats, o.cid);
-      open.set(id, o); syncPics(o);
-    }
-    if (cur !== o) { canvas.clear(); picking = null; }
-    cur = o; onOpen(); paint(); paintSide(); return o;
+  // a design read in, without showing it; null when it is not there or cannot be read
+  async function load(id, data) {
+    let o = open.get(id); if (o) return o;
+    let raw, design; try { raw = data ?? await bb.loadDesign(id); design = createDesign(raw); } catch { return null; }
+    if ((o = open.get(id))) return o; // asked for twice at once
+    o = { id, design, sel: 0, hand: !!design.data.pages.length, folder: !!raw.folder, pics: {} };
+    o.design.onChange(() => { save(o); onEdit(o); if (o === cur) paint(); });
+    open.set(id, o); syncPics(o); return o;
   }
-  const pickChat = (o, cid) => { o.cid = cid; o.chat.load(o.chats.find(c => c.cid === cid)?.log ?? []); o.chat.setHist(o.chats, o.cid); save(o); };
-  const where = o => { const d = o.design.data; if (!d.pages.length) return 'The design is new and has no pages: you pick the size, the look and the layouts.'; const p = o === cur ? canvas.picked() : []; return `The user is on page ${o.sel + 1} of ${d.pages.length}${p.length ? `, with ${p.map(e => e.id).join(', ')} selected` : ''}.`; };
+  function openDesign(o) { if (cur !== o) { canvas.clear(); picking = null; talk.picked(''); } cur = o; if (o) onOpen(); paint(); return o; }
+  // what this design is now, for the AI's eyes only
+  const where = o => { const d = o.design.data, n = d.pages.length, p = o === cur ? canvas.picked() : []; return n ? `${FORMATS[d.format].name.toLowerCase()}, ${n} page${n === 1 ? '' : 's'}${o === cur && on ? `, the user is on page ${o.sel + 1}${p.length ? ` with ${p.map(e => e.id).join(', ')} selected` : ''}` : ''}` : 'new, no pages yet: you pick the size, the look and the layouts'; };
   // start an AI turn from a button: the brief shows in the chat, the note goes along unseen
-  const tell = (o, text, note = '') => { setPanel('chat'); o.note = note; o.chat.el.querySelector('textarea').value = text; o.chat.el.querySelector('.send').click(); };
+  const tell = (text, note = '') => { setPanel('chat'); talk.say(text, note); };
 
   // ---- pictures: the design keeps them as data URLs (export needs that); the screen draws them from blob URLs, which stay light
   function syncPics(o) {
@@ -159,17 +115,16 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   const canvas = createCanvas(main, {
     now: canvasNow, change: changePage,
     pickImage: then => pickFile(async f => { const o = cur, p = await readImage(f); if (p) then(await addPicture(o, f.name, p.bytes, p.url)); }),
-    ask: () => { setPanel('chat'); cur.chat.el.querySelector('textarea').focus(); }, pageTools: () => pageTools(),
-    onSelect: els => { const c = cur?.chat.el.querySelector('.csel'); if (!c) return; c.hidden = !els.length; c.textContent = els.length === 1 ? `Picked: ${describe(els[0])}` : `Picked: ${els.length} things`; },
+    ask: () => { setPanel('chat'); talk.box().focus(); }, pageTools: () => pageTools(),
+    onSelect: els => talk.picked(!els.length ? '' : els.length === 1 ? `Picked: ${describe(els[0])}` : `Picked: ${els.length} things`),
   });
 
   // ---- the middle: the new-design screens, or the open design
   function paint() {
     if (canvas.busy) return; // drawn again when the drag or the typing ends
     if (cur?.design.data.pages.length) cur.hand = true; // it has had pages: from now on it opens in the editor
-    for (const o of open.values()) o.chat.el.hidden = !on || o !== cur;
-    lobby.el.hidden = !on || !!cur; onLayout();
-    if (solo()) { main.replaceChildren(); return; }
+    onLayout();
+    if (!on || solo()) { if (solo()) main.replaceChildren(); return; }
     const d = cur.design.data, F = FORMATS[d.format], n = d.pages.length, V = seen(cur); if (n && picking?.first) picking = null;
     cur.sel = Math.min(cur.sel, Math.max(0, n - 1));
     // live = a page was clicked: it is the one you edit, with its tools; until then every page is a picture and the view scrolls freely
@@ -235,7 +190,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
         <div class="lpair">${row('Yours', `<span class="pals">${presets().length ? '' : '<span class="none">None yet</span>'}${presets().map(p => `<span class="pal${colours(p) === now ? ' on' : ''}" data-pk="${p.k}" role="button" tabindex="0" title="${esc(p.name)}">${swatch(p)}<span>${esc(p.name)}</span><button data-a="unpreset" aria-label="Delete preset ${esc(p.name)}" title="Delete preset">${icon('x')}</button></span>`).join('')}</span>`)}${row('Name', `<input class="pname" placeholder="Name this look" aria-label="Preset name" spellcheck="false"><button class="btn sm" data-a="preset">Save</button>`)}</div>
       </section></div>`;
   }
-  // Edit, beside the chat: the same place and size as Lines in Files, so it never covers the page
+  // Edit, beside the chat: the same place and size as Lines for a PDF, so it never covers the page
   function paintPanel() {
     if (!cur || !styling) return;
     const top = panel.scrollTop, d = cur.design.data;
@@ -250,7 +205,7 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     const n = cur.design.data.pages.length, b = (a, ico, label, off) => `<button class="btn ghost sq${a === 'del' ? ' danger' : ''}" data-a="${a}" title="${label}" aria-label="${label}" ${off ? 'disabled' : ''}>${icon(ico)}</button>`;
     return `<span class="ctxl">Page ${cur.sel + 1}</span>${b('up', 'front', 'Move page up', !cur.sel)}${b('down', 'back', 'Move page down', cur.sel >= n - 1)}${b('copy', 'copy', 'Duplicate page')}${b('del', 'trash', 'Delete page')}`;
   }
-  // zoom: 1 shows the whole page; the percent is of the page's real size, like in Files
+  // zoom: 1 shows the whole page; the percent is of the page's real size, like for a PDF
   const zoomTo = z => {
     const f = main.querySelector('.frame,.pframe'), s = main.querySelector('.stage'); if (!f || !cur) return;
     const was = cur.zoom ?? 1; cur.zoom = Math.min(8, Math.max(0.25, z)); const k = cur.zoom / was;
@@ -288,26 +243,13 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
   }
   async function create(name, format = 'slides') {
     const design = createDesign({ name, format, theme: { ...PLAIN, dots: [...PLAIN.dots] } }), { assets, ...raw } = design.data; let id;
-    if (work) id = await bb.createDesign(name, raw); else { id = newId(); await bb.saveDesign(id, { ...raw, at: Date.now() }); }
-    await refresh(); return openDesign(id, raw);
+    const folder = !!await bb.work([]); // asked now: the folder may have just been opened
+    if (folder) id = await bb.createDesign(name, raw); else { id = newId(); await bb.saveDesign(id, { ...raw, at: Date.now() }); }
+    await refresh(); return load(id, { ...raw, folder });
   }
 
-  // ---- the start page: a chat. The first message makes the design and goes on in the design's own chat
-  const begin = (en, th) => () => { const b = (cur?.chat ?? lobby).box; b.value = document.documentElement.lang === 'th' ? th : en; b.focus(); b.selectionStart = b.value.length; };
-  const home = { title: 'What are we making?', ask: 'Say what it is for, e.g. "6 slides on plastic in the sea for my M.5 class"',
-    buttons: [['edit', 'Start by hand', b => byHand(b)]],
-    chips: [['f-slides', 'Slides', begin('Make slides about ', 'ทำสไลด์เรื่อง ')], ['f-poster', 'Poster', begin('Make a poster for ', 'ทำโปสเตอร์สำหรับ ')], ['f-post', 'Post', begin('Make a post about ', 'ทำโพสต์เรื่อง ')], ['f-story', 'Story', begin('Make a story about ', 'ทำสตอรี่เรื่อง ')]] };
-  // by hand: pick the size, then the first page's layout
-  const byHand = b => menu(b, Object.entries(FORMATS).map(([k, F]) => ({ v: k, name: F.name, icon: 'f-' + k })), async f => {
-    const o = cur && !cur.design.data.pages.length ? cur : await create(`New ${FORMATS[f].name.toLowerCase()}`, f); if (!o) return;
-    if (o.design.data.format !== f) o.design.set({ format: f }); o.hand = true; picking = null; paint();
-  });
-  const lobby = createChat(chatBox, { home, settings, hint: home.ask, more: () => [['Open a folder', pickFolder]],
-    start: async (text, pics) => {
-      const o = await create(text.replace(/\s+/g, ' ').trim().split(' ').slice(0, 6).join(' ').replace(/[\\/:*?"<>|]+/g, '').slice(0, 60) || 'New design'); if (o) o.chat.say(text, pics);
-    }, send() {}, stop() {}, pick: id => openDesign(id), fresh: () => lobby.box.focus() });
-  lobby.el.querySelector('[data-a="hist"]').hidden = true; // a design's chats are in the design, and in History
-  const goHome = () => { cur = null; paint(); paintSide(); if (on) lobby.box.focus(); };
+  // by hand, from + in the chat: pick the size, then the first page's layout. done(o) gets the new design
+  const byHand = (b, done) => menu(b, Object.entries(FORMATS).map(([k, F]) => ({ v: k, name: F.name, icon: 'f-' + k })), async f => { const o = await create(`New ${FORMATS[f].name.toLowerCase()}`, f); if (o) { o.hand = true; done(o); } });
 
   // ---- clicks and typing in the middle
   both('click', async e => {
@@ -318,11 +260,11 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
       if (st) { picking.start = st; const s = main.querySelector('.stage'), y = s.scrollTop; paint(); main.querySelector('.stage').scrollTop = y; return; }
       if (a === 'nopick') { picking = null; return paint(); }
       if (a === 'addai' && !picking.brief.trim()) return brief.focus();
-      if (a === 'addai' && cur.turn) return flash('The AI is still working. Add the page empty, or wait until it is done.');
+      if (a === 'addai' && talk.busy(cur.id)) return flash('The AI is still working. Add the page empty, or wait until it is done.');
       if (a === 'addai' || a === 'addempty') {
         const { start, brief: words } = picking, at = cur.design.data.pages.length ? cur.sel + 2 : 1; picking = null; canvas.clear();
         const ai = a === 'addai'; cur.sel = at - 1; cur.live = true; cur.design.add({ start, at });
-        if (ai) tell(cur, words.trim(), `The user just added page ${at} from the opening layout "${start}" for this: fill in that page with edit_page and leave the other pages alone.`);
+        if (ai) tell(words.trim(), `The user just added page ${at} from the opening layout "${start}" for this: fill in that page with edit_page and leave the other pages alone.`);
         return;
       }
     }
@@ -532,14 +474,13 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
     box.remove(); return !out;
   }
   async function shown(o, n, full) {
-    if (o === cur && !canvas.busy && (!picking || picking.first)) { if (cur.sel !== n - 1) canvas.clear(); cur.sel = n - 1; paint(); }
-    if (o.design.data.pages[n - 1].layout !== 'free') return fits(o, n) ? { page: n } : { page: n, fits: false, note: 'Something runs off the page or into the margin: shorten the text or split the page, then check with page_image.' };
+    if (o !== cur) o.sel = n - 1; else if (!canvas.busy && (!picking || picking.first)) { if (cur.sel !== n - 1) canvas.clear(); cur.sel = n - 1; paint(); }
+    if (o.design.data.pages[n - 1].layout !== 'free') return fits(o, n) ? { page: n } : { page: n, fits: false, note: 'Something runs off the page or into the margin: shorten the text or split the page, then check with see_page.' };
     const els = (await heights(o, n)).map(({ id, t, x, y, w, h }) => ({ id, t, x, y, w, h })), bad = await problems(o, n);
     return { page: n, ...(full ? { els } : { textHeights: Object.fromEntries(els.filter(e => e.t === 'text').map(e => [e.id, e.h])) }), ...(bad.length ? { problems: bad } : {}) };
   }
   // pictures the AI names are read from the folder first, so the design knows them
   const bring = async (o, a) => { for (const e of [...(Array.isArray(a.add) ? a.add : []), ...(Array.isArray(a.change) ? a.change : [])]) if (typeof e?.src === 'string' && e.src !== SLOT) await needPicture(o, e.src); };
-  const nofolder = e => { throw /No folder is open/.test(why(e)) ? new Error('No work folder is open: ask the user to open the folder that holds the file (Open folder in Make)') : new Error(why(e)); };
   const pictures = async o => [...new Set([...(o.folder ? await bb.workImages() : []), ...Object.keys(o.design.data.assets)])];
   const TOOLS = {
     design_info: async o => {
@@ -555,41 +496,30 @@ export function createMaker({ side, main, tools, chatBox, panel, exportBtn, setP
       const r = o.design.set({ name: a.name, format: a.format, theme: look }), keep = String(a.save_as ?? '').trim().slice(0, 30);
       if (keep) saveMine([...mine().filter(p => p.name !== keep), keepLook(keep, o.design.data.theme)]); if (o === cur) paint(); return r;
     },
-    page_image: async (o, a) => { const d = o.design.data, F = FORMATS[d.format], p = d.pages[a.page - 1]; if (!p) throw new Error(`There is no page ${a.page}`); return { image: await bb.designImage(pageHTML(p, d, { show: true }), F.w, F.h) }; },
+    see_page: async (o, a) => { const d = o.design.data, F = FORMATS[d.format], p = d.pages[a.page - 1]; if (!p) throw new Error(`There is no page ${a.page}`); return { image: await bb.designImage(pageHTML(p, d, { show: true }), F.w, F.h) }; },
     list_images: async o => { const l = await pictures(o); return { images: l, ...(l.length ? {} : { note: 'No pictures yet: use src "slot" and tell the user what to put there, or draw it.' }) }; },
     see_image: async (o, a) => {
       await needPicture(o, a.src); const url = o.design.data.assets[a.src]; if (!url) throw new Error(`There is no image ${a.src}; call list_images`);
       const im = new Image(); im.src = url; await im.decode(); const k = Math.min(1, 900 / Math.max(im.naturalWidth, im.naturalHeight)), c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(im.naturalWidth * k)), height: Math.max(1, Math.round(im.naturalHeight * k)) });
       c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return { image: c.toDataURL('image/png').split(',')[1] };
     },
-    find_files: async (o, a) => { const files = await bb.findFiles(String(a.match ?? '')).catch(nofolder); return files.length ? { files } : { files, note: 'Nothing in the work folder matches; ask the user for the path' }; },
-    read_file: (o, a) => bb.readFile(String(a.path ?? '')).catch(nofolder),
     export_design: async (o, a) => { if (!o.folder) throw new Error('This design is not in a work folder: ask the user to press Export'); if (!['pdf', 'png'].includes(a.type)) throw new Error('type must be pdf or png'); if (!o.design.data.pages.length) throw new Error('There are no pages to export'); const files = await writeOut(o, a.type); refresh(); return { files }; },
   };
 
   return {
-    // on = the Make view is showing
-    show(v) { on = v; if (v) refresh(); paint(); },
-    owns: key => open.has(key),
-    // from the Files tree: open a design, or change the work folder (the designs of the old one close)
-    open: id => openDesign(id),
-    // from History: a past chat of a design -> true, 'busy', or false when the design is gone
-    async chatOf(id, cid) {
-      const o = open.get(id) ?? (list.some(d => d.id === id) || work?.files.some(f => f.id === id) || (await refresh(), list.some(d => d.id === id) || work?.files.some(f => f.id === id)) ? await openDesign(id) : null); if (!o) return false;
-      if (o.turn && o.turn.cid !== cid) return 'busy'; await openDesign(id); if (o.cid !== cid) pickChat(o, cid); return true;
-    },
+    // on = a design is what the page shows now
+    show(v) { on = v; paint(); },
+    load, create, byHand, addPage, where,
+    get: id => open.get(id),
+    open: o => openDesign(o), // null = none
+    remove: d => askDelete(d),
+    place(rel) { if (!canvasNow()) return false; placeFile(rel); return true; }, // a picture in the work folder, onto the open page
+    get list() { return list; },
     folder: pick => setFolder(pick),
     // the Edit panel was shown or hidden
     editing(v) { styling = v; paintPanel(); },
     zoom: k => cur && zoomTo(k ? (cur.zoom ?? 1) * k : 1),
-    async tool(key, name, args) { const o = open.get(key); if (!o) throw new Error('That design is no longer open'); if (!Object.hasOwn(TOOLS, name)) throw new Error(`${name} is not a design tool`); return TOOLS[name](o, args ?? {}); },
-    item(key, item) {
-      const o = open.get(key); if (!o) return;
-      const c = o.turn;
-      if (item.kind === 'init') { if (c && item.session) { c.sid = item.session; c.engine = o.engine; } } else if (item.kind !== 'wait') c?.log.push(item);
-      if (item.kind === 'done') { o.turn = null; if (o === cur && !o.design.data.pages.length) paint(); }
-      save(o); o.chat.add(item);
-    },
+    async tool(key, name, args) { const o = await load(key); if (!o) throw new Error('That design is not here any more'); if (!Object.hasOwn(TOOLS, name)) throw new Error(`${name} is not a design tool`); return TOOLS[name](o, args ?? {}); },
     key(e) { // when you are not typing: Ctrl+Z / Ctrl+Y undo and redo the design, the rest acts on what is picked
       if (!cur || e.target.closest('[data-f],[contenteditable],input,textarea,select,dialog')) return;
       const k = e.key.toLowerCase();

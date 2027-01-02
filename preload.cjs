@@ -50,8 +50,10 @@ contextBridge.exposeInMainWorld('bb', {
   setNotes: (key, text) => call('setNotes', key, text), // key = 'about' or a chat's key
   weak: (add, drop) => call('weak', add, drop),
   onNotes: f => ipcRenderer.on('bb:notes', (e, key) => f(key)),
-  history: () => call('history'), // every past chat, and opening one again
-  chatLog: (kind, key, cid) => call('chatLog', kind, key, cid),
+  history: () => call('history'), // every past chat: { id, title, at, files }
+  loadChat: id => call('loadChat', id),
+  saveChat: (id, c) => call('saveChat', id, c),
+  context: (id, files, note) => call('context', id, files, note), // what a chat works with now, when it changes in the middle of a turn
   openDoc: key => call('openDoc', key),
   alarm: a => call('alarm', a), // the Timer: { at, title, body } or null
   onAlarm: f => ipcRenderer.on('bb:alarm', () => f()),

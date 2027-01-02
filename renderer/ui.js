@@ -123,7 +123,7 @@ export function menu(btn, items, pick) {
   m.innerHTML = items.map(o => `<button type="button" role="menuitem" data-v="${o.v}">${icon(o.icon)}<span>${o.name}</span></button>`).join('');
   document.body.append(m);
   const r = btn.getBoundingClientRect(); m.style.minWidth = r.width + 'px';
-  m.style.left = Math.max(4, Math.min(r.left, innerWidth - m.offsetWidth - 10)) + 'px'; m.style.top = r.bottom + 4 + 'px';
+  m.style.left = Math.max(4, Math.min(r.left, innerWidth - m.offsetWidth - 10)) + 'px'; m.style.top = (r.bottom + 4 + m.offsetHeight > innerHeight ? r.top - m.offsetHeight - 4 : r.bottom + 4) + 'px';
   m.onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { closeMenu(); pick(v); } };
   m.onkeydown = e => {
     const all = [...m.children], i = all.indexOf(document.activeElement);

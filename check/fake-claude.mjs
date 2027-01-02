@@ -25,7 +25,13 @@ if (/quiz me/.test(t)) {
 } else if (/flashcards/.test(t)) {
   await call('make_cards', { title: 'Parts of a leaf', cards: [{ front: 'Stomata', back: 'Small openings that let gases in and out' }, { front: 'Chloroplast', back: 'Where photosynthesis happens' }, { front: 'Xylem', back: 'Carries water up from the roots' }] });
   say('3 cards, one fact each.');
+} else if (/write .* on the pdf/.test(t)) {
+  await call('write_line', { page: 1, x: 60, y: 300, text: 'sugar' }); say('Written.');
+} else if (/change the title/.test(t)) {
+  await call('edit_page', { page: 1, change: [{ id: 'text', text: 'New title' }] }); await call('see_page', { page: 1 }); say('Done.');
 } else if (/slides|poster|post /.test(t)) {
+  if (/this pdf/.test(t)) await call('page_text', { page: 1 });
+  const made = await call('new_design', { name: 'Plastic', format: /poster/.test(t) ? 'poster' : 'slides' }); if (!made.result.content[0].text.includes('# Designing')) say('FAILED: no word on how to design');
   await call('design_info');
   await call('set_design', { name: 'Plastic in the sea', format: /poster/.test(t) ? 'poster' : 'slides', theme: { paper: '#f6f1e7', ink: '#14324a', accent: '#d9572b', dots: ['#d9572b', '#2b8a9e', '#e3b23c'] } });
   await call('add_page', { start: 'statement' }); await call('add_page', { start: 'cards' });

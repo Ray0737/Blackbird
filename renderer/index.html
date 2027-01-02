@@ -81,10 +81,9 @@
 </svg>
 <div id="nav">
   <div class="ntop"><button class="btn ghost sq" id="fold" title="Hide or show the sidebar (Ctrl+B)" aria-label="Hide or show the sidebar" aria-controls="side" aria-expanded="true"><svg class="i"><use href="#i-side"/></svg></button></div>
-  <button class="nrow" id="newChat" title="New chat (without a PDF)" aria-label="New chat"><svg class="i"><use href="#i-plus"/></svg><span>New chat</span></button>
+  <button class="nrow" id="newChat" title="New chat (Ctrl+N)" aria-label="New chat"><svg class="i"><use href="#i-plus"/></svg><span>New chat</span></button>
   <nav id="act" role="tablist" aria-label="Views">
-    <button class="nrow on" data-v="files" role="tab" aria-selected="true" title="Notebook: your chats and PDFs (Ctrl+E)" aria-label="Notebook"><svg class="i"><use href="#i-notes"/></svg><span>Notebook</span></button>
-    <button class="nrow" data-v="make" role="tab" aria-selected="false" title="Make: slides, posters and posts" aria-label="Make"><svg class="i"><use href="#i-make"/></svg><span>Make</span></button>
+    <button class="nrow on" data-v="files" role="tab" aria-selected="true" title="Notebook: your chats, PDFs and designs (Ctrl+E)" aria-label="Notebook"><svg class="i"><use href="#i-notes"/></svg><span>Notebook</span></button>
     <button class="nrow" data-v="hand" role="tab" aria-selected="false" title="Hand: draw your handwriting (Ctrl+3)" aria-label="Hand"><svg class="i"><use href="#i-pen"/></svg><span>My handwriting</span></button>
     <button class="nrow" data-v="cal" role="tab" aria-selected="false" title="Calendar: your plans and a countdown" aria-label="Calendar"><svg class="i"><use href="#i-cal"/></svg><span>Calendar</span></button>
     <button class="nrow" data-v="ex" role="tab" aria-selected="false" title="Exercises: your quizzes and flashcards" aria-label="Exercises"><svg class="i"><use href="#i-exam"/></svg><span>Exercises</span></button>
@@ -92,14 +91,14 @@
     <button class="nrow" data-v="hist" role="tab" aria-selected="false" title="History: every past chat" aria-label="History"><svg class="i"><use href="#i-hist"/></svg><span>History</span></button>
   </nav>
   <aside id="side">
-    <div class="shead"><button type="button" class="fold" id="sideFold" data-fold="open" title="Fold or unfold" aria-label="Fold or unfold"><svg class="i"><use href="#i-down"/></svg></button><span id="sideT">Notes open</span><span class="grow"></span><span id="handTools" class="tools" hidden></span><span id="makeTools" class="tools" hidden></span><button class="btn ghost sm sq" id="openDir" title="Open a work folder" aria-label="Open a work folder"><svg class="i"><use href="#i-open"/></svg></button></div>
+    <div class="shead"><button type="button" class="fold" id="sideFold" data-fold="open" title="Fold or unfold" aria-label="Fold or unfold"><svg class="i"><use href="#i-down"/></svg></button><span id="sideT">In this chat</span><span class="grow"></span><span id="handTools" class="tools" hidden></span><button class="btn ghost sm sq" id="openDir" title="Open a work folder" aria-label="Open a work folder"><svg class="i"><use href="#i-open"/></svg></button></div>
     <div id="files" class="panel" aria-label="Notebook">
       <div id="openList" class="sec" data-sec="open"></div>
       <div id="wtree" class="sec" data-sec="work"></div>
+      <div id="designs" class="sec" data-sec="designs"></div>
       <div id="recent" class="sec" data-sec="recent"></div>
     </div>
     <div id="handSide" class="panel" aria-label="My handwriting" hidden></div>
-    <div id="makeSide" class="panel" aria-label="Designs" hidden></div>
   </aside>
   <button class="nrow" id="aiBtn" title="Settings" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg><span>Settings</span></button>
 </div>
@@ -116,6 +115,7 @@
 </section>
 <div id="grip" title="Drag to resize"></div>
 <section id="docPane" aria-label="Document">
+  <div id="items" role="tablist" aria-label="Files in this chat" hidden></div>
   <header id="tabbar">
     <b id="docName"></b>
     <button class="btn ghost sq" id="save" disabled title="Export the PDF with your handwriting (Ctrl+S)" aria-label="Export"><svg class="i"><use href="#i-save"/></svg></button>
@@ -157,7 +157,7 @@
     <div class="setlist"><div class="sr"><div class="st"><b>Menus and buttons</b><p>Your chats and PDFs stay as they are.</p></div><select id="langSel" aria-label="Language"><option value="en">English (EN)</option><option value="th">ไทย (TH)</option></select></div></div>
 
     <h2 class="ph" id="set-rules">Design rules</h2>
-    <p class="rnote">The AI keeps these in mind for every design in Make, before anything else. <span id="rulesAt"></span></p>
+    <p class="rnote">The AI keeps these in mind for every design, before anything else. <span id="rulesAt"></span></p>
     <textarea id="rulesT" rows="7" aria-label="Design rules" spellcheck="false" maxlength="20000" placeholder="e.g. Keep it plain. Titles under 8 words. Bold for titles only."></textarea>
     <div class="rbar"><button class="link" type="button" id="rulesReset">Start from the suggested rules</button><span class="grow"></span><span id="rulesSaved" aria-live="polite"></span></div>
 

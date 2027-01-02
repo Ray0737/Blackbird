@@ -5,7 +5,7 @@
 An AI illustrator for anything you write or design: you chat, and it writes, draws and lays out the work for you.
 
 - **Writing.** You draw your alphabet once. Then you open a PDF and ask, "answer all the questions on page 9". The AI reads the page, finds where each answer goes and writes it in your handwriting, with circles, ticks and simple graphs where they are needed. You can move, resize or change any line yourself, then save a normal PDF.
-- **Graphic design.** In Make, ask for slides, a poster, a post or a story and the AI designs the pages by your rules, on a page you can also edit by hand. Export as PDF or PNG.
+- **Graphic design.** In any chat in Notebook, ask for slides, a poster, a post or a story and the AI designs the pages by your rules, on a page you can also edit by hand. Export as PDF or PNG.
 - **Studying.** Ask it to teach you something, from the PDF you have open or from nothing at all. It explains a small part, then quizzes you or makes flashcards, and what you miss comes back sooner.
 - **Automation.** The same handwriting engine runs without the window, as a command line tool and an MCP server, so Claude Code or another AI tool can fill PDFs (or a whole folder of them) for you.
 
@@ -16,13 +16,14 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 ## What it does
 
 - **Your handwriting.** In My handwriting you draw every letter: Thai (consonants, vowels, tone marks, digits), A–Z, a–z, bullets, symbols, Greek and math signs. You can draw several versions of a letter so the writing doesn't look stamped.
-- **Start by chatting.** Notebook opens as a chat: ask anything, with or without a PDF. Open or drop a PDF or a folder when you need one, and what you typed goes along.
+- **Start by chatting.** Notebook opens as a chat: ask anything, with or without a file. Open or drop a PDF or a folder when you need one, and what you typed goes along.
+- **One chat for everything.** The AI explains, writes on a PDF or makes a design, whichever you ask for. A chat can hold several PDFs and designs at once ("make 6 slides from this PDF"): they are listed in the sidebar under In this chat, and a row over the page goes between them. Taking a file out of a chat never deletes it.
 - **A tutor.** In every chat in Notebook. It explains one part at a time, then offers Quiz me, Flashcards, Explain more and Next part. With a PDF open it uses the PDF and what it knows, and each question links to its page.
 - **Exercises.** Every quiz and set of flashcards, with your scores. Questions you miss become cards. A card you forget comes back in ten minutes, one you know after 1, 3, 7, 14, then 30 days.
 - **Timer.** Pomodoro: 25 minutes of study, 5 of rest, a longer break after 4 rounds, all editable. It notifies you when to rest and when to come back, and reminds you when you stop using Blackbird in the middle of a round (with an off switch).
-- **History.** Every past chat in one list with a search: PDFs, designs, the Calendar and plain chats. If the PDF is gone you can still read the chat.
+- **History.** Every past chat in one list, each with the files it works with. Search by title or file name. Opening a chat opens its files too; if one was moved or deleted, the chat still goes on without it.
 - **AI notes.** What the AI keeps in mind, like a handoff file: about you (with your weak topics from quizzes) and about the PDF, design or chat you are in. They are in Settings, under AI notes, and you can change anything.
-- **Chat that writes on the page.** Each PDF has its own chat and its own history. Past chats can be reopened from the history list.
+- **Chat that writes on the page.** Say "answer questions 1 to 5 on page 2" and the lines land in your handwriting.
 - **Math written properly.** `x^2`, `x_i` and `{top}/{bottom}` come out as raised and lowered letters and stacked fractions with a straight bar. Math, physics and chemistry answers follow a fixed layout: the given values, then one equation per line, then a one-line answer with its unit.
 - **Thai done right.** Vowels and tone marks are measured so they sit clear of the letter below them.
 - **Natural writing.** Each copy of a letter bends a little its own way, so even a letter drawn once never repeats exactly. The messy slider in My handwriting sets how much; at 0 every copy is identical. A letter drawn in several versions never uses the same version twice in a row, and an `x` between two numbers ("12 x 3") is written as your `×`.
@@ -39,15 +40,15 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 - **Pictures in the chat.** Paste a screenshot, drop a picture on the chat or add one from +, up to 5 a message, e.g. an exam timetable for the Calendar.
 - **Open a whole folder.** The folder button in the sidebar (or "Open a folder" on the start page) opens every PDF in a folder, listed in the sidebar by name (the first 50).
 - **Recent files.** The sidebar lists the last 12 PDFs you opened; hover one for its folder and line count. Click one to open it again.
-- **Make: slides, posters, posts and stories.** In the sidebar, under Notebook: a design canvas the AI works on and you touch up.
-  - **Start.** Say what it is for. The AI picks the size (slides 16:9, poster A4, post or story), one of your presets or a new look, and the layouts. "Start by hand" lets you pick the size and the first layout yourself (three cards, cover, one word, big number, dark photo, ruled rows, numbered list and more). "+ Page" adds one more page either way.
+- **Slides, posters, posts and stories.** Ask for one in a chat and a design canvas opens beside it: the AI works on it and you touch it up.
+  - **Start.** Say what it is for. The AI picks the size (slides 16:9, poster A4, post or story), one of your presets or a new look, and the layouts. "Start a design by hand", in the + menu, lets you pick the size and the first layout yourself (three cards, cover, one word, big number, dark photo, ruled rows, numbered list and more). "+ Page" adds one more page either way.
   - **Edit.** The panel beside the chat holds every colour, the font and a size for each text style, for this work only. Remove a colour you don't need, reset one thing or all of it, or save the look as your own preset. The page stays in view while you change it.
   - **Your rules.** Plain words the AI reads before it designs, e.g. "one idea per page, never use red". They live in Settings, under Design rules.
   - **Work in a folder.** Open a folder and it works like an editor: each design is a `.blackbird.json` file, your rules are `rules.md`, pictures come from `images/` and exports go to `output/`. Changes made by another program show up when you come back to the window. Nothing is uploaded or pushed anywhere.
-  - **Folder tree.** Make and Notebook show the work folder as a tree like VS Code's. The @ button next to a file puts `@path` in the chat, and the AI can look up and read text files in the folder (notes, code, a brief), also from a path you paste.
+  - **Folder tree.** The sidebar shows the work folder as a tree like VS Code's. The @ button next to a file puts `@path` in the chat, and the AI can look up and read text files in the folder (notes, code, a brief), also from a path you paste.
   - **Touch up by hand.** Click to pick, drag to move (it snaps), pull the corners, turn, double-click to type. Add text, boxes, circles, lines, arrows and images. Photos have looks (vivid, warm, soft, mono, film), brightness, contrast, blur and crop. "Ask AI" sends what you picked to the chat.
   - **Pages.** All pages sit one under another, like a PDF viewer. Scroll freely; the editing tools show once you click a page.
-  - **Export.** The icon next to the name, as in Notebook. Pick PDF or PNG, all pages, this page or some ("1-3, 5"), and whether to save into the folder's `output/` or choose a place. Saving a handwritten PDF in Notebook asks the same.
+  - **Export.** The icon next to the name. Pick PDF or PNG, all pages, this page or some ("1-3, 5"), and whether to save into the folder's `output/` or choose a place. Saving a handwritten PDF asks the same.
   - **Line up, lock, present.** Position lines things up (left, centre, right, top, middle, bottom) on the page or with each other, and spaces 3 or more out evenly. While dragging, pink lines show edges, middles and equal gaps. A group gets one box: its corners scale everything, text too. Lock keeps a thing from moving. Present (F5) shows the pages full screen; arrows, space or a click go on, Esc leaves.
 - **Viewer.** Zoom (buttons, a typed percent or Ctrl+scroll), fit to width, and jump to a page.
 - **Save.** Gives the original PDF with your handwriting added as vector strokes.
@@ -56,13 +57,13 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 
 | Keys | Does |
 |---|---|
-| Ctrl+O / Ctrl+S | Open a PDF / export it with your handwriting (in Make: export the design) |
+| Ctrl+O / Ctrl+S | Open a PDF / export it with your handwriting (or the design on screen) |
 | Ctrl+1 / 2 / 3 | Chat / Lines / My handwriting |
-| Ctrl+E | Notebook: the open PDFs in the sidebar |
+| Ctrl+E | Notebook |
 | Ctrl+B | Fold or open the sidebar |
 | Ctrl+F | Search the lines |
 | Ctrl+N | New chat |
-| Ctrl+Tab, Ctrl+Shift+Tab / Ctrl+W | Next, previous PDF / close it |
+| Ctrl+Tab, Ctrl+Shift+Tab / Ctrl+W | Next, previous file in the chat / take it out of the chat |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / out / fit width (Ctrl+scroll too) |
 | PageUp, PageDown, Home, End | Previous, next, first, last page |
 | Ctrl+A | Select every line |
@@ -135,14 +136,13 @@ Tools: `handwriting_status`, `pdf_info`, `pdf_text` (lines with positions, to fi
 Everything is in Electron's user-data folder (`%APPDATA%/blackbird` on Windows):
 
 - `handwriting.json`: your drawn letters.
-- `docs/<hash>.json`: the lines and chats for each PDF, keyed by a hash of the PDF's contents.
-- `docs/f11e5c4a.json`: the chats in Notebook that have no PDF.
+- `chats/<id>.json`: every chat in Notebook: its words and which PDFs and designs it works with. `chats/moved.json` says that the chats from before 2027-01-02, which were kept inside the files below, have been copied here; those copies are left alone.
+- `docs/<hash>.json`: the lines on each PDF, keyed by a hash of the PDF's contents.
 - `exercises.json`: quizzes and flashcards with scores.
 - `notes/about.md` and `notes/<key>.md`: the AI's notes.
 - `plans.json`: the Calendar's plans. Its chat is in `docs/ca1e0da5.json`.
 - `ai.json`: AI settings, with keys encrypted.
-- `designs/<id>.json`: Make designs that are not in a work folder, with their pages, images and chats.
-- `design-chats/<id>.json`: the chats of designs in a work folder. The folder itself holds the design, rules, images and exports.
+- `designs/<id>.json`: designs that are not in a work folder, with their pages and images. A work folder holds its own designs, rules, images and exports.
 - `before-import.json`: what was here before the last import.
 - `recent.json`: the paths of the last 12 PDFs you opened. Only these paths can be reopened from the start page.
 
@@ -161,24 +161,24 @@ src/
   parse.js         CLI output -> chat items
   mcp.js server.js the document tools, served on localhost with a random port and token
   doc.js           the handwritten lines; every change goes through here
-  design.js        a Make design's pages, with undo; every change goes through here
+  design.js        a design's pages, with undo; every change goes through here
   work.js          the work folder: designs, rules.md, images/ and output/ as files
   backup.js        everything in one file for another PC, and back in
   store.js         saved state, handwriting and encrypted keys
 renderer/
-  app.js           tabs, viewer, lines on the page, the Lines panel, save
+  app.js           the files of the chat on screen, viewer, lines on the page, the Lines panel, save
   chat.js          the chat panel; md.js draws the replies
   hand.js          the handwriting engine (layout, math, Thai marks)
   hand-editor.js   the Hand panel
   calendar.js      the Calendar: the year, countdown, plans and its chat; plans.js its days and checks
-  tutor.js         the chats in Notebook without a PDF; study.js the rules for quizzes and cards
+  notebook.js      the chats and the files each one works with; study.js the rules for quizzes and cards
   exercises.js     the quiz and card player and the Exercises view
   timer.js         the Timer; pomo.js its rules
   history.js       every past chat; notes.js the AI's notes
-  make.js          the Make view: start, the editor, the AI's tools
+  make.js          designs: start by hand, the editor, the AI's tools
   make-canvas.js   picking, dragging, typing and the bar over the page
   make-free.js     what can be on a page, the opening layouts, text styles; make-layouts.js formats and palettes; make.css the page style
-  make-print.html  the hidden page that draws designs for export and for the AI's page_image
+  make-print.html  the hidden page that draws designs for export and for the AI's see_page
 check/             checks (see below)
 cli/               blackbird-cli: the handwriting as a command line tool and MCP server (no window)
 ```
@@ -196,8 +196,8 @@ This writes `dist/Blackbird-Setup.exe` (electron-builder, NSIS), plus `latest.ym
 ```sh
 npm run check   # fast logic checks, no window: handwriting, math, documents, parsers, API loop, key storage
 npm run ui      # drives the real app with no AI: lines, selection, zoom, pages, Hand, chat history, AI settings
-npm run ui:make # the same for Make: a design in a folder, touch-ups, the AI's tools, exports, a small window
-npm run ui:study # the tutor, Exercises, Timer, History, notes and Delete my data, with a stand-in for Claude (not on Windows)
+npm run ui:make # the same for designs: one in a folder, touch-ups, the AI's tools, exports, a small window
+npm run ui:study # the tutor, a PDF and a design in one chat, Exercises, Timer, History, notes and Delete my data, with a stand-in for Claude (not on Windows)
 npm run e2e     # one real Claude Code turn (uses your subscription)
 cd cli && npm run check   # the CLI and MCP server: page corners, text positions, writing, tools
 ```

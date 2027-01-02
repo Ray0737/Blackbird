@@ -26,7 +26,7 @@ try {
   // FILES: the work folder as a tree like Make's, folders folded; @ mentions a file in this PDF's chat; a PDF in it opens as a tab
   await w.waitForSelector('#wtree .frow[data-rel="forms"]'); assert.strictEqual(await w.locator('#wtree [data-kind="pdf"]').count(), 0, 'folders start folded');
   await w.click('#wtree [data-rel="forms"]'); await w.hover('#wtree [data-kind="pdf"]'); await w.click('#wtree [data-kind="pdf"] [data-a="mention"]');
-  assert.match(await w.evaluate(() => { const t = window.__bb.cur().chat.el.querySelector('textarea'), v = t.value; t.value = ''; return v; }), /^@"forms\/two copy\.pdf" $/);
+  assert.match(await w.evaluate(() => { const t = document.querySelector('#chat .chatw:not([hidden]) textarea'), v = t.value; t.value = ''; return v; }), /^@"forms\/two copy\.pdf" $/);
   await w.click('#wtree [data-kind="pdf"]'); await w.waitForFunction(() => document.querySelectorAll('#openList .tab').length === 2); await w.click('#openList .tab[data-i="0"]');
   // EXPORT: the popup picks the pages and the place; into the folder's output, page 2 only
   await w.click('#save2'); await w.waitForSelector('.xpop'); await w.click('.xpop .dd >> nth=0'); await w.click('.ddmenu [data-v="some"]'); await w.fill('.xsome', '2'); await w.click('.xpop [value="ok"]'); await w.waitForSelector('.toast >> text=output/');
@@ -245,7 +245,7 @@ try {
   // back to CHAT: an earlier chat comes back from the history list, New chat empties it, both are saved
   await w.click('#act [data-v="files"]'); await w.keyboard.press('Control+1');
   assert.ok(await w.isVisible('#chat .box textarea:visible') && !(await w.isVisible('#handMain')) && await w.isVisible('#openList .tab'));
-  await w.evaluate(() => { const t = window.__bb.cur(); t.chats.push({ cid: 'x', sid: null, title: 'Old one', at: 1, log: [{ kind: 'you', text: 'hello' }, { kind: 'text', text: 'hi **back**' }, { kind: 'tool', id: 't1', name: 'write_line', input: { page: 1, text: 'x = 3' } }, { kind: 'text', text: 'Wrote `x = 3` on page 1.' }, { kind: 'done', ok: true }] }); t.chat.setHist(t.chats, null); });
+  await w.evaluate(() => { const t = window.__bb.cur(); return bb.saveChat('a'.repeat(32), { title: 'Old one', at: 1, files: [{ kind: 'pdf', key: t.key, name: t.name }], on: t.key, log: [{ kind: 'you', text: 'hello' }, { kind: 'text', text: 'hi **back**' }, { kind: 'tool', id: 't1', name: 'write_line', input: { page: 1, text: 'x = 3' } }, { kind: 'text', text: 'Wrote `x = 3` on page 1.' }, { kind: 'done', ok: true }] }); }); await w.reload(); await w.waitForFunction(() => window.__bb?.cur()); await w.waitForSelector('.page canvas');
   await w.click('#chat .chead [data-a="hist"]:visible'); await w.fill('#chat .hpop input:visible', 'zzz'); assert.match(await w.textContent('#chat .chatw:not([hidden]) .hpop'), /No chat matches/);
   await w.fill('#chat .hpop input:visible', ''); await w.screenshot({ path: join(shots, 'blackbird-history.png') });
   await w.fill('#chat .hpop input:visible', 'old'); await w.click('.hpop button:has-text("Old one")');
@@ -262,8 +262,8 @@ try {
   await w.click('#chat .chatw:not([hidden]) .ai .copy'); await w.waitForSelector('#chat .chatw:not([hidden]) .ai .copy [href="#i-check"]'); assert.match(await w.evaluate(() => navigator.clipboard.readText()), /\*\*back\*\*/, 'Copy takes the reply as written');
   await w.click('#chat .chead [data-a="new"]:visible'); assert.strictEqual(await w.locator('#chat .chatw:not([hidden]) .you').count(), 0, 'New chat should be empty');
   await w.waitForTimeout(500);
-  const saved = JSON.parse(readFileSync(join(dir, 'docs', readdirSync(join(dir, 'docs'))[0]), 'utf8'));
-  assert.strictEqual(saved.chats[0].title, 'Old one'); assert.strictEqual(saved.cid, null);
+  const saved = JSON.parse(readFileSync(join(dir, 'chats', 'a'.repeat(32) + '.json'), 'utf8'));
+  assert.strictEqual(saved.title, 'Old one'); assert.ok(await w.evaluate(() => window.__bb.cur() && window.__bb.nb.now.files.length === 1 && !window.__bb.nb.now.log.length), 'a new chat keeps the files');
 
   // AI settings: a Claude key and an OpenAI-style model show up in the picker; the key is stored encrypted
   await w.click('#chat .chead [data-a="ai"]:visible'); assert.ok(await w.isVisible('#aiSet')); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-ai.png') });
@@ -306,7 +306,7 @@ try {
   await w.evaluate(() => { Promise.reject(new Error('Disk full')); }); await w.waitForSelector('.toast.bad');
   assert.strictEqual(await w.textContent('.toast'), 'Disk full'); await w.click('.toast'); errs.length = 0;
   // start page: closing the last PDF shows it under Recent, and a click opens it again
-  await w.keyboard.press('Control+w'); await w.waitForSelector('#recent .rrow');
+  await w.keyboard.press('Control+w'); await w.waitForSelector('#recent .rrow'); await w.click('#newChat');
   assert.strictEqual(await w.textContent('.ask:visible'), 'What are we working on?', 'no PDF: the start page is a chat'); await w.screenshot({ path: join(shots, 'blackbird-nodoc.png') });
   assert.match(await w.textContent('#recent .rrow'), /\.pdf/);
   // the mascot: a click makes it hop, then it lands again

@@ -5,15 +5,16 @@
 // ponytail: one JSON text, so about 500 MB at most; upgrade = a zip, if someone's designs hold that many pictures
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { PLAN_KEY } from '../renderer/plans.js';
 
-const JSONS = /^(?:docs\/[0-9a-f]{8,64}|designs\/[0-9a-f]{32}|design-chats\/[0-9a-f]{32}|handwriting|plans|exercises)\.json$/; // the only names ever read or written here
+const JSONS = /^(?:docs\/[0-9a-f]{8,64}|designs\/[0-9a-f]{32}|design-chats\/[0-9a-f]{32}|chats\/[0-9a-f]{32}|handwriting|plans|exercises)\.json$/; // the only names ever read or written here
 const NOTE = /^notes\/(?:about|[0-9a-f]{8,64})\.md$/, LISTS = ['plans.json', 'exercises.json'];
 const PREF = /^bb-(?!last$)[a-z-]{1,30}$/; // bb-last = the open tabs, which point at this PC's files
 const prefsOf = p => Object.fromEntries(Object.entries(p ?? {}).filter(([k, v]) => PREF.test(k) && typeof v === 'string' && v.length < 1e6));
 
 export function makeBackup(dir, { prefs, ai = {}, handwriting, version = '' } = {}) {
   const files = {}, take = rel => { const f = join(dir, rel); if (JSONS.test(rel) && existsSync(f)) files[rel] = readFileSync(f, 'utf8'); };
-  for (const d of ['docs', 'designs', 'design-chats']) if (existsSync(join(dir, d))) readdirSync(join(dir, d)).forEach(n => take(`${d}/${n}`));
+  for (const d of ['docs', 'designs', 'chats']) if (existsSync(join(dir, d))) readdirSync(join(dir, d)).forEach(n => take(`${d}/${n}`));
   const nd = join(dir, 'notes'); if (existsSync(nd)) for (const n of readdirSync(nd)) if (NOTE.test('notes/' + n)) files['notes/' + n] = readFileSync(join(nd, n), 'utf8');
   LISTS.forEach(take); take('handwriting.json'); if (handwriting) files['handwriting.json'] ??= handwriting; // one still read from Downloads
   const rules = join(dir, 'rules.md'); if (existsSync(rules)) files['rules.md'] = readFileSync(rules, 'utf8');
@@ -34,7 +35,7 @@ export function readBackup(text) {
   // chat history stays out: a record with only chats is dropped, one with lines or pages loses its chats
   const files = {};
   for (const [rel, t] of Object.entries(b.files)) {
-    if (rel.startsWith('design-chats/')) continue;
+    if (/^(design-)?chats\//.test(rel)) continue;
     if (!/^(docs|designs)\//.test(rel)) { files[rel] = t; continue; }
     const { chats, cid, session, path, ...o } = JSON.parse(t); // path = where the PDF was on the old PC
     if (rel.startsWith('designs/') || o.lines?.length) files[rel] = JSON.stringify(o);
@@ -53,18 +54,17 @@ export function writeBackup(dir, b) {
 }
 
 // Settings, Delete my data: everything Blackbird keeps except the chats. The user's own files (PDFs, the work folder, exports) are not here, so they stay.
-// A document keeps its chats, name and place; a design keeps its chats and name with no pages, so the chats still open
+// A PDF that a chat works with keeps its name and place, so the chat finds it again; its lines go. store.moveChats() must have run first.
 export function wipeData(dir) {
-  const json = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } }, recent = [].concat(json(join(dir, 'recent.json')) ?? []);
-  const each = (d, keep) => {
-    if (existsSync(join(dir, d))) for (const n of readdirSync(join(dir, d))) {
-      const f = join(dir, d, n), s = JSONS.test(`${d}/${n}`) ? json(f) : null;
-      if (!s?.chats?.length) { rmSync(f, { force: true }); continue; }
-      writeFileSync(f + '.tmp', JSON.stringify(keep(s, n.slice(0, -5)))); renameSync(f + '.tmp', f);
-    }
-  };
-  each('docs', (s, key) => { const r = recent.find(r => r.key === key), name = s.name ?? r?.name, path = s.path ?? r?.path; return { lines: [], chats: s.chats, cid: s.cid ?? null, ...(name ? { name } : {}), ...(path ? { path } : {}) }; });
-  each('designs', s => ({ name: s.name, format: s.format, pages: [], chats: s.chats, cid: s.cid ?? null, at: s.at }));
+  const json = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } }, recent = [].concat(json(join(dir, 'recent.json')) ?? []), ls = d => existsSync(join(dir, d)) ? readdirSync(join(dir, d)) : [];
+  const linked = new Map(ls('chats').filter(n => JSONS.test('chats/' + n)).flatMap(n => json(join(dir, 'chats', n))?.files ?? []).map(f => [f.key, f.name]));
+  for (const n of ls('docs')) {
+    const f = join(dir, 'docs', n), key = n.slice(0, -5), s = JSONS.test('docs/' + n) ? json(f) : null, r = recent.find(r => r.key === key), path = s?.path ?? r?.path;
+    const keep = key === PLAN_KEY && s?.chats?.length ? { lines: [], chats: s.chats, cid: s.cid ?? null } : s && linked.has(key) && path ? { lines: [], name: s.name ?? r?.name ?? linked.get(key), path } : null;
+    if (!keep) { rmSync(f, { force: true }); continue; }
+    writeFileSync(f + '.tmp', JSON.stringify(keep)); renameSync(f + '.tmp', f);
+  }
+  for (const d of ['designs', 'design-chats']) rmSync(join(dir, d), { recursive: true, force: true });
   rmSync(join(dir, 'notes'), { recursive: true, force: true });
   for (const n of readdirSync(dir)) if (/^(handwriting|plans|exercises|settings|ai|recent|work|before-import)\.json(\.tmp|\.\d+\.bad)?$|^rules\.md$/.test(n)) rmSync(join(dir, n), { force: true });
   writeFileSync(join(dir, 'settings.json'), JSON.stringify({ wiped: true })); // a handwriting export still in Downloads is not picked up again by itself

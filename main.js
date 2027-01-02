@@ -13,7 +13,7 @@ import { parseOc, ocError } from './src/parse.js';
 import { createWork, fileName } from './src/work.js';
 import { makeBackup, readBackup, wipeData, writeBackup } from './src/backup.js';
 import { startServer } from './src/server.js';
-import { TOOLS, TUTOR_TOOLS, DESIGN_TOOLS, PLAN_TOOLS } from './src/mcp.js';
+import { chatTools, PLAN_TOOLS } from './src/mcp.js';
 import { PLAN_KEY } from './renderer/plans.js';
 import { keepWeak, TUTOR_KEY } from './renderer/study.js';
 import updater from 'electron-updater';
@@ -23,10 +23,9 @@ const MODELS = new Set(['opus', 'sonnet', 'haiku']), EFFORTS = new Set(['low', '
 const API_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
 // OpenCode's own tools (shell, files, web...) are all off: it may only use Blackbird's document tools (bb_*)
 const OC_OFF = Object.fromEntries('bash edit write read grep glob list patch multiedit todowrite todoread webfetch websearch codesearch task skill lsp question'.split(' ').map(t => [t, false]));
-const PROMPT = "You fill the PDF that is open in Blackbird, in the user's handwriting. Use only the doc tools. " +
+const PROMPT = "\n\n# Writing on a PDF\nWith the PDF tools you fill in the PDF, in the user's handwriting. " +
   'Find where answers go with page_text (or page_image if page_text is empty), write each answer with write_line under or beside its question, ' +
   'keep inside the page, and tell the user briefly what you placed. Coordinates are PDF points from the top-left of the page. ' +
-  'When the user mentions a file with @path or @"path", or pastes a path, read it with read_file (find_files finds one by part of its name); both reach only the work folder. ' +
   'If write_line reports missing characters, tell the user which ones they still need to draw. ' +
   'Math is written by hand from plain notation: x^2, x^{-1}, x_i, x_{max} draw as small raised or lowered letters. ' +
   'Every fraction is drawn stacked (top, a bar, bottom): write it whole in ONE write_line as {top}/{bottom}, e.g. d = {100×0.3}/{66.7}, {m v^2}/{2}; never a slash for division (units like N/m are fine). ' +
@@ -41,19 +40,20 @@ const PROMPT = "You fill the PDF that is open in Blackbird, in the user's handwr
   'Graphs, number lines and simple diagrams are drawn with draw in free space: arrow lines as axes, each labelled with its unit, dots for points, a poly for a curve. ' +
   'After drawing, look with page_image and fix anything that covers printed text. ';
 
-// the tutor, in every chat in Notebook: with a PDF open (after PROMPT) and without one
+// every chat in Notebook: a tutor first. promptOf adds PROMPT when the chat has a PDF and MAKE_PROMPT when it has a design
 const TEACH = 'Teach one small part at a time: the idea in plain words, one example, at most about 120 words, in the user\'s language. Stop there and wait; Blackbird shows buttons for Quiz me, Flashcards and Explain more under your reply, so never list those choices yourself. ' +
   'When the user is lost, explain it another way, with a smaller step or a picture in words. ' +
   'When they ask to be quizzed, call make_quiz: about 5 questions on what was just covered, multiple choice and short answers mixed, wrong choices that are believable, and why in one line. When they ask for flashcards, call make_cards: about 8, one fact each. The quiz or cards then show in the chat: add one short line and never repeat the questions or give the answers. ' +
   'When a message tells you how a quiz went, go over what they missed first. ';
-const TUTOR_PROMPT = "You are a patient tutor in Blackbird, a student's desktop app. No PDF is open, so you work from a topic, a picture the user sends, or a file in the work folder. " + TEACH +
-  'When the user mentions a file with @path or @"path", or pastes a path, read it with read_file (find_files finds one by part of its name); both reach only the work folder. ' +
-  'If they want answers written on a PDF or questions about one, ask them to open it with the button under the message box. If they want slides or a poster, tell them that is in Make. Anything else they ask, just answer, briefly.';
-const PDF_PROMPT = PROMPT + 'You are also their tutor for this PDF. When they ask to learn, explain, be quizzed or make flashcards, write nothing on the page: answer in the chat. ' + TEACH +
-  'Read the pages it is about first. Use the PDF and what you know yourself together; say in a few words when something important is not from the PDF, and put page on every question and card that comes from one.';
+const CHAT_PROMPT = "You are a patient tutor in Blackbird, a student's desktop app, and you can also write on the student's PDFs and make slides and posters. Use only Blackbird's tools. " +
+  'First see what the message asks for. A question, or something to learn: answer in the chat and change nothing else. Write on a PDF only when they ask for answers, writing or marks on it. Make or change a design only when they ask for slides, a poster, a post or a story, or for a change to one in this chat: new_design starts one. When you cannot tell, answer in the chat and offer the other in one short line. ' +
+  'This chat can hold several PDFs and designs. A note in brackets at the end of a message names them and says which one is on screen; the user does not see that note, so never mention it. use_file picks another one. ' +
+  'If they ask about a PDF and there is none here, ask them to open it with the + button. Anything else they ask, just answer, briefly. ' +
+  'When the user mentions a file with @path or @"path", or pastes a path, read it with read_file (find_files finds one by part of its name); both reach only the work folder. ' + TEACH;
+const PDF_PROMPT = 'You are their tutor for this PDF too: when they ask to learn, explain, be quizzed or make flashcards, write nothing on the page. Read the pages it is about first. Use the PDF and what you know yourself together; say in a few words when something important is not from the PDF, and put page on every question and card that comes from one.';
 
-// Make (slides, posters, posts, stories): the AI designs on free pages, by the user's rules, with only the design tools
-const MAKE_PROMPT = 'You are the designer in Blackbird\'s Make view: you make slides, posters, social posts and stories with only the design tools, and the user touches them up by hand. ' +
+// slides, posters, posts, stories: the AI designs on free pages, by the user's rules
+const MAKE_PROMPT = '# Designing\nWith the design tools you make slides, posters, social posts and stories, and the user touches them up by hand. When a design comes from a PDF in this chat, read its pages with page_text first and keep to what it says. ' +
   'Call design_info first, every time you are asked for something. ' +
   'When the design has no pages yet, it is new and you choose everything: from the words alone, pick the size (slides for a talk or a class, poster to print, post or story for social media) and a short name, then take one of the user\'s presets when its colours fit the subject, or make a look of your own (paper, ink, accent, dots, and more backgrounds if the deck needs them), all in one set_design call. Then pick the layouts and make the pages. Ask one short question first only when you cannot tell what it is about; never ask about size, colours or layout. ' +
   'design_info gives the user\'s rules, the page size, colours, text sizes, opening layouts and every element on every page. The user\'s rules come before anything below. ' +
@@ -63,12 +63,10 @@ const MAKE_PROMPT = 'You are the designer in Blackbird\'s Make view: you make sl
   'Give a deck a rhythm: plain pages with columns, broken up by a page with one word or number on a full colour (start word, stat or icon) and a darkened photo with a centred title (start hero). Open a talk with the problem in one word or number per page, then show how it works, then the numbers. Use the same one or two full colours for every such page: ink, or accent for a problem or a warning. Big words on a full colour or a photo are light, not bold; bold is for names, headings and numbers on plain pages. Set a line right under its title, small and quiet, and leave a clear gap before the next group. Show a product as a dimmed screenshot with one numbered card on it (start badge), one page per point. Filled boxes have square corners, and split rows with thin lines, not boxes (start rows). Small captions belong at the edges. Vary the pages and keep them one family. Text under images or on a dark fill must be readable: paper on ink or accent. ' +
   'Give the elements of one card or block the same g, so they move together. ' +
   'Illustrate: use draw for icons and simple pictures that explain the point, built from several clean filled paths in theme colours. For photos, call list_images and use what fits (see_image shows one); if none does, set src "slot" and tell the user what picture to drop there. adj touches up a photo. ' +
-  'When the user names or pastes a file to work from (notes, a page of their site, a brief), read it with read_file before you design, and find_files finds one by part of its name; both only reach the work folder. @path or @"path" in a message names a file or folder there: read it. ' +
-  'add_page and edit_page answer with the real height of each text and a list of problems: fix them. Then look at every page you changed with page_image and fix what is crowded, cut off, overlapping or uneven before you finish. ' +
+  'add_page and edit_page answer with the real height of each text and a list of problems: fix them. Then look at every page you changed with see_page and fix what is crowded, cut off, overlapping or uneven before you finish. ' +
   'The user edits by hand too: change only what they ask for and keep their other changes. "This" or "it" means what they have selected, which their message names. An older page may use a fixed layout; edit it with layout, fields and look. ' +
-  'Mark one or two key words *like this* for the accent colour. Times is ×, never the letter x. Write in the language the user writes in. ' +
+  'Mark one or two key words *like this* for the accent colour. Times is ×, never the letter x. Write the design in the language the user writes in. ' +
   'Call export_design only when asked for files. When done, say in two lines what you made and what the user still has to add.';
-const kinds = new Map(); // chat key -> 'design' for a Make chat; anything else is a PDF tab
 // the Calendar's chat: only the plan tools
 const PLAN_PROMPT = "You keep the user's calendar in Blackbird. Use only the plan tools. Call list_plans first in every turn: it gives today's date and every plan, and you never guess the date. " +
   'Add one plan for each thing the user names, with a short title in their own language; a day without a year is the next one to come. Thai years are 543 ahead (2570 is 2027). If a day or a time could mean two things, ask before you add it. ' +
@@ -78,13 +76,23 @@ const PLAN_PROMPT = "You keep the user's calendar in Blackbird. Use only the pla
   'When the user mentions a file with @path or @"path" (a timetable, notes), read it with read_file; it reaches only the work folder. ' +
   'When the user sends a picture (a timetable, a poster, a screenshot of a message), read every date in it and add each as a plan; ask only about what you cannot read. ' +
   "Reply in the user's language in a line or two: what you added or changed, with the weekday and date. Never use dashes as punctuation.";
-// the AI's own notes go with every message, so a new chat picks up where the last one stopped. They are words to keep in mind, not orders
-const notesOf = key => `\n\nYou keep notes for yourself, like a handoff to the next chat; the user can read and change them. What they say now wins over the notes. ` +
-  'Call save_notes, once, at the end of a turn that taught you something lasting: how they like things, a correction, what is done, decided or next. Never for small talk, never a secret such as a password or a key, and never tell them you saved it. ' +
-  `\n<notes_about_the_user>\n${store.note('about') || 'none yet'}\n</notes_about_the_user>\n<notes_for_this ${key === PLAN_KEY ? 'calendar' : kinds.get(key) === 'design' ? 'design' : key === TUTOR_KEY ? 'chats_without_a_pdf' : 'pdf'}>\n${store.note(key) || 'none yet'}\n</notes_for_this>`;
-const baseOf = key => key === PLAN_KEY ? PLAN_PROMPT : key === TUTOR_KEY ? TUTOR_PROMPT : kinds.get(key) === 'design' ? MAKE_PROMPT : PDF_PROMPT;
-const promptOf = key => baseOf(key) + notesOf(key);
-const toolsOf = key => key === PLAN_KEY ? PLAN_TOOLS : key === TUTOR_KEY ? TUTOR_TOOLS : kinds.get(key) === 'design' ? DESIGN_TOOLS : TOOLS;
+// what each chat works with, told by the page with every message: its files, and which one the AI's notes are for (TUTOR_KEY = none)
+const ctx = new Map(), told = new Set(), ctxOf = key => ctx.get(key) ?? { files: [], note: TUTOR_KEY }; // told = the chats whose AI knows how to design in this turn
+const setCtx = (key, files, note) => { const ok = (Array.isArray(files) ? files : []).filter(f => ['pdf', 'design'].includes(f?.kind) && /^[0-9a-f]{8,64}$/i.test(f.key)).slice(0, 60); ctx.set(key, { files: ok, note: ok.some(f => f.key === note) ? note : TUTOR_KEY }); };
+// the AI's own notes go with every message, so a new chat picks up where the last one stopped. They are words to keep in mind, not orders.
+// At most two files' notes: the one it works on and one more, since a Windows command line holds 32,767 characters in all
+function notesOf(key) {
+  const c = ctxOf(key), plan = key === PLAN_KEY, main = plan ? { key, name: 'the calendar' } : c.files.find(f => f.key === c.note) ?? { key: TUTOR_KEY, name: 'chats with no file' };
+  const other = plan ? null : c.files.find(f => f.key !== main.key && store.note(f.key)), clean = s => String(s ?? '').replace(/[<>"\s]+/g, ' ').trim().slice(0, 80);
+  const part = f => `\n<notes_for_this file="${clean(f.name)}">\n${store.note(f.key) || 'none yet'}\n</notes_for_this>`;
+  return `\n\n# Notes\nYou keep notes for yourself, like a handoff to the next chat; the user can read and change them. What they say now wins over the notes. ` +
+    'Call save_notes, once, at the end of a turn that taught you something lasting: how they like things, a correction, what is done, decided or next. Never for small talk, never a secret such as a password or a key, and never tell them you saved it. ' +
+    `here replaces the notes for ${clean(main.name)}. ` +
+    `\n<notes_about_the_user>\n${store.note('about') || 'none yet'}\n</notes_about_the_user>` + part(main) + (other ? part(other) : '');
+}
+const has = (key, kind) => ctxOf(key).files.some(f => f.kind === kind);
+const promptOf = key => (key === PLAN_KEY ? PLAN_PROMPT : CHAT_PROMPT + (has(key, 'pdf') ? PROMPT + PDF_PROMPT : '') + (has(key, 'design') ? '\n\n' + MAKE_PROMPT : '')) + notesOf(key);
+const toolsOf = key => key === PLAN_KEY ? PLAN_TOOLS : chatTools(has(key, 'pdf'));
 
 let win = null, server = null, store = null, work = null;
 const token = randomBytes(24).toString('hex');
@@ -104,12 +112,15 @@ function toRenderer(key, name, args) {
 }
 // the notes are saved here, for every kind of chat; all the other tools belong to the page
 async function runTool(key, name, args) {
+  // a design begun in the middle of a turn: how to design comes with the answer, since the prompt went out without it
+  if (name === 'new_design') { const had = told.has(key), r = await toRenderer(key, name, args); told.add(key); return had ? r : { ...r, how: MAKE_PROMPT }; }
   if (name !== 'save_notes') return toRenderer(key, name, args);
   if (moving) throw new Error('Blackbird is reloading');
   const { about, here } = args ?? {}; if (about === undefined && here === undefined) throw new Error('Send about, here or both');
   for (const t of [about, here]) if (t !== undefined && (typeof t !== 'string' || t.length > NOTE_MAX)) throw new Error(`Notes can be at most ${NOTE_MAX} characters: shorten them`);
-  if (about !== undefined) { const all = keepWeak(store.note('about'), about); store.setNote('about', all.length > NOTE_MAX ? about : all); } if (here !== undefined) store.setNote(key, here);
-  win?.webContents.send('bb:notes', key); return { saved: true };
+  const at = key === PLAN_KEY ? key : ctxOf(key).note;
+  if (about !== undefined) { const all = keepWeak(store.note('about'), about); store.setNote('about', all.length > NOTE_MAX ? about : all); } if (here !== undefined) store.setNote(at, here);
+  win?.webContents.send('bb:notes', at); return { saved: true };
 }
 ipcMain.on('bb:toolReply', (e, id, r) => {
   const p = pending.get(id); if (!p) return;
@@ -151,9 +162,11 @@ ipcMain.handle('bb:notes', (e, key) => ({ about: store.note('about'), here: key 
 ipcMain.handle('bb:noteList', () => store.noteList());
 ipcMain.handle('bb:setNotes', (e, key, text) => moving || store.setNote(key, text));
 ipcMain.handle('bb:weak', (e, add, drop) => moving || store.weak(add, drop));
-// every past chat. A design in the work folder is named by its file there; one from a folder that is closed can only be read
-ipcMain.handle('bb:history', () => { const open = new Map(work.list()?.files.filter(f => f.kind === 'design').map(f => [f.id, f.title])); return store.history().map(h => h.kind !== 'design' ? h : { ...h, name: open.get(h.key) ?? h.name, gone: !open.has(h.key) && !existsSync(designFile(h.key)) }); });
-ipcMain.handle('bb:chatLog', (e, kind, key, cid) => store.chatLog(kind, key, cid));
+// the chats: every one is a file, with the PDFs and designs it works with
+ipcMain.handle('bb:history', () => store.history());
+ipcMain.handle('bb:loadChat', (e, id) => store.loadChat(id));
+ipcMain.handle('bb:saveChat', (e, id, c) => moving || store.saveChat(id, c));
+ipcMain.handle('bb:context', (e, id, files, note) => setCtx(id, files, note));
 // the PDF of a past chat: only if it is still the same file, since its chat goes with its bytes
 ipcMain.handle('bb:openDoc', (e, key) => { const p = store.docPath(key); if (!p || !/\.pdf$/i.test(p) || !existsSync(p) || keyOf(readFileSync(p)) !== key) return []; return [readPdf(p)]; });
 // out = into the work folder's output folder; otherwise the user picks the place
@@ -198,21 +211,20 @@ const designFile = id => { if (!/^[0-9a-f]{32}$/.test(String(id))) throw new Err
 ipcMain.handle('bb:designs', () => readdirSync(designDir()).filter(n => /^[0-9a-f]{32}\.json$/.test(n)).flatMap(n => {
   try { const d = JSON.parse(readFileSync(join(designDir(), n), 'utf8')); return [{ id: n.slice(0, 32), name: String(d.name ?? 'Untitled'), format: d.format, pages: d.pages?.length ?? 0, at: d.at ?? 0 }]; } catch { return []; }
 }).sort((a, b) => b.at - a.at));
-// a design in the work folder is a file there; its chats stay in the data folder, so sharing the folder never shares them
-const chatFile = id => { if (!/^[0-9a-f]{32}$/.test(String(id))) throw new Error('bad design id'); const d = join(app.getPath('userData'), 'design-chats'); mkdirSync(d, { recursive: true }); return join(d, id + '.json'); };
+// a design in the work folder is a file there, and nothing but the design: chats stay in the data folder, so sharing the folder never shares them
 ipcMain.handle('bb:loadDesign', (e, id) => {
+  if (!work.has(id) && !existsSync(designFile(id))) work.list(); // one in a folder that is still folded in the sidebar: a full look finds it
   if (!work.has(id)) return JSON.parse(readFileSync(designFile(id), 'utf8'));
-  let talk = {}; try { talk = JSON.parse(readFileSync(chatFile(id), 'utf8')); } catch {}
-  return { ...work.load(id), chats: talk.chats ?? [], cid: talk.cid ?? null };
+  return { ...work.load(id), folder: true };
 });
 ipcMain.handle('bb:saveDesign', (e, id, d) => {
   if (moving) return;
   if (d.folder && !work.has(id)) throw new Error('The folder of this design is closed, so it was not saved');
-  if (work.has(id)) { work.save(id, d); writeFileSync(chatFile(id), JSON.stringify({ name: d.name, chats: d.chats ?? [], cid: d.cid ?? null })); return; }
-  const s = JSON.stringify(d); if (s.length > 200e6) throw new Error('design too big'); writeFileSync(designFile(id), s);
+  if (work.has(id)) return work.save(id, d);
+  const s = JSON.stringify({ ...d, ...store.keepChats(designFile(id)) }); if (s.length > 200e6) throw new Error('design too big'); writeFileSync(designFile(id), s);
 });
 ipcMain.handle('bb:deleteDesign', async (e, id) => {
-  if (work.has(id)) { await shell.trashItem(work.drop(id)); try { unlinkSync(chatFile(id)); } catch {} return; } // the user's own file: to the recycle bin
+  if (work.has(id)) { await shell.trashItem(work.drop(id)); return; } // the user's own file: to the recycle bin
   try { unlinkSync(designFile(id)); } catch {}
 });
 // ---- moving to another PC (src/backup.js): everything into one file, and back
@@ -244,7 +256,7 @@ ipcMain.handle('bb:importAll', (e, prefs) => {
 ipcMain.handle('bb:wipe', () => {
   for (const t of turns.values()) t.stop();
   moving = true; win.webContents.once('did-navigate', () => { moving = false; });
-  try { work.forget(); wipeData(app.getPath('userData')); } catch (err) { moving = false; throw err; }
+  try { store.moveChats(); work.forget(); wipeData(app.getPath('userData')); } catch (err) { moving = false; throw err; }
   setAlarm(null); watchAway(0);
 });
 ipcMain.handle('bb:reload', () => win.webContents.reload());
@@ -348,8 +360,8 @@ ipcMain.handle('bb:ocModels', () => ocModels ??= new Promise(res => {
 }));
 
 const apiChats = new Map(); // ponytail: API-key chats live in memory (with their page images); after a restart only their words come back via seed()
-ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, session, past, kind, images } = {}) => {
-  if (kind === 'design' && /^[0-9a-f]{32}$/.test(key)) kinds.set(key, 'design');
+ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, session, past, files, note, images } = {}) => {
+  if (key !== PLAN_KEY) { setCtx(key, files, note); told.delete(key); if (ctxOf(key).files.some(f => f.kind === 'design')) told.add(key); }
   const say = item => win?.webContents.send('bb:item', key, item);
   if (turns.has(key)) return say({ kind: 'done', ok: false, error: 'The AI is still working on the last message.' });
   const pics = [].concat(images ?? []).filter(d => typeof d === 'string' && d.length < 7e6 && /^[A-Za-z0-9+/]+=*$/.test(d)).slice(0, 5); // JPEGs in base64
@@ -406,6 +418,7 @@ app.whenReady().then(async () => {
   // with the BB_DATA test hook, Downloads is ignored too, so a test never picks up the user's real handwriting
   const cipher = { available: () => safeStorage.isEncryptionAvailable(), encrypt: t => safeStorage.encryptString(t), decrypt: b => safeStorage.decryptString(b) };
   store = createStore({ cipher, dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
+  try { store.moveChats(); } catch (e) { console.error('The old chats could not be moved:', e.message); } // tried again at the next start
   work = createWork({ file: join(app.getPath('userData'), 'work.json'), onChange: ids => win?.webContents.send('bb:workChanged', ids) });
   if (process.env.BB_WORK) work.open(process.env.BB_WORK); else work.resume(); // BB_WORK = test hook: open this folder at start
   server = await startServer({ token, call: runTool, toolsFor: toolsOf });

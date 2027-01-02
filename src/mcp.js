@@ -26,7 +26,7 @@ const FILE_TOOLS = [
 ];
 // every chat: the AI's own notes, which the user can read and edit (main.js puts them in the prompt, so there is no tool to read them)
 const NOTE_TOOL = { name: 'save_notes', description: 'Replace your notes. Send only the one that changes, whole: keep what is still true and drop what is not. Short plain lines, at most 4000 characters each.',
-  inputSchema: obj({ about: { type: 'string', description: 'For every chat: how the user likes things, what they corrected, what they are studying. Keep the "## Weak topics" part as it is' }, here: { type: 'string', description: 'For this document, design or chat only, like a handoff: what is done, what was decided, what is next' } }) };
+  inputSchema: obj({ about: { type: 'string', description: 'For every chat: how the user likes things, what they corrected, what they are studying. Keep the "## Weak topics" part as it is' }, here: { type: 'string', description: 'For the file you are working on (or for chats with no file) only, like a handoff: what is done, what was decided, what is next' } }) };
 // the chats in Notebook: a quiz or cards to study from. Blackbird shows them in the chat, keeps them in Exercises and marks the answers
 const STUDY_TOOLS = [
   { name: 'make_quiz', description: 'Give the user a quiz they answer in Blackbird. Mix multiple choice (choices, with answer word for word one of them) and short answers (no choices; accept lists other right ways to write it). why = one line on why it is right, shown after a wrong answer. page = the PDF page it comes from.',
@@ -47,9 +47,13 @@ export const TOOLS = [
     shapes: { type: 'array', items: { type: 'object' }, description: 'The shapes, in shares of the box (see the tool description)' }, size: num('Pen size like a writing size, 4 to 200. Default 16; labels are written at it'), color: style.color }, ['page', 'x', 'y', 'w', 'h', 'shapes']) },
   ...FILE_TOOLS, ...STUDY_TOOLS, NOTE_TOOL,
 ];
-// Notebook with no PDF open: the tutor, from a topic alone
-export const TUTOR_TOOLS = [...FILE_TOOLS, ...STUDY_TOOLS, NOTE_TOOL];
-// Make: the AI lays out free pages from elements (renderer/make-free.js checks every value)
+// a chat in Notebook can hold several PDFs and designs, and start a design of its own
+const CHAT_TOOLS = [
+  { name: 'new_design', description: 'Start a new, empty design in this chat: slides, a poster, a post or a story. Only when the user asks for one and it is not a change to a design already here. The design tools then work on it. Answers with how to go on.',
+    inputSchema: obj({ name: { type: 'string', description: 'A short name' }, format: { type: 'string', enum: ['slides', 'poster', 'post', 'story'], description: 'slides 16:9, poster A4, post square, story tall' } }, ['name', 'format']) },
+  { name: 'use_file', description: 'When this chat has more than one PDF, or more than one design: pick the one the PDF tools or the design tools work on, by its name.', inputSchema: obj({ name: { type: 'string' } }, ['name']) },
+];
+// a design: the AI lays out free pages from elements (renderer/make-free.js checks every value)
 const FIELDS = { type: 'object', description: 'Fixed-layout pages only: the layout\'s fields (design_info: layouts); items is a list for layouts that take one.' };
 const LOOK = { type: 'object', description: 'Fixed-layout pages only: align center|left, place middle|top|bottom, bg paper|back1 to back5|ink|accent, flip true, size 0.7 to 1.5.',
   properties: { align: { type: 'string', enum: ['center', 'left'] }, place: { type: 'string', enum: ['middle', 'top', 'bottom'] }, bg: { type: 'string', enum: ['paper', 'back1', 'back2', 'back3', 'back4', 'back5', 'ink', 'accent'] }, flip: { type: 'boolean' }, size: { type: 'number' } } };
@@ -68,17 +72,17 @@ export const DESIGN_TOOLS = [
   { name: 'add_page', description: 'Add a page from an opening layout (start; blank by default) and fill it in the same call with change, add and remove. at = the page number it gets (default: last). Answers with every element\'s place and real height, and any problems to fix.',
     inputSchema: obj({ start: { type: 'string', enum: Object.keys(STARTS) }, ...OPS, at: { type: 'integer', minimum: 1 }, layout: { type: 'string', description: 'Only to match an older design: a fixed layout instead of start' }, fields: FIELDS, look: LOOK }) },
   { name: 'edit_page', description: 'Change one page in one undoable step: add, change, remove, front, back and bg. Send only what changes. An older fixed-layout page takes layout, fields and look instead.', inputSchema: obj({ page, ...OPS, layout: { type: 'string' }, fields: FIELDS, look: LOOK }, ['page']) },
-  { name: 'delete_page', description: 'Remove a page.', inputSchema: obj({ page }, ['page']) },
+  { name: 'delete_page', description: 'Remove a page of the design.', inputSchema: obj({ page }, ['page']) },
   { name: 'move_page', description: 'Move a page so it becomes page number to.', inputSchema: obj({ page, to: { type: 'integer', minimum: 1 } }, ['page', 'to']) },
   { name: 'set_design', description: 'Name the design and set its size and look. Call it first on a design with no pages: format (the size cannot change once there are pages), then preset (one of the user\'s own, from design_info) or your own theme. On a design that has pages, change colours only when the user asks.',
     inputSchema: obj({ name: { type: 'string' }, format: { type: 'string', enum: ['slides', 'poster', 'post', 'story'], description: 'slides 16:9, poster A4, post square, story tall. Only while there are no pages' }, preset: { type: 'string', description: 'The name of one of the user\'s presets; theme then changes it' }, save_as: { type: 'string', description: 'Also keep this look as a preset with this name. Only when the user asks to keep it' }, theme: { type: 'object', description: 'Any of paper (background), backs: up to 5 more background colours (named back1 to back5), ink (text), inks: up to 4 more text colours (ink2 to ink5), accents: up to 4 more accent colours (accent2 to accent5), accent (marked words), as #rrggbb; dots: 1 to 6 colours for the section dots; size: 0.7 to 1.5 for all text; font: seed, sans, serif or mono; type: the size of each text style, e.g. { title: 96 }, in px on a 1080-px short side', properties: { font: { type: 'string' }, type: { type: 'object' }, paper: { type: 'string' }, backs: { type: 'array', items: { type: 'string' } }, inks: { type: 'array', items: { type: 'string' } }, accents: { type: 'array', items: { type: 'string' } }, ink: { type: 'string' }, accent: { type: 'string' }, dots: { type: 'array', items: { type: 'string' } }, size: { type: 'number' } } } }) },
-  { name: 'page_image', description: 'A picture (PNG) of one page as it will export. Check it after making pages: text that is cut off or crowded means shorten it.', inputSchema: obj({ page }, ['page']) },
+  { name: 'see_page', description: 'A picture (PNG) of one page of the design as it will export. Check it after making pages: text that is cut off or crowded means shorten it.', inputSchema: obj({ page }, ['page']) },
   { name: 'list_images', description: 'The pictures you can use as an image\'s src: the ones in the work folder and the ones the user added.', inputSchema: obj({}) },
   { name: 'see_image', description: 'Look at one picture from list_images before you use it.', inputSchema: obj({ src: { type: 'string' } }, ['src']) },
-  ...FILE_TOOLS,
   { name: 'export_design', description: 'Write the design to the work folder\'s output folder as a PDF, or as one PNG per page. Only when the user asks for the files.', inputSchema: obj({ type: { type: 'string', enum: ['pdf', 'png'] } }, ['type']) },
-  NOTE_TOOL,
 ];
+// a chat in Notebook: the design tools are always there, since a design can start in the middle of a turn; the PDF tools only with a PDF, which the user opens
+export const chatTools = pdf => [...(pdf ? TOOLS.slice(0, TOOLS.indexOf(FILE_TOOLS[0])) : []), ...CHAT_TOOLS, ...DESIGN_TOOLS, ...FILE_TOOLS, ...STUDY_TOOLS, NOTE_TOOL];
 // Calendar: the user's plans (renderer/plans.js checks every value)
 const PLAN = { title: { type: 'string', description: 'Short name, in the user\'s language' }, date: { type: 'string', description: 'YYYY-MM-DD, common era' }, time: { type: 'string', description: 'HH:MM in 24 hours; empty = all day' }, note: { type: 'string', description: 'Anything worth keeping: place, what to bring' }, yearly: { type: 'boolean', description: 'Comes back every year, like a birthday' }, kind: { type: 'string', enum: ['admission', 'competition', 'school', 'other'], description: 'Its colour. admission = applying to a university and the tests for it (SAT, IELTS, TCAS); competition = contests and hackathons; school = lessons, homework and school exams; other = the rest' }, tasks: { type: 'array', description: 'Its checklist, in order. Replaces the whole list: to tick or add one, send every task again', items: { type: 'object', properties: { text: { type: 'string' }, done: { type: 'boolean' } }, required: ['text'] } } };
 export const PLAN_TOOLS = [
@@ -88,12 +92,12 @@ export const PLAN_TOOLS = [
   { name: 'delete_plan', description: 'Delete a plan. Only when the user asks for it.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
   ...FILE_TOOLS, NOTE_TOOL,
 ];
-const NAMES = new Set([...TOOLS, ...TUTOR_TOOLS, ...DESIGN_TOOLS, ...PLAN_TOOLS].map(t => t.name));
+const NAMES = new Set([...TOOLS, ...CHAT_TOOLS, ...DESIGN_TOOLS, ...PLAN_TOOLS].map(t => t.name));
 
 const ok = (id, result) => ({ jsonrpc: '2.0', id, result });
 const fail = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 
-// tools = the list this chat may use (TOOLS for a PDF, TUTOR_TOOLS for Files without one, DESIGN_TOOLS for a design, PLAN_TOOLS for the Calendar)
+// tools = the list this chat may use (chatTools() in Notebook, PLAN_TOOLS for the Calendar; TOOLS is what the CLI and the checks use)
 export async function handleRpc(msg, call, tools = TOOLS) {
   const { id, method, params = {} } = msg ?? {};
   if (id === undefined || id === null) return null; // a notification: nothing to answer

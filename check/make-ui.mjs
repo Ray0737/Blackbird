@@ -14,12 +14,13 @@ const app = await electron.launch({ args: [...(process.platform === 'linux' ? ['
 try {
   const w = await app.firstWindow(); w.setDefaultTimeout(10000); w.on('pageerror', e => errs.push(e.message)); w.on('console', m => m.type() === 'error' && errs.push(m.text()));
   const shot = n => w.screenshot({ path: join(shots, `blackbird-make-${n}.png`) }), data = () => w.evaluate(() => { const d = window.__bb.maker.state.cur.design.data; return JSON.parse(JSON.stringify({ ...d, assets: Object.keys(d.assets) })); });
-  const el = async (id, p = 0) => (await data()).pages[p].els.find(e => e.id === id), tool = (n, a = {}) => w.evaluate(([n, a]) => { const m = window.__bb.maker; return m.tool(m.state.cur.id, n, a); }, [n, a]);
+  const el = async (id, p = 0) => (await data()).pages[p].els.find(e => e.id === id), tool = (n, a = {}) => w.evaluate(([n, a]) => { const c = window.__bb.nb.now; return window.__bb.chatTool(c, n, a); }, [n, a]);
   const mid = async s => { const b = await w.locator(s).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2, b]; };
 
-  // Make opens as a chat; Start by hand picks the size, then the look and the first page's layout
-  await w.waitForFunction(() => window.__bb); await w.click('#act [data-v="make"]'); await w.waitForSelector('.ask:visible'); assert.ok(!await w.locator('#docPane').isVisible()); await shot('home');
-  await w.click('[data-hb="0"]:visible'); await w.click('.ddmenu [data-v="slides"]'); await w.waitForSelector('.mpick'); await w.click('.key[data-p="edit"]'); await w.waitForSelector('#makeEdit .ball');
+  // the start page is a chat; Start a design by hand, in +, picks the size, then the look and the first page's layout
+  await w.waitForFunction(() => window.__bb); await w.waitForSelector('.ask:visible'); assert.ok(!await w.locator('#docPane').isVisible()); await shot('home');
+  const hand = async v => { await w.click('.more + .dd:visible'); await w.click('.ddmenu button:has-text("Start a design by hand")'); await w.click(`.ddmenu [data-v="${v}"]`); };
+  await hand('slides'); await w.waitForSelector('.mpick'); await w.click('.key[data-p="edit"]'); await w.waitForSelector('#makeEdit .ball');
   // the look starts plain with no preset picked; add a second background and colour it
   assert.strictEqual(await w.locator('#makeEdit .pal.on').count(), 0, 'a preset was picked before the user picked one');
   // colours: a circle opens our own popup; a typed hex, a swatch and a drag on the square all change it
@@ -68,9 +69,9 @@ try {
   const r1 = await el('rect1'); assert.ok(r1.w > r0.w + 20 && r1.h > r0.h + 10 && r1.x === r0.x && r1.y === r0.y, 'resizing moved the other corner');
   [hx, hy] = await mid('.hd.rot'); await w.mouse.move(hx, hy); await w.mouse.down(); await w.mouse.move(hx + 80, hy + 60, { steps: 4 }); await w.mouse.up(); assert.ok((await el('rect1')).rot > 10); await w.keyboard.press('Delete'); assert.ok(!(await el('rect1')));
   // a picture from the folder, touched up
-  assert.strictEqual(await w.locator('#makeSide .frow[data-kind="image"]').count(), 0, 'folders start folded'); await w.click('#makeSide .frow[data-rel="images"]');
-  await w.hover('#makeSide .frow[data-kind="image"]'); await w.click('#makeSide .frow[data-kind="image"] [data-a="mention"]'); const said = () => w.evaluate(() => { const t = window.__bb.maker.state.cur.chat.el.querySelector('textarea'), v = t.value; t.value = ''; return v; }); assert.match(await said(), /^@images\/sea\.png $/);
-  await w.click('#makeSide .frow[data-kind="image"]'); await w.waitForSelector('[data-el="image1"] img'); const im = await el('image1'); assert.strictEqual(Math.round(im.w / im.h * 100), 150, 'the picture lost its shape');
+  assert.strictEqual(await w.locator('#wtree .frow[data-kind="image"]').count(), 0, 'folders start folded'); await w.click('#wtree .frow[data-rel="images"]');
+  await w.hover('#wtree .frow[data-kind="image"]'); await w.click('#wtree .frow[data-kind="image"] [data-a="mention"]'); const said = () => w.evaluate(() => { const t = document.querySelector('#chat .chatw:not([hidden]) textarea'), v = t.value; t.value = ''; return v; }); assert.match(await said(), /^@images\/sea\.png $/);
+  await w.click('#wtree .frow[data-kind="image"]'); await w.waitForSelector('[data-el="image1"] img'); const im = await el('image1'); assert.strictEqual(Math.round(im.w / im.h * 100), 150, 'the picture lost its shape');
   // Ask AI floats on the page next to what is picked, and goes to the chat without dropping the pick
   assert.strictEqual(await w.locator('#makeMain .ctx [data-cx="ask"]').count(), 0); await w.click('.frame .askai'); assert.ok(await w.evaluate(() => document.activeElement.matches('#chat textarea')), 'Ask AI goes to the chat'); assert.ok(await w.isVisible('.frame .ov .sb'));
   await w.click('#makeMain .ctx [data-v="adj"]'); await shot('touchup'); await w.click('[data-cx="look"][data-v="warm"]'); assert.strictEqual((await el('image1')).adj.warm, 28); await w.keyboard.press('Escape'); await w.keyboard.press('Control+d'); assert.ok(await el('image2')); await w.keyboard.press('Delete');
@@ -79,7 +80,7 @@ try {
   const info = await tool('design_info'); assert.ok(JSON.stringify(info).length < 20000); assert.deepStrictEqual(info.images, ['images/sea.png']); assert.match(info.rules, /Design rules/);
   const a = await tool('add_page', { start: 'cover', change: [{ id: 'title', text: 'Our sea' }, { id: 'photo', src: 'images/sea.png' }], add: [{ id: 'low', t: 'text', x: 80, y: 1060, w: 600, text: 'Too low' }] });
   assert.strictEqual(a.page, 2); assert.ok(a.els.find(e => e.id === 'title').h > 50); assert.ok(a.problems.some(p => /low runs off/.test(p)) && a.problems.some(p => /sample words left in subtitle, footer/.test(p)), a.problems.join('; '));
-  assert.ok(!(await tool('edit_page', { page: 2, remove: ['low', 'subtitle', 'footer'] })).problems); assert.ok((await tool('page_image', { page: 2 })).image.length > 5000); assert.ok((await tool('see_image', { src: 'images/sea.png' })).image.length > 500);
+  assert.ok(!(await tool('edit_page', { page: 2, remove: ['low', 'subtitle', 'footer'] })).problems); assert.ok((await tool('see_page', { page: 2 })).image.length > 5000); assert.ok((await tool('see_image', { src: 'images/sea.png' })).image.length > 500);
   await assert.rejects(tool('see_image', { src: '../../secret.png' }));
   // every page shows, one under another; clicking another page makes it the one you edit
   const at = () => w.evaluate(() => window.__bb.maker.state.cur.sel); assert.ok(await w.locator('.pframe').count() >= 1, 'only one page shows'); const other = +(await w.locator(".pframe").first().getAttribute("data-i")), back = await at();
@@ -98,11 +99,11 @@ try {
   // Thai menus never change the words on the page
   await tool('edit_page', { page: 3, change: [{ id: 'title', text: 'Page' }] }); await w.evaluate(() => bbPrefs.lang('th')); assert.strictEqual(await w.textContent('.frame [data-el="title"]'), 'Page'); await w.evaluate(() => bbPrefs.lang('en'));
 
-  // the AI changes the design while you are in Files: no crash from the hidden page (was "reading 'F'" of null)
-  await w.click('#act [data-v="files"]'); await tool('edit_page', { page: 3, change: [{ id: 'title', text: 'Away' }] }); await w.click('#act [data-v="make"]'); await w.waitForSelector('.frame');
+  // the AI changes the design while you are in another tab: no crash from the hidden page (was "reading 'F'" of null)
+  await w.click('#act [data-v="time"]'); await tool('edit_page', { page: 3, change: [{ id: 'title', text: 'Away' }] }); await w.click('#act [data-v="files"]'); await w.waitForSelector('.frame');
   // rules, exports, a change made outside
   // the rules live in Settings: one box like Claude's Instructions, saved as you type
-  assert.strictEqual(await w.locator('#makeSide .mfoot').count(), 0, 'Your rules is back in the side bar'); await w.click('#aiBtn'); await w.waitForSelector('#aiSet[open]');
+  assert.strictEqual(await w.locator('#wtree .mfoot').count(), 0, 'Your rules is back in the side bar'); await w.click('#aiBtn'); await w.waitForSelector('#aiSet[open]');
   await w.fill('#rulesT', '# Mine\n- Always blue'); await w.waitForSelector('#rulesSaved >> text=Saved'); await shot('rules'); await w.keyboard.press('Escape');
   assert.match(readFileSync(join(wk, 'rules.md'), 'utf8'), /Always blue/); assert.match((await tool('design_info')).rules, /Always blue/);
   assert.strictEqual((await tool('export_design', { type: 'png' })).files.length, 3); await w.click('#mzoom [data-a="export"]');
@@ -119,7 +120,7 @@ try {
   assert.ok((await w.locator('.frame').boundingBox()).width > 250, 'no room for the page'); assert.strictEqual(await w.evaluate(() => { const m = document.querySelector('#makeMain'); return m.scrollWidth - m.clientWidth; }), 0, 'the bar runs off');
   await size(...was); await w.waitForSelector('#side', { state: 'visible' });
   // without a folder a design stays inside the app, pictures too
-  await w.click('#makeSide [data-a="closedir"]'); await w.waitForSelector('.ask:visible'); await w.click('[data-hb="0"]:visible'); await w.click('.ddmenu [data-v="story"]'); await w.click('[data-start="blank"]'); await w.click('[data-a="addempty"]'); await w.waitForSelector('.frame.free'); assert.strictEqual((await data()).format, 'story'); await w.waitForSelector('.mrow.on');
+  await w.click('#wtree [data-a="closedir"]'); await w.waitForSelector('#openList .tab.gone'); await w.click('#newChat'); await w.waitForSelector('.ask:visible'); await hand('story'); await w.click('[data-start="blank"]'); await w.click('[data-a="addempty"]'); await w.waitForSelector('.frame.free'); assert.strictEqual((await data()).format, 'story'); await w.waitForSelector('#openList .tab.on'); await w.click('#newChat'); await w.waitForSelector('#designs .tab'); await w.click('#designs .tab'); await w.waitForSelector('.frame.free');
   assert.deepStrictEqual(errs, []); console.log('make ui ok');
 } catch (e) { await (await app.firstWindow()).screenshot({ path: join(shots, 'blackbird-make-failed.png') }); throw e;
 } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }

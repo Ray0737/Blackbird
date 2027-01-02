@@ -1,8 +1,10 @@
-// What Blackbird keeps between runs: each PDF's lines and chat session (by a hash of the PDF bytes),
-// and which handwriting file to use.
+// What Blackbird keeps between runs: the chats (chats/<id>.json, each with the PDFs and designs it works with), each PDF's lines
+// (docs/<hash of its bytes>.json), and which handwriting file to use.
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, renameSync, unlinkSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { weakTopics } from '../renderer/study.js';
+import { PLAN_KEY } from '../renderer/plans.js';
+import { TUTOR_KEY, weakTopics } from '../renderer/study.js';
 
 export const NOTE_MAX = 4000; // the notes go with every message, and a Windows command line holds 32,767 characters in all
 // cipher = Electron's safeStorage (Windows' per-user encryption): API keys are only ever written encrypted
@@ -32,6 +34,11 @@ export function createStore({ dataDir, downloads, cipher }) {
   }
   const jsonIn = d => existsSync(join(dataDir, d)) ? readdirSync(join(dataDir, d)).filter(n => /^[0-9a-f]{8,64}\.json$/i.test(n)).map(n => [n.slice(0, -5), readJson(join(dataDir, d, n), {})]) : [];
   const pathOf = (key, s) => s.path ?? recentRaw().find(r => r.key === key)?.path ?? null;
+  // a chat: { title, at, engine, sid (the engine's session to resume), files: [{ kind: 'pdf' | 'design', key, name }], on (the file on screen), log }
+  const chatDir = join(dataDir, 'chats'), chatFile = id => { if (!/^[0-9a-f]{32}$/.test(String(id))) throw new Error('bad chat id'); return join(chatDir, id + '.json'); };
+  const filesOf = l => (Array.isArray(l) ? l : []).filter(f => ['pdf', 'design'].includes(f?.kind) && /^[0-9a-f]{8,64}$/i.test(f.key)).slice(0, 60).map(({ kind, key, name }) => ({ kind, key, name: String(name ?? '').slice(0, 300) }));
+  const moved = join(chatDir, 'moved.json'), keepChats = f => { if (existsSync(moved)) return {}; const { chats } = readJson(f, {}); return chats?.length ? { chats } : {}; }; // old chats that could not be copied yet are never written over
+  const chatsNow = () => jsonIn('chats').filter(([, c]) => Array.isArray(c.log) && c.log.length);
 
   return {
     // what the page may know: which keys are set, never the keys
@@ -56,17 +63,30 @@ export function createStore({ dataDir, downloads, cipher }) {
     },
     secret(k) { const v = ai()[k]; try { return v ? cipher.decrypt(Buffer.from(v, 'base64')) : null; } catch { return null; } },
     loadState: key => ({ lines: [], chats: [], cid: null, ...readJson(docFile(key), {}) }),
-    // chats: every conversation on the PDF with its log; an older file's lone "session" is read once by the page. name and path find the PDF again from History
-    saveState: (key, state) => writeJson(docFile(key), { lines: state.lines, chats: Array.isArray(state.chats) ? state.chats : [], cid: state.cid ?? null, ...(state.name ? { name: String(state.name).slice(0, 300) } : {}), ...(state.path ? { path: state.path } : {}) }),
-    // every chat kept here, newest first: { key, kind: 'doc' | 'design', name, cid, title, at, gone (its PDF is not where it was) }. main.js names the designs
+    // a PDF's lines; name and path find it again from a chat. The Calendar keeps its chats here too, under PLAN_KEY
+    saveState: (key, state) => writeJson(docFile(key), { lines: state.lines, ...(key === PLAN_KEY ? { chats: Array.isArray(state.chats) ? state.chats : [], cid: state.cid ?? null } : keepChats(docFile(key))), ...(state.name ? { name: String(state.name).slice(0, 300) } : {}), ...(state.path ? { path: state.path } : {}) }),
+    // ---- the chats
+    loadChat: id => { const c = readJson(chatFile(id), null); return c && { ...c, files: filesOf(c.files), log: Array.isArray(c.log) ? c.log : [] }; },
+    saveChat(id, { title, at, engine, sid, files, on, log }) { const f = chatFile(id); if (!Array.isArray(log)) throw new Error('bad chat'); mkdirSync(chatDir, { recursive: true }); writeJson(f, { title: String(title || 'Chat').slice(0, 200), at: +at || Date.now(), engine: engine ?? 'claude', sid: sid ?? null, files: filesOf(files), on: on ?? null, log }); },
+    // until 2027-01-02 a chat lived inside its PDF's or design's own file. Each one is copied to chats/ once, with that file linked;
+    // the old copies are left alone, and moved.json says it is done. An id comes from where the chat was, so a run that was cut short can start over
+    moveChats() {
+      if (existsSync(moved)) return 0; mkdirSync(chatDir, { recursive: true }); let n = 0;
+      const copy = (kind, key, s, name) => { for (const c of Array.isArray(s.chats) ? s.chats : []) {
+        if (!c?.cid || !Array.isArray(c.log) || !c.log.length) continue; const f = chatFile(createHash('sha256').update(`${key}/${c.cid}`).digest('hex').slice(0, 32)); if (existsSync(f)) continue;
+        writeJson(f, { title: String(c.title || 'Chat'), at: +c.at || 0, engine: c.engine ?? 'claude', sid: c.sid ?? null, files: kind ? [{ kind, key, name }] : [], on: kind ? key : null, log: c.log }); n++;
+      } };
+      for (const [key, s] of jsonIn('docs')) if (key !== PLAN_KEY) { const p = pathOf(key, s); copy(key === TUTOR_KEY ? null : 'pdf', key, s, s.name ?? (p ? basename(p) : 'PDF')); }
+      for (const d of ['designs', 'design-chats']) for (const [key, s] of jsonIn(d)) copy('design', key, s, String(s.name ?? 'Design'));
+      writeJson(moved, { at: Date.now(), n }); return n;
+    },
+    keepChats,
+    // every past chat, newest first: { id, title, at, files }, and the Calendar's, which stay in its own file: { plan: true, cid, title, at }
     // ponytail: reads every file each time History opens; fine for hundreds, upgrade = an index
     history() {
-      const row = (key, kind, name, gone) => c => ({ key, kind, name, gone, cid: c.cid, title: String(c.title || 'Chat'), at: +c.at || 0 }), some = s => (Array.isArray(s.chats) ? s.chats : []).filter(c => c?.cid && c.log?.length);
-      const docs = jsonIn('docs').flatMap(([key, s]) => { const p = pathOf(key, s); return some(s).map(row(key, 'doc', s.name ?? (p ? basename(p) : ''), !p || !existsSync(p))); });
-      return [...docs, ...[...jsonIn('designs'), ...jsonIn('design-chats')].flatMap(([key, s]) => some(s).map(row(key, 'design', String(s.name ?? ''), false)))].sort((a, b) => b.at - a.at);
+      const plans = (readJson(docFile(PLAN_KEY), {}).chats ?? []).filter(c => c?.cid && c.log?.length).map(c => ({ plan: true, cid: c.cid, title: String(c.title || 'Chat'), at: +c.at || 0, files: [] }));
+      return [...chatsNow().map(([id, c]) => ({ id, title: String(c.title || 'Chat'), at: +c.at || 0, files: filesOf(c.files) })), ...plans].sort((a, b) => b.at - a.at);
     },
-    // one chat's words, to read when its PDF or design is gone
-    chatLog(kind, key, cid) { docFile(key); const from = kind === 'design' ? ['designs', 'design-chats'] : ['docs']; for (const d of from) { const c = readJson(join(dataDir, d, key + '.json'), {}).chats?.find(c => c.cid === cid); if (c) return c.log ?? []; } return []; },
     docPath: key => pathOf(key, readJson(docFile(key), {})),
     // quizzes and flashcards (renderer/study.js)
     sets: () => readList(setsFile),
@@ -75,7 +95,8 @@ export function createStore({ dataDir, downloads, cipher }) {
     // the notes that are not empty, by what they belong to, newest first
     noteList() {
       const d = join(dataDir, 'notes'); if (!existsSync(d)) return [];
-      return readdirSync(d).filter(n => /^[0-9a-f]{8,64}\.md$/i.test(n) && statSync(join(d, n)).size).map(n => { const key = n.slice(0, -3), s = ['docs', 'designs', 'design-chats'].map(x => readJson(join(dataDir, x, key + '.json'), {})).find(s => s.name); return { key, name: s?.name ?? '', at: statSync(join(d, n)).mtimeMs }; }).sort((a, b) => b.at - a.at);
+      const names = new Map(chatsNow().flatMap(([, c]) => filesOf(c.files)).map(f => [f.key, f.name])); // a design in a work folder has its name only there and in its chats
+      return readdirSync(d).filter(n => /^[0-9a-f]{8,64}\.md$/i.test(n) && statSync(join(d, n)).size).map(n => { const key = n.slice(0, -3), s = ['docs', 'designs', 'design-chats'].map(x => readJson(join(dataDir, x, key + '.json'), {})).find(s => s.name); return { key, name: s?.name ?? names.get(key) ?? '', at: statSync(join(d, n)).mtimeMs }; }).sort((a, b) => b.at - a.at);
     },
     // topics the user just got wrong, or has learned, in their own part of the notes
     weak(add, drop) { const words = l => (Array.isArray(l) ? l : []).filter(s => typeof s === 'string').slice(0, 50), was = note('about'), now = weakTopics(was, words(add), words(drop)); if (now !== was && now.length <= NOTE_MAX) setNote('about', now); },

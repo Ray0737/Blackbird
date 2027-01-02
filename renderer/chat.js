@@ -1,4 +1,4 @@
-// One chat per PDF tab, like the VS Code Claude panel: your messages as bubbles on the right, replies as markdown,
+// One chat on screen, like the VS Code Claude panel: your messages as bubbles on the right, replies as markdown,
 // the AI's tool steps folded into one "N steps" line, model + effort pickers, Send that turns into Stop.
 import { createBird } from './bird.js';
 import { md } from './md.js';
@@ -16,13 +16,14 @@ export const setPlace = (name, go) => { place = name || ''; if (go) placeDo = go
 let drawSet = () => {};
 export const onSet = f => { drawSet = f; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const NICE = { doc_info: 'Looked at the document', page_text: 'Read page', page_image: 'Looked at page', write_line: 'Wrote on page', edit_line: 'Changed a line', delete_line: 'Removed a line', draw: 'Drew on page',
+const NICE = { doc_info: 'Looked at the document', page_text: 'Read page', page_image: 'Looked at page', see_page: 'Looked at page', new_design: 'Started a design', use_file: 'Switched to', write_line: 'Wrote on page', edit_line: 'Changed a line', delete_line: 'Removed a line', draw: 'Drew on page',
   list_plans: 'Looked at your plans', add_plan: 'Added a plan', edit_plan: 'Changed a plan', delete_plan: 'Deleted a plan',
   design_info: 'Looked at the design', add_page: 'Added page', edit_page: 'Changed page', delete_page: 'Removed page', move_page: 'Moved page', set_design: 'Changed the design',
   list_images: 'Looked for images', see_image: 'Looked at an image', find_files: 'Looked for files', read_file: 'Read a file', export_design: 'Saved the files',
   make_quiz: 'Made a quiz', make_cards: 'Made flashcards', save_notes: 'Updated its notes' };
 const stepText = (name, a = {}) => {
   const n = name.replace(/^(mcp__doc__|bb_)/, ''), base = NICE[n] || n;
+  if (['new_design', 'use_file'].includes(n) && a.name) return `${base}: ${String(a.name).slice(0, 40)}`;
   if (['add_plan', 'make_quiz', 'make_cards'].includes(n) && a.title) return `${base}: ${String(a.title).slice(0, 40)}`;
   return a.page ? `${base} ${a.page}${a.text ? ': ' + String(a.text).slice(0, 40) : ''}` : base;
 };
@@ -37,11 +38,10 @@ const picsHTML = (list, del) => list?.length ? `<div class="pics">${list.map((p,
 
 // send(text, { engine, model, effort, images, pics }) starts a turn (images = base64 JPEGs for the AI, pics = small ones to keep in the log); stop() ends it. pick(cid) / fresh() switch chats from the history list;
 // settings() opens the AI settings.
-// more() lists what the + button offers: [[label, run], ...].
+// more() lists what the + button offers: [[label, run(the + button)], ...]. loose = other chats can be opened while this one is being answered.
 // home = the start page this chat is while it is empty and has the window to itself: { title, ask, buttons, chips: [[icon, label, run()], ...], menu: the chips go in one dropdown with this name, next to the folder }.
-// start(text, pics) takes the first message instead of send (Make: it has no design yet). next() lists what to press after an explanation: [[label, message], ...].
+// next() lists what to press after an explanation: [[label, message], ...].
 // Returns { el, add(item), load(items), setHist(chats, cid), say(text, pics) }. add() takes parse.js items plus { kind: 'you', text }.
-const PDF_HINT = '<p class="hint">Ask about this PDF, or say what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."</p>';
 // how long ago, short like the Claude Code history: now, 5m, 3h, 6d, then the date
 const ago = at => { const m = (Date.now() - at) / 60000; return m < 1 ? 'now' : m < 60 ? Math.floor(m) + 'm' : m < 1440 ? Math.floor(m / 60) + 'h' : m < 43200 ? Math.floor(m / 1440) + 'd' : new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' }); };
 // an engine's error -> [plain words, fix]: fix 'settings' opens AI settings, 'retry' sends the last message again
@@ -61,14 +61,14 @@ export function friendly(e = '') {
   for (const [re, msg, fix] of R) if (re.test(e)) return [msg, fix];
   return [e, 'retry'];
 }
-export function createChat(parent, { send, stop, pick: pickChat, fresh, settings, hint, more = () => [], home, start, next }) {
-  const HINT = hint ? `<p class="hint">${esc(hint)}</p>` : PDF_HINT; // what to ask, shown in an empty chat
+export function createChat(parent, { send, stop, pick: pickChat, fresh, settings, hint, more = () => [], home, next, loose }) {
+  const HINT = `<p class="hint">${esc(hint ?? '')}</p>`; // what to ask, shown in an empty chat
   const el = document.createElement('div');
   const pick = (id, list, key, def) => `<select data-k="${key}" aria-label="${id}">${list.map(([v, t]) => `<option value="${v}"${(localStorage.getItem(key) || def) === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
   el.innerHTML = `<div class="chead"><b class="ctitle">New chat</b><button class="btn ghost sq" data-a="hist" title="Chat history" aria-label="Chat history" aria-expanded="false">${icon('clock')}</button><button class="btn ghost sq" data-a="new" title="New chat" aria-label="New chat">${icon('plus')}</button><button class="btn ghost sq" data-a="ai" title="AI settings: engines and API keys" aria-label="AI settings">${icon('gear')}</button>
     <div class="hpop" hidden><div class="hsearch">${icon('search')}<input type="search" placeholder="Search chats…" aria-label="Search chats" spellcheck="false"></div><div class="hlist" role="listbox" aria-label="Chats"></div></div></div>
     <div class="log">${HINT}</div>
-    ${home ? `<h1 class="ask">${esc(home.title)}</h1>` : ''}<div class="box"><div class="tray"></div><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
+    ${home ? `<h1 class="ask">${esc(home.title)}</h1>` : ''}<div class="box"><div class="csel" hidden></div><div class="tray"></div><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
     <div class="row"><select class="more" aria-label="Add"></select>${home ? `<span class="hbtn">${(home.buttons ?? []).map(([ico, t], i) => `<button type="button" class="btn" data-hb="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</span>` : ''}<span class="grow"></span><button class="btn primary sq send" title="Send (Enter)">${icon('send')}</button></div></div>
     <div class="under"><select class="place" aria-label="Folder"></select>${home?.menu ? `<select class="begin" aria-label="${esc(home.menu)}"></select>` : ''}<span class="grow"></span><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}</div>${home && !home.menu ? `<div class="chips">${(home.chips ?? []).map(([ico, t], i) => `<button type="button" class="btn ghost" data-hc="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</div>` : ''}`;
   el.className = 'chatw'; parent.append(el);
@@ -93,6 +93,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   const menu = (sel, ico, opts, run, name) => { // name = what the button says; it is not in the list
     const dd = dropdown(sel, ico), fill = () => { sel.innerHTML = (name ? `<option value="" hidden>${esc(name)}</option>` : '') + opts().map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join(''); sel.value = ''; dd.paint(); };
     sel.addEventListener('change', () => { const v = sel.value; setTimeout(() => { fill(); if (v) run(v); }); });
+    for (const e of ['click', 'keydown']) sel.nextElementSibling.addEventListener(e, () => { if (sel.nextElementSibling.ariaExpanded !== 'true') fill(); }, true); // the list as it is now, before it opens
     fill(); return fill;
   };
   // pictures: pasted, dropped on the chat, or picked from +
@@ -111,7 +112,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   ta.addEventListener('paste', e => { const f = [...e.clipboardData.files].filter(isPic); if (f.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); addPics(f); } });
   el.addEventListener('drop', e => { const f = [...e.dataTransfer.files].filter(isPic); if (f.length) { e.preventDefault(); addPics(f); } }); // the window's own drop opens the PDFs
   const adds = () => [['Add a picture', pickPics], ...more()];
-  menu(el.querySelector('.more'), 'plus', () => adds().map(([t], i) => [String(i), t]), i => adds()[i][1]());
+  menu(el.querySelector('.more'), 'plus', () => adds().map(([t], i) => [String(i), t]), i => adds()[i][1](el.querySelector('.more').nextElementSibling));
   if (home?.menu) menu(el.querySelector('.begin'), '', () => home.chips.map(([, t], i) => [String(i), t]), i => home.chips[i][2](), home.menu);
   const where = menu(el.querySelector('.place'), '', () => [['', place || 'No folder'], ['open', place ? 'Open another folder' : 'Open a folder'], ...(place ? [['close', 'Close folder']] : [])], v => placeDo(v));
   const fill = () => { // effort is a Claude Code setting only
@@ -138,8 +139,8 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   const setBusy = b => {
     busy = b; btn.innerHTML = icon(b ? 'stop' : 'send'); btn.className = b ? 'btn danger solid sq send' : 'btn primary sq send'; btn.title = b ? 'Stop Claude' : 'Send (Enter)';
     log.querySelector('.busy')?.remove();
-    newBtn.disabled = histBtn.disabled = b; if (b) openHist(false); // one chat at a time while Claude works
-    if (b) put('busy', 'Working…'); else ta.focus();
+    if (!loose) { newBtn.disabled = histBtn.disabled = b; if (b) openHist(false); } // one chat at a time while Claude works
+    if (b) put('busy', 'Working…'); else if (el.offsetParent && !document.querySelector('dialog[open]') && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) ta.focus();
   };
   const keepBusyLast = () => { const w = log.querySelector('.busy'); if (w) { log.append(w); scroll(); } };
 
@@ -147,8 +148,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
     if (busy) return stop();
     const typed = ta.value.trim(), text = typed || (pics.length ? 'Here is a picture.' : ''); if (!text) return;
     ta.value = '';
-    if (!aiSel.value) { ta.value = typed; if (start) { toast('No AI is set up yet.', true); return settings(); } return fail('No AI is set up yet.', 'settings'); }
-    if (start) { const p = pics; pics = []; paintPics(); return start(text, p); }
+    if (!aiSel.value) { ta.value = typed; return fail('No AI is set up yet.', 'settings'); }
     log.querySelector('.next')?.remove(); said = 0; did = false;
     const [engine, ...m] = aiSel.value.split(':');
     send(text, { engine, model: m.join(':'), effort: el.querySelector('[data-k="bb-effort"]').value, ...(pics.length && { images: pics.map(p => p.data), pics: pics.map(p => p.small) }) });
@@ -173,7 +173,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
       block.src += (block.src ? '\n\n' : '') + it.text; block.innerHTML = md(block.src) + `<button type="button" class="btn ghost sq copy" title="Copy" aria-label="Copy">${icon('copy')}</button>`;
     } else if (it.kind === 'set') { did = true; drawSet(put('set', ''), it); block = steps = null;
     } else if (it.kind === 'tool') {
-      if (/write_line|edit_line|delete_line|draw$/.test(it.name)) did = true;
+      if (/write_line|edit_line|delete_line|draw$|new_design|set_design|(add|edit|delete|move)_page/.test(it.name)) did = true;
       if (!steps) { steps = put('steps', '<details><summary></summary><ul></ul></details>'); steps.n = 0; block = null; }
       steps.querySelector('ul').insertAdjacentHTML('beforeend', `<li data-id="${esc(it.id)}">${icon('check')}${esc(stepText(it.name, it.input))}</li>`);
       steps.querySelector('summary').innerHTML = `${icon('next')}${++steps.n} step${steps.n > 1 ? 's' : ''}`;
@@ -198,5 +198,6 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
     const t = el.querySelector('.ctitle'); t.textContent = chats.find(c => c.cid === cid)?.title || 'New chat'; t.title = t.textContent;
     if (!pop.hidden) paintHist();
   };
-  return { el, add, load, setHist, addPics, say, get blank() { return !!log.querySelector('.hint'); }, get box() { return ta; } };
+  const picked = t => { const c = el.querySelector('.csel'); c.hidden = !t; c.textContent = t; }; // what is picked on the page beside the chat
+  return { el, add, load, setHist, addPics, say, picked, get busy() { return busy; }, get blank() { return !!log.querySelector('.hint'); }, get box() { return ta; } };
 }
