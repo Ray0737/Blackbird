@@ -67,7 +67,7 @@ export function createStore({ dataDir, downloads, cipher }) {
     saveState: (key, state) => writeJson(docFile(key), { lines: state.lines, ...(key === PLAN_KEY ? { chats: Array.isArray(state.chats) ? state.chats : [], cid: state.cid ?? null } : keepChats(docFile(key))), ...(state.name ? { name: String(state.name).slice(0, 300) } : {}), ...(state.path ? { path: state.path } : {}) }),
     // ---- the chats
     loadChat: id => { const c = readJson(chatFile(id), null); return c && { ...c, files: filesOf(c.files), log: Array.isArray(c.log) ? c.log : [] }; },
-    saveChat(id, { title, at, engine, sid, files, on, split, log }) { const f = chatFile(id); if (!Array.isArray(log)) throw new Error('bad chat'); mkdirSync(chatDir, { recursive: true }); writeJson(f, { title: String(title || 'Chat').slice(0, 200), at: +at || Date.now(), engine: engine ?? 'claude', sid: sid ?? null, files: filesOf(files), on: on ?? null, ...(split === false ? { split } : {}), log }); },
+    saveChat(id, { title, at, engine, sid, files, on, log }) { const f = chatFile(id); if (!Array.isArray(log)) throw new Error('bad chat'); mkdirSync(chatDir, { recursive: true }); writeJson(f, { title: String(title || 'Chat').slice(0, 200), at: +at || Date.now(), engine: engine ?? 'claude', sid: sid ?? null, files: filesOf(files), on: on ?? null, log }); },
     // until 2027-01-02 a chat lived inside its PDF's or design's own file. Each one is copied to chats/ once, with that file linked;
     // the old copies are left alone, and moved.json says it is done. An id comes from where the chat was, so a run that was cut short can start over
     moveChats() {

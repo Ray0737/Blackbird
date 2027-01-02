@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('bb', {
   // the work folder: designs, rules, images and exports as files (paths are always inside it)
   work: open => call('work', open), // open = the folders unfolded in the list
   pickWork: () => call('pickWork'),
+  addFiles: () => call('addFiles'), // pick files and move them into the work folder
   closeWork: () => call('closeWork'),
   createDesign: (name, d) => call('createDesign', name, d),
   workImages: () => call('workImages'),

@@ -115,18 +115,8 @@ async function showFile(key) {
   const c = NB.now, f = c.files.find(f => f.key === key); if (!f) return layoutNow();
   const x = await load(f); if (c !== NB.now || !c.files.includes(f)) return;
   if (!x) { toast(f.kind === 'pdf' ? `${f.name} was moved, changed or deleted.` : `${f.name} is not here: open its folder, or it was deleted.`, true); return renderTabs(); }
-  c.on = key; c[f.kind] = key; NB.save(c); f.kind === 'pdf' ? show(tabs.indexOf(x)) : maker.open(x); layoutNow(); await pair();
+  c.on = key; c[f.kind] = key; NB.save(c); f.kind === 'pdf' ? show(tabs.indexOf(x)) : maker.open(x); layoutNow();
 }
-// a chat with a PDF and a design shows both: the PDF on the left, the design on the right. c.on is the side you used last; the keys, Chat / Lines / Edit and the + menu go by it
-const pairOf = c => { const p = pdfOf(c), d = designOf(c); return p && d ? [p, d] : null; };
-const dual = () => { const c = NB.now, two = view === 'files' && c.split !== false && c.on && pairOf(c); return !!two && cur()?.key === two[0].key && maker.state.cur?.id === two[1].key && !maker.solo; };
-async function pair() { // bring in the side that is not on screen yet
-  const c = NB.now, two = c.split !== false && c.on && pairOf(c); if (!two || dual()) return; const f = two.find(f => f.key !== c.on), x = f && await load(f); if (!x || c !== NB.now || c.on === f.key || c.split === false) return;
-  c[f.kind] = f.key; f.kind === 'pdf' ? show(tabs.indexOf(x)) : maker.open(x); layoutNow();
-}
-// you clicked in one side: it is the one in use. Nothing is drawn again there, or the click would be lost
-function front(kind) { const c = NB.now; if (!dual()) return; const key = pairOf(c)[kind === 'pdf' ? 0 : 1].key; if (c.on === key) return; c.on = key; NB.save(c); layoutNow(); }
-const setSplit = on => { const c = NB.now; if (!pairOf(c)) return; c.split = on; NB.save(c); layoutNow(); return on && pair(); };
 // another chat came on screen: its files with it, the one it was on first
 async function showChat(c) {
   show(-1); maker.open(null); layoutNow(); setPanel('chat');
@@ -178,21 +168,19 @@ const why = e => String(e?.message || e || 'Something went wrong.').replace(/^Er
 addEventListener('unhandledrejection', e => toast(why(e.reason), true));
 // a layout that settles one frame later is not an error (Chromium reports it as one)
 addEventListener('error', e => /^ResizeObserver loop/.test(e.message) || toast(why(e.error || e.message), true));
-// what goes with the chat on screen: its PDF with Lines, its design with Edit, both, or nothing
-let wasDual = false;
+// what goes with the chat on screen: its PDF with Lines, its design with Edit, or nothing
 function rightPanel() {
-  const cal = view === 'cal', des = onDesign(), two = dual(); if (two !== wasDual) { wasDual = two; if (two) roomy(); else unfold(); }
+  const cal = view === 'cal', des = onDesign();
   NB.hide(cal); planner.show(cal); if (cal) setPanel('chat'); exercises.show(view === 'ex'); timer.show(view === 'time'); past.show(view === 'hist');
-  $('docPane').classList.toggle('dual', two); $('mid').hidden = !two;
-  $('makeMain').hidden = !des && !two; $('tabbar').hidden = view !== 'hand' && kind() !== 'pdf' && !two;
-  document.querySelector('.key[data-p="lines"]').hidden = des; $('save').hidden = des && !two;
+  $('makeMain').hidden = !des; $('tabbar').hidden = view !== 'hand' && kind() !== 'pdf';
+  document.querySelector('.key[data-p="lines"]').hidden = $('save').hidden = des;
   document.querySelector('.key[data-p="edit"]').hidden = !des;
   if (panel === (des ? 'lines' : 'edit')) setPanel('chat'); keysUI();
-  maker.show(des || two); shape();
+  maker.show(des); shape();
 }
 // solo = the chat has the whole window (no file on screen, or a design with no pages yet); wide = a view with no chat
 function shape() {
-  const solo = view === 'files' && (!kind() || onDesign() && maker.solo && !dual()); if (solo && panel !== 'chat') setPanel('chat');
+  const solo = view === 'files' && (!kind() || onDesign() && maker.solo); if (solo && panel !== 'chat') setPanel('chat');
   document.body.classList.toggle('solo', solo); document.body.classList.toggle('wide', ['ex', 'time', 'hist'].includes(view)); keysUI();
 }
 // take a file out of the chat. The file itself, its lines and its other chats stay
@@ -207,12 +195,11 @@ function renderTabs() {
   const c = NB.now; if (!c) return;
   $('openList').innerHTML = c.files.map((f, i) => `<div class="tab${f.key === c.on ? ' on' : ''}${f.gone ? ' gone' : ''}" data-i="${i}" data-key="${f.key}" title="${esc(f.name)}">${icon(iconOf(f))}<span>${esc(f.name)}</span><button title="Take out of this chat" aria-label="Take ${esc(f.name)} out of this chat">${icon('x')}</button></div>`).join('') || '<p class="none">No files yet</p>';
   const many = c.files.length > 1 && view === 'files' && !!kind(); $('items').hidden = !many;
-  const two = many && dual(), up = two ? pairOf(c).map(f => f.key) : [];
-  if (many) { $('items').innerHTML = c.files.map(f => `<button type="button" class="item pt${f.key === c.on ? ' on' : ''}${up.includes(f.key) ? ' up' : ''}" data-key="${f.key}" role="tab" aria-selected="${f.key === c.on}" title="${esc(f.name)}">${icon(iconOf(f))}<span>${esc(f.name)}</span></button>`).join('') + (pairOf(c) ? `<button type="button" class="btn ghost sq" data-a="split" aria-pressed="${two}" title="${two ? 'One file at a time' : 'Side by side'} (Ctrl+\\)" aria-label="Side by side">${icon('split')}</button>` : ''); $('items').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  if (many) { $('items').innerHTML = c.files.map(f => `<button type="button" class="item pt${f.key === c.on ? ' on' : ''}" data-key="${f.key}" role="tab" aria-selected="${f.key === c.on}" title="${esc(f.name)}">${icon(iconOf(f))}<span>${esc(f.name)}</span></button>`).join(''); $('items').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   $('docName').textContent = $('docName').title = cur()?.name ?? ''; renderEarlier();
 }
 $('openList').onclick = e => { const tab = e.target.closest('.tab'); if (!tab) return; if (e.target.closest('button')) return close(tab.dataset.key); setView('files'); showFile(tab.dataset.key); };
-$('items').onclick = e => { if (e.target.closest('[data-a="split"]')) return setSplit(!dual()); const b = e.target.closest('[data-key]'); if (b) showFile(b.dataset.key); };
+$('items').onclick = e => { const b = e.target.closest('[data-key]'); if (b) showFile(b.dataset.key); };
 // a design joins the chat on screen, or goes on with its last chat from an empty start page
 async function openDesign(key, name) {
   setView('files'); const had = blank(NB.now) && NB.about(key); if (had) await NB.pick(had);
@@ -237,7 +224,7 @@ $('wtree').onclick = async e => {
   const title = r.querySelector('span').textContent;
   if (kind === 'design') return a === 'del' ? maker.remove({ id, name: title, file: rel }) : openDesign(id, title);
   if (kind === 'rules') return openAiSettings('rules');
-  if (kind === 'image' && !rel.startsWith('output/') && (onDesign() || dual()) && maker.place(rel)) return; // onto the open page
+  if (kind === 'image' && !rel.startsWith('output/') && onDesign() && maker.place(rel)) return; // onto the open page
   try { if (kind === 'pdf') return openFiles(await bb.openWorkPdf(rel)); bb.openFile(rel); } catch (err) { toast(String(err?.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); }
 };
 bb.onWork(() => renderTree());
@@ -418,7 +405,6 @@ addEventListener('keydown', e => {
     if (['1', '2', '3'].includes(k)) return stop(), setPanel(['chat', 'lines', 'hand'][k - 1]);
     if (k === 'e') return stop(), setView('files');
     if (k === 'b') return stop(), toggleSide();
-    if (k === '\\' && view === 'files') return stop(), setSplit(!dual());
     if (k === 'f' && t && !des) return stop(), setPanel('lines'), $('lq').focus();
     if (k === 'tab' && c.files.length > 1) return stop(), showFile(c.files[(c.files.findIndex(f => f.key === c.on) + (e.shiftKey ? -1 : 1) + c.files.length) % c.files.length].key);
     if (k === 'w' && c.on) return stop(), close(c.on);
@@ -426,7 +412,7 @@ addEventListener('keydown', e => {
     if (k === '-') return stop(), zoomBy(1 / 1.2);
     if (k === '0') return stop(), $('zFit').click();
   }
-  if (des || k === 'f5' && dual()) return maker.key(e); // a design has its own undo; the keys below are for PDF lines
+  if (des) return maker.key(e); // a design has its own undo; the keys below are for PDF lines
   if (view === 'cal' || document.body.classList.contains('wide') || e.target.closest('textarea,input,dialog,select') || !t) return;
   if (k === 'escape') return select(null);
   if (mod && k === 'a') { stop(); picked.clear(); t.doc.lines.forEach(l => picked.add(l.id)); sel = [...picked].at(-1) ?? null; return mark(); }
@@ -468,7 +454,7 @@ function rowHTML(n, i) {
 }
 // the bar over the page, in the same place as for a design: New line, then what is picked (one line or many, all change together)
 function lineTools() {
-  const t = cur(), box = $('lctx'); box.hidden = !t || kind() !== 'pdf' && !dual(); if (box.hidden) return;
+  const t = cur(), box = $('lctx'); box.hidden = !t || kind() !== 'pdf'; if (box.hidden) return;
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && picked.size) return; // being typed in
   const n = lineOf(sel), ink = box.contains(document.activeElement) && document.activeElement.dataset.c;
   const val = (k, label, v, lo, hi, step) => `<label class="cxn" title="${label} (${lo} to ${hi})"><span>${label}</span><input class="val" type="number" data-k="${k}" min="${lo}" max="${hi}" step="${step}" value="${v}" aria-label="${label}"></label>`;
@@ -590,33 +576,32 @@ const toggleSide = () => { foldSide(!$('side').hidden); folded = false; localSto
 $('fold').onclick = toggleSide;
 $('act').onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (!v) return; if (v === view && $('side').hidden) toggleSide(); else setView(v); };
 // designs: slides, posters, posts and stories, edited beside the chat
-const maker = createMaker({ main: $('makeMain'), panel: $('makeEdit'), exportBtn: $('mkExport'), front: () => onDesign(), setPanel: p => setPanel(p),
+const maker = createMaker({ main: $('makeMain'), panel: $('makeEdit'), exportBtn: $('mkExport'), setPanel: p => setPanel(p),
   talk: { box: () => NB.now.ui.box, say: (text, note) => { NB.now.note = note; NB.now.ui.say(text); }, busy: id => { let b = false; NB.each(c => { if (c.turn && designOf(c)?.key === id) b = true; }); return b; }, picked: t => NB.now?.ui.picked(t) },
-  onLayout: () => { if (view !== 'files') return; if (dual() !== wasDual) layoutNow(); else shape(); }, onOpen: () => roomy(), onList: () => { renderTree(); renderTabs(); },
+  onLayout: () => { if (view === 'files') shape(); }, onOpen: () => roomy(), onList: () => { renderTree(); renderTabs(); },
   onEdit: o => NB.each(c => { const f = c.files.find(f => f.key === o.id); if (f && f.name !== o.design.data.name) { f.name = o.design.data.name; NB.save(c); if (c === NB.now) renderTabs(); } }),
   onGone: id => { NB.each(c => { const f = c.files.find(f => f.key === id); if (f) f.gone = true; if (c.on === id) c.on = null; }); layoutNow(); } });
-// a design in a narrow window, or a design beside a PDF: the file list folds away so the page has room (its icon brings it back)
-const narrow = () => dual() ? 1280 : 1000, unfold = () => { if (folded && innerWidth > narrow()) { foldSide(folded = false); } };
-const roomy = () => { if (!onDesign() && !dual() || maker.solo || innerWidth > narrow() || innerWidth <= 760 || $('side').hidden) return; foldSide(folded = true); };
+// a design in a narrow window: the file list folds away so the page has room (its icon brings it back)
+const NARROW = 1000, roomy = () => { if (!onDesign() || maker.solo || innerWidth > NARROW || innerWidth <= 760 || $('side').hidden) return; foldSide(folded = true); };
 if (localStorage.getItem('bb-fold')) foldSide(true);
 let folded = false; // by us, not by you: a wide window opens it again
-let wasWide = innerWidth > 1000; addEventListener('resize', () => { const wide = innerWidth > narrow(); if (wasWide && !wide) roomy(); if (wide && !wasWide) unfold(); wasWide = wide; });
-// a click or a scroll in one side makes it the one in use; the line between them moves, and with little room they go one over the other
-for (const ev of ['pointerdown', 'focusin']) for (const [id, k] of [['docBody', 'pdf'], ['lctx', 'pdf'], ['tabbar', 'pdf'], ['makeMain', 'design']]) $(id).addEventListener(ev, () => front(k), true);
-new ResizeObserver(() => $('docPane').classList.toggle('tall', $('docPane').clientWidth < 600)).observe($('docPane'));
-$('mid').onpointerdown = e => {
-  $('mid').setPointerCapture(e.pointerId); const b = $('docPane').getBoundingClientRect();
-  $('mid').onpointermove = ev => { const p = Math.min(0.7, Math.max(0.3, (ev.clientX - b.left) / b.width)), v = (p / (1 - p)).toFixed(3) + 'fr'; document.body.style.setProperty('--mid', v); localStorage.setItem('bb-mid', v); }; $('mid').onpointerup = () => { $('mid').onpointermove = null; };
-};
-if (localStorage.getItem('bb-mid')) document.body.style.setProperty('--mid', localStorage.getItem('bb-mid'));
+let wasWide = innerWidth > NARROW; addEventListener('resize', () => { const wide = innerWidth > NARROW; if (wasWide && !wide) roomy(); if (wide && !wasWide && folded && onDesign()) foldSide(false); if (wide) folded = false; wasWide = wide; });
 // Calendar: the year, a countdown and the plans, with its own chat; the sidebar keeps the files
 const planner = createPlanner({ main: $('calMain'), chatBox: $('chat'), settings: () => openAiSettings(), files: { find_files: a => FILES.find_files(null, a), read_file: a => FILES.read_file(null, a) } });
 // the chats. One with no file on screen has the whole window, and an empty one is the start page
 const begin = (en, th) => () => { const b = NB.now.ui.box; b.value = bbPrefs.now.lang === 'th' ? th : en; b.focus(); b.selectionStart = b.value.length; };
+// + Add a file: any file moves into the work folder. A PDF or a design opens in the chat, anything else is mentioned in the message. With no folder open, that is asked first
+async function addFile() {
+  let w = await bb.work();
+  if (!w) { if (!await ask({ title: 'Open a work folder first', text: 'The file is moved into that folder, so your work stays in one place.', ok: 'Open folder' })) return; w = await maker.folder(() => bb.pickWork()) ?? await bb.work(); await renderTree(); if (!w) return; }
+  const { added, failed } = await bb.addFiles(); if (failed.length) toast(failed.join(' '), true); if (!added.length) return; await renderTree();
+  const done = added.filter(a => a.moved); if (done.length && !failed.length) toast(`Moved ${done.length === 1 ? done[0].rel : `${done.length} files`} to ${w.name}.`);
+  for (const a of added) { if (a.kind === 'pdf') await openFiles(await bb.openWorkPdf(a.rel)); else if (a.kind === 'design') await openDesign(a.id, a.title); else mentionIn(NB.now.ui.box, a.rel); }
+}
 const openFolder = () => $('openDir').click();
 const pdfOf = c => c.files.find(f => f.kind === 'pdf' && f.key === c.pdf && !f.gone) ?? c.files.find(f => f.kind === 'pdf' && !f.gone), designOf = c => c.files.find(f => f.kind === 'design' && f.key === c.design && !f.gone) ?? c.files.find(f => f.kind === 'design' && !f.gone);
 const NB = createNotebook({ chatBox: $('chat'), settings: () => openAiSettings(), context, onShow: showChat,
-  more: c => { const k = c === NB?.now ? itemOf(c)?.kind : null; return [...(k === 'pdf' ? [['Add a line by hand', () => addLine()]] : k === 'design' ? [['Add a page', () => maker.addPage()], ['Change colours and text', () => setPanel('edit')]] : []), ['Open a PDF', openPdf], ['Open a folder', openFolder], ['Start a design by hand', byHand]]; },
+  more: c => { const k = c === NB?.now ? itemOf(c)?.kind : null; return [...(k === 'pdf' ? [['Add a line by hand', () => addLine()]] : k === 'design' ? [['Add a page', () => maker.addPage()], ['Change colours and text', () => setPanel('edit')]] : []), ['Add a file', addFile], ['Open a PDF', openPdf], ['Open a folder', openFolder], ['Start a design by hand', byHand]]; },
   home: { title: 'What are we working on?', ask: 'Ask anything, or drop a PDF or a folder here',
     note: [['Open any PDF', () => openPdf()], 'to start working, or', ['make a new design', b => byHand(b)]],
     menu: 'Start with', chips: [['learn', 'Teach me something', begin('Teach me about ', 'สอนเรื่อง ')], ['exam', 'Quiz me', begin('Quiz me on ', 'ออกข้อสอบเรื่อง ')], ['cards', 'Make flashcards', begin('Make flashcards on ', 'ทำแฟลชการ์ดเรื่อง ')], ['make', 'Make slides or a poster', begin('Make slides about ', 'ทำสไลด์เรื่อง ')], ['pen', 'Draw my handwriting', () => setView('hand')]] } });
@@ -627,9 +612,9 @@ async function context(c) {
   for (let f; (f = pdfOf(c)) && !await load(f);); for (let f; (f = designOf(c)) && !await load(f);); // a file that is gone is passed over
   const P = pdfOf(c), D = designOf(c), many = k => c.files.filter(f => f.kind === k && !f.gone).length > 1, on = itemOf(c), q = f => `"${f.name.replace(/"/g, "'")}"`;
   const says = c.files.filter(f => !f.gone).slice(0, 20).map(f => f.kind === 'pdf'
-    ? `PDF ${q(f)}${f === P ? ` (${tabOf(f.key).pdf.numPages} pages${(f === on || dual()) && c === NB.now && cur() ? `, the user is on page ${viewer.currentPageNumber}` : ''}${many('pdf') ? '; the PDF tools work on this one' : ''})` : ''}`
+    ? `PDF ${q(f)}${f === P ? ` (${tabOf(f.key).pdf.numPages} pages${f === on && c === NB.now && cur() ? `, the user is on page ${viewer.currentPageNumber}` : ''}${many('pdf') ? '; the PDF tools work on this one' : ''})` : ''}`
     : `design ${q(f)}${f === D ? ` (${maker.where(maker.get(f.key))}${many('design') ? '; the design tools work on this one' : ''})` : ''}`);
-  return { files: c.files.filter(f => !f.gone).map(({ kind, key, name }) => ({ kind, key, name })), note: noteKey(c), line: says.length ? `In this chat: ${says.join(', ')}.${on && says.length > 1 ? ` On screen: ${c === NB.now && dual() ? `${pairOf(c).map(q).join(' beside ')}; the user last used ${q(on)}` : q(on)}.` : ''}` : '' };
+  return { files: c.files.filter(f => !f.gone).map(({ kind, key, name }) => ({ kind, key, name })), note: noteKey(c), line: says.length ? `In this chat: ${says.join(', ')}.${on && says.length > 1 ? ` On screen: ${q(on)}.` : ''}` : '' };
 }
 function startChat() { setView('files'); return NB.fresh(); }
 $('newChat').onclick = startChat;

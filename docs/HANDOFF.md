@@ -13,7 +13,9 @@ Make is no longer a tab. This replaces what older notes below say about Files, M
 - **Tools** (src/mcp.js `chatTools(pdf)`): `new_design`, `use_file`, the design tools, study, notes and files always; the PDF tools only with a PDF. A design's picture is `see_page`, a PDF's is `page_image`. They run on the files of the chat the turn belongs to (`chatTool` in app.js), even when another chat is on screen. The first time a turn changes a file, `reveal` brings it up.
 - **Notes** stay with the file (PDF hash, design id, or `f11e5c4a` for chats with no file), not with the chat.
 - **Delete my data** keeps `chats/`, the Calendar's chats, and the name and path of the PDFs they work with. Designs go.
-- **Side by side** (`dual()` in app.js): a chat with a PDF and a design shows both unless `chat.split` is false. `c.on` is the side in use; `front()` changes it on a click and must not redraw that side, or the click is lost. `#docPane` is a grid; `.tall` stacks the two when it is under 600 px. Under 1280 px the sidebar folds itself.
+- **One file on screen at a time** (Ray tried side by side and did not want it): `#items` or Ctrl+Tab goes between them, and `c.on` is the one shown. `#docPane` is a grid; `#makeMain` lies over `#docBody`.
+- The Chat, Lines and Edit switch is icons only, with the name on hover.
+- **Add a file** (`addFile()` in app.js, `work.take()`): moves, never copies, the user's file into the work folder. On another drive it copies, then deletes; if the delete fails nothing is moved.
 - **Shortcuts** read `keyOf(e)` (ui.js), not `e.key`: with a Thai layout on, Ctrl+S has the key ห.
 - **Sidebar**: two sections, Notebook files (`#openList`, then `#earlier` = recent PDFs and designs by date) and Work folder.
 - **Start page**: no buttons in the box; + opens files, and `home.note` is the line under it.

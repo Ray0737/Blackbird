@@ -15,7 +15,7 @@ export const describe = e => e.t === 'text' ? `"${e.text.replace(/\s+/g, ' ').sl
 // now() -> { design, data, F, page, n } for the free page on screen, or null. change(ops) = one undoable edit of that page (null = only
 // draw it again); false when it was refused.
 // pickImage(then) asks for a picture file; ask() moves the cursor to the chat; onSelect() tells the chat what is picked
-export function createCanvas(main, { now, front = () => true, change, pickImage, ask, onSelect, pageTools = () => '' }) {
+export function createCanvas(main, { now, change, pickImage, ask, onSelect, pageTools = () => '' }) {
   let sel = new Set(), pop = null, editing = null, drag = null;
   const els = () => now()?.page.els ?? [], picked = () => els().filter(e => sel.has(e.id));
   const frame = () => main.querySelector('.frame.free'), node = id => main.querySelector(`.frame.free [data-el="${CSS.escape(id)}"]`);
@@ -297,7 +297,7 @@ export function createCanvas(main, { now, front = () => true, change, pickImage,
   }
   const dup = () => paste(picked());
   const typing = t => t?.closest?.('input,textarea,select,[contenteditable],dialog');
-  addEventListener('copy', ev => { if (!now() || !front() || !frame()?.isConnected || !main.checkVisibility() || typing(document.activeElement) || !sel.size) return; ev.preventDefault(); ev.clipboardData.setData('text/plain', 'blackbird:' + JSON.stringify(picked())); });
+  addEventListener('copy', ev => { if (!now() || !frame()?.isConnected || !main.checkVisibility() || typing(document.activeElement) || !sel.size) return; ev.preventDefault(); ev.clipboardData.setData('text/plain', 'blackbird:' + JSON.stringify(picked())); });
 
   return {
     draw, add, select, picked,

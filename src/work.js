@@ -5,8 +5,8 @@
 //   images/                 pictures added in the app        output/   exported PDF and PNG files
 // Every path from the page or the AI is checked: nothing outside the folder is read or written.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, renameSync, realpathSync, watch } from 'node:fs';
-import { join, basename, dirname, sep, relative, isAbsolute } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, renameSync, realpathSync, copyFileSync, unlinkSync, constants, watch } from 'node:fs';
+import { join, basename, dirname, extname, sep, relative, isAbsolute } from 'node:path';
 import { isRef, IMG_FILE } from '../renderer/make-free.js';
 
 const EXT = '.blackbird.json', DEPTH = 4, MOST = 500, SKIP = new Set(['node_modules', 'dist', '__pycache__', 'target', 'build']), TEXT = 200e3;
@@ -101,6 +101,17 @@ export function createWork({ file, onChange = () => {} }) {
     image(rel) { if (!isRef(rel)) throw new Error('That is not an image'); const p = inside(rel); if (!existsSync(p)) throw new Error(`There is no image ${rel} in the folder`); if (statSync(p).size > 40e6) throw new Error(`${rel} is over 40 MB`); return `data:${mime(rel)};base64,${readFileSync(p).toString('base64')}`; },
     images: () => files().filter(f => f.kind === 'image' && !f.rel.startsWith('output/')).map(f => f.rel),
     addImage(name, bytes) { const ext = (String(name).match(IMG_FILE)?.[0] ?? '.png').toLowerCase(), rel = unused('images/', fileName(String(name).replace(IMG_FILE, ''), 'image'), ext); write(inside(rel), bytes); return rel; },
+    // a file the user picked moves into the folder, under a free name; one that is in it already stays where it is. -> { rel, kind, moved }
+    take(src) {
+      if (!statSync(src).isFile()) throw new Error(`${basename(src)} is not a file`);
+      const r = relative(realpathSync(need()), realpathSync(src)); if (r && !r.startsWith('..') && !isAbsolute(r)) return { rel: r.split(sep).join('/'), kind: kindOf(basename(src)), moved: false };
+      const name = basename(src), ext = name.endsWith(EXT) ? EXT : extname(name), rel = unused('', fileName(name.slice(0, name.length - ext.length), 'file'), ext), to = inside(rel);
+      try { renameSync(src, to); } catch (e) { // another drive: copy, and only then delete
+        if (e.code !== 'EXDEV') throw e; copyFileSync(src, to, constants.COPYFILE_EXCL);
+        try { unlinkSync(src); } catch (e) { unlinkSync(to); throw e; } // it could not leave its old place (open elsewhere, read only): nothing is moved
+      }
+      return { rel, kind: kindOf(basename(rel)), moved: true };
+    },
     // exports replace the last export of the same name, like a build folder
     output(name, bytes) { const rel = 'output/' + name; write(inside(rel), bytes); return rel; },
     find: match => { if (typeof match !== 'string' || !match.trim()) throw new Error('Give part of a file name'); return files(match.trim().toLowerCase().replace(/\\/g, '/')).map(f => f.rel); },

@@ -33,6 +33,13 @@ try {
   assert.strictEqual((await PDFDocument.load(readFileSync(join(wk, 'output', 'two (handwritten).pdf')))).getPageCount(), 1);
   await w.click('#openList .tab[data-i="1"] button'); await w.waitForFunction(() => document.querySelectorAll('#openList .tab').length === 1);
 
+  // ADD A FILE: it moves into the work folder; a PDF opens, anything else is mentioned in the message
+  const from = join(dir, 'mine'); mkdirSync(from); writeFileSync(join(from, 'my notes.txt'), 'hi'); doc.addPage([600, 800]); writeFileSync(join(from, 'extra.pdf'), await doc.save());
+  await app.evaluate(({ dialog }, f) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: f }); }, [join(from, 'my notes.txt'), join(from, 'extra.pdf')]); await w.click('.more + .dd:visible'); await w.click('.ddmenu button:has-text("Add a file")');
+  await w.waitForSelector('.toast >> text=Moved 2 files to work'); await w.waitForFunction(() => window.__bb.cur()?.name === 'extra.pdf'); assert.ok(existsSync(join(wk, 'my notes.txt')) && existsSync(join(wk, 'extra.pdf')) && !readdirSync(from).length);
+  assert.strictEqual(await w.evaluate(() => { const t = document.querySelector('#chat .chatw:not([hidden]) textarea'), v = t.value; t.value = ''; return v; }), '@"my notes.txt" '); await w.screenshot({ path: join(shots, 'blackbird-added.png') });
+  await w.click('#openList .tab[data-i="1"] button'); await w.waitForFunction(() => document.querySelectorAll('#openList .tab').length === 1);
+
   // LINES: add a line, type in it, the page redraws
   // Windows drags the window instead of clicking when a drag strip comes later in the page than the button on it
   assert.ok(await w.evaluate(() => [...document.querySelectorAll('.key')].every(k => [...document.querySelectorAll('#chat .chead')].every(c => c.compareDocumentPosition(k) & 4))), 'Chat / Lines must come after .chead');

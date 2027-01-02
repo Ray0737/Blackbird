@@ -37,7 +37,7 @@ export const DEFAULT_RULES = `# Design rules
 `;
 // talk = the chat beside the design: { box(), say(text, note), busy(id), picked(words) }. onList(): the designs or the work folder changed;
 // onGone(id): a design was deleted, or its folder was closed; onEdit(o): one changed; onLayout(): it got its first page, or lost its last
-export function createMaker({ main, panel, exportBtn, talk, front = () => true, setPanel = () => {}, onLayout = () => {}, onOpen = () => {}, onList = () => {}, onGone = () => {}, onEdit = () => {} }) {
+export function createMaker({ main, panel, exportBtn, talk, setPanel = () => {}, onLayout = () => {}, onOpen = () => {}, onList = () => {}, onGone = () => {}, onEdit = () => {} }) {
   let list = [], work = null, cur = null, on = false, styling = false, tgt = 'ink'; // styling: the Edit panel is showing; tgt: the colour being picked
   let picking = null;              // the add-page screen in an open design: { start, brief }
   const open = new Map(); // id -> { id, design, sel, folder, hand, pics }
@@ -113,7 +113,7 @@ export function createMaker({ main, panel, exportBtn, talk, front = () => true, 
   const canvasNow = () => { const d = cur?.design.data, page = d?.pages[cur.sel]; return on && cur?.live && page?.layout === 'free' && !picking ? { design: cur.design, data: seen(cur), F: FORMATS[d.format], page, n: cur.sel + 1 } : null; };
   function changePage(ops) { if (!ops) { paint(); return true; } try { cur.design.edit(cur.sel + 1, ops); return true; } catch (err) { paint(); flash(err.message); return false; } }
   const canvas = createCanvas(main, {
-    now: canvasNow, front, change: changePage,
+    now: canvasNow, change: changePage,
     pickImage: then => pickFile(async f => { const o = cur, p = await readImage(f); if (p) then(await addPicture(o, f.name, p.bytes, p.url)); }),
     ask: () => { setPanel('chat'); talk.box().focus(); }, pageTools: () => pageTools(),
     onSelect: els => talk.picked(!els.length ? '' : els.length === 1 ? `Picked: ${describe(els[0])}` : `Picked: ${els.length} things`),
@@ -417,7 +417,7 @@ export function createMaker({ main, panel, exportBtn, talk, front = () => true, 
     if (canvasNow()) useFree(f, on); else useFixed(f);
   });
   addEventListener('paste', e => {
-    if (!canvasNow() || !front() || document.activeElement?.closest('input,textarea,[contenteditable],dialog')) return;
+    if (!canvasNow() || document.activeElement?.closest('input,textarea,[contenteditable],dialog')) return;
     const f = [...e.clipboardData.files].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); return useFree(new File([f], IMG_FILE.test(f.name) ? f.name : 'pasted.png', { type: f.type })); }
     if (canvas.pasteText(e.clipboardData.getData('text/plain'))) e.preventDefault();
   });
@@ -507,7 +507,7 @@ export function createMaker({ main, panel, exportBtn, talk, front = () => true, 
   };
 
   return {
-    // on = a design is on screen now, alone or beside a PDF. front() = it is the one the keys are for
+    // on = a design is what the page shows now
     show(v) { if (v === on) return; on = v; paint(); },
     load, create, byHand, addPage, where,
     get: id => open.get(id),

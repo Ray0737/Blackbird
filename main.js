@@ -267,6 +267,11 @@ ipcMain.handle('bb:pickWork', async () => {
   if (!r.canceled) work.open(r.filePaths[0]);
   return work.list();
 });
+ipcMain.handle('bb:addFiles', async () => {
+  if (!work.root) throw new Error('No folder is open'); const added = [], failed = [], r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] });
+  for (const p of r.canceled ? [] : r.filePaths) try { const a = work.take(p); if (a.moved && a.kind === 'pdf') store.forgetRecent(p); added.push(a); } catch (e) { failed.push(`${basename(p)} was not moved: ${['EPERM', 'EBUSY', 'EACCES'].includes(e.code) ? 'it is open in another program or protected.' : e.message}`); }
+  const list = added.some(a => a.kind === 'design') ? work.list().files : []; return { added: added.map(a => ({ ...a, ...(({ id, title }) => ({ id, title }))(list.find(f => f.rel === a.rel) ?? {}) })), failed };
+});
 ipcMain.handle('bb:closeWork', () => work.forget());
 ipcMain.handle('bb:createDesign', (e, name, d) => work.create(name, d));
 ipcMain.handle('bb:workImages', () => work.root ? work.images() : []);

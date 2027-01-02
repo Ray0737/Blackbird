@@ -33,6 +33,11 @@ try {
   assert.ok(rels(['site', 'site/assets']).includes('site/assets/About Me.md')); assert.ok(!rels(['site/assets']).includes('site/assets'), 'a folder inside a folded one stays hidden');
   assert.throws(() => w.read('bin.dat'), /not a text file/); assert.throws(() => w.read('nope.md'), /There is no file/); assert.match(w.read('images/cat.png').note, /see_image/);
   assert.strictEqual(fileName('a/b:c?. '), 'a b c'); assert.strictEqual(fileName('con'), 'con file'); assert.strictEqual(fileName('..'), 'design');
+  // + Add a file: it moves in, never over another file; one that is in the folder already stays
+  for (const d of ['x', 'y']) { mkdirSync(join(top, d)); writeFileSync(join(top, d, 'My notes.v2.txt'), d); }
+  assert.deepStrictEqual(w.take(join(top, 'x', 'My notes.v2.txt')), { rel: 'My notes.v2.txt', kind: 'file', moved: true }); assert.strictEqual(w.take(join(top, 'y', 'My notes.v2.txt')).rel, 'My notes.v2 2.txt');
+  assert.ok(!existsSync(join(top, 'x', 'My notes.v2.txt'))); assert.deepStrictEqual(['My notes.v2.txt', 'My notes.v2 2.txt'].map(f => readFileSync(join(dir, f), 'utf8')), ['x', 'y']);
+  assert.deepStrictEqual(w.take(join(dir, 'site', 'assets', 'About Me.md')), { rel: 'site/assets/About Me.md', kind: 'file', moved: false }); assert.throws(() => w.take(join(top, 'x')), /not a file/);
   w.stop(); const again = createWork({ file: join(top, 'work.json') }); again.resume(); assert.strictEqual(again.root, dir, 'the folder opens again next time'); again.forget(); assert.strictEqual(again.root, null);
   console.log('work ok');
 } finally { w.stop(); rmSync(top, { recursive: true, force: true }); }
