@@ -191,11 +191,19 @@ function close(key) {
 }
 // the chat's files: a list in the sidebar, and on the left of the one bar over the document. Its buttons are on the right
 const iconOf = f => f.kind === 'pdf' ? 'page' : 'f-' + (maker.get(f.key)?.design.data.format ?? 'slides');
+let strip = ''; // what #items shows: redrawn only when it changes, so its buttons keep their focus and open menu
 function renderTabs() {
   const c = NB.now; if (!c) return;
   $('openList').innerHTML = c.files.map((f, i) => `<div class="tab${f.key === c.on ? ' on' : ''}${f.gone ? ' gone' : ''}" data-i="${i}" data-key="${f.key}" title="${esc(f.name)}">${icon(iconOf(f))}<span>${esc(f.name)}</span><button title="Take out of this chat" aria-label="Take ${esc(f.name)} out of this chat">${icon('x')}</button></div>`).join('') || '<p class="none">No files yet</p>';
   const show = view === 'files' && !!kind(); $('items').hidden = !show; $('docName').hidden = show;
-  if (show && !$('items').querySelector('input')) { $('items').innerHTML = c.files.map(f => { const ren = f.kind === 'design' && f.key === c.on; return `<button type="button" class="item${ren ? '' : ' pt'}${f.key === c.on ? ' on' : ''}" data-key="${f.key}" role="tab" aria-selected="${f.key === c.on}" title="${esc(f.name)}${ren ? ' · double-click to rename' : ''}">${icon(iconOf(f))}<span class="pt">${esc(f.name)}</span></button>`; }).join(''); $('items').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  if (!show) { strip = ''; $('docName').after($('fileBtns')); }
+  else if (!$('items').querySelector('input')) {
+    const html = c.files.map(f => { const ren = f.kind === 'design' && f.key === c.on; return `<button type="button" class="item${ren ? '' : ' pt'}${f.key === c.on ? ' on' : ''}" data-key="${f.key}" role="tab" aria-selected="${f.key === c.on}" title="${esc(f.name)}${ren ? ' · double-click to rename' : ''}">${icon(iconOf(f))}<span class="pt">${esc(f.name)}</span></button>`; }).join('');
+    if (html !== strip) {
+      strip = html; const btns = $('fileBtns'); $('docName').after(btns); $('items').innerHTML = html; // out first: innerHTML would drop them
+      const on = $('items').querySelector('.on'); if (on) { on.after(btns); btns.scrollIntoView({ block: 'nearest', inline: 'nearest' }); on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    }
+  }
   $('docName').textContent = $('docName').title = cur()?.name ?? ''; renderEarlier();
 }
 $('openList').onclick = e => { const tab = e.target.closest('.tab'); if (!tab) return; if (e.target.closest('button')) return close(tab.dataset.key); setView('files'); showFile(tab.dataset.key); };
@@ -205,7 +213,7 @@ $('items').ondblclick = e => {
   const b = e.target.closest('.item'), o = b && maker.get(b.dataset.key); if (!o || e.target.matches('input')) return;
   const t = Object.assign(document.createElement('input'), { className: 'mname', value: o.design.data.name, spellcheck: false }); t.setAttribute('aria-label', 'Design name'); b.replaceWith(t); t.select();
   let back = false; t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') back = true; if (e.key === 'Enter' || e.key === 'Escape') t.blur(); };
-  t.onblur = () => { const v = t.value.trim(); t.remove(); if (v && !back) try { o.design.set({ name: v }); } catch (err) { toast(why(err), true); } renderTabs(); };
+  t.onblur = () => { const v = t.value.trim(); t.remove(); strip = ''; if (v && !back) try { o.design.set({ name: v }); } catch (err) { toast(why(err), true); } renderTabs(); };
 };
 // a design joins the chat on screen, or goes on with its last chat from an empty start page
 async function openDesign(key, name) {

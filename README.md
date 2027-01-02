@@ -49,7 +49,7 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
   - **Folder tree.** The sidebar shows the work folder as a tree like VS Code's. The @ button next to a file puts `@path` in the chat, and the AI can look up and read text files in the folder (notes, code, a brief), also from a path you paste.
   - **Touch up by hand.** Click to pick, drag to move (it snaps), pull the corners, turn, double-click to type. Add text, boxes, circles, lines, arrows and images. Photos have looks (vivid, warm, soft, mono, film), brightness, contrast, blur and crop. "Ask AI" sends what you picked to the chat.
   - **Pages.** All pages sit one under another, like a PDF viewer. Scroll freely; the editing tools show once you click a page.
-  - **Export.** The icon on the right of the bar. Pick PDF or PNG, all pages, this page or some ("1-3, 5"), and whether to save into the folder's `output/` or choose a place. Saving a handwritten PDF asks the same.
+  - **Export.** The icon next to the file name. Pick PDF or PNG, all pages, this page or some ("1-3, 5"), and whether to save into the folder's `output/` or choose a place. Saving a handwritten PDF asks the same.
   - **Line up, lock, present.** Position lines things up (left, centre, right, top, middle, bottom) on the page or with each other, and spaces 3 or more out evenly. While dragging, pink lines show edges, middles and equal gaps. A group gets one box: its corners scale everything, text too. Lock keeps a thing from moving. Present (F5) shows the pages full screen; arrows, space or a click go on, Esc leaves.
 - **Viewer.** Zoom (buttons, a typed percent or Ctrl+scroll), fit to width, and jump to a page.
 - **Save.** Gives the original PDF with your handwriting added as vector strokes.

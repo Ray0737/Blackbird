@@ -13,7 +13,7 @@ Make is no longer a tab. This replaces what older notes below say about Files, M
 - **Tools** (src/mcp.js `chatTools(pdf)`): `new_design`, `use_file`, the design tools, study, notes and files always; the PDF tools only with a PDF. A design's picture is `see_page`, a PDF's is `page_image`. They run on the files of the chat the turn belongs to (`chatTool` in app.js), even when another chat is on screen. The first time a turn changes a file, `reveal` brings it up.
 - **Notes** stay with the file (PDF hash, design id, or `f11e5c4a` for chats with no file), not with the chat.
 - **Delete my data** keeps `chats/`, the Calendar's chats, and the name and path of the PDFs they work with. Designs go.
-- **One file on screen at a time** (Ray tried side by side and did not want it): `#items` (in `#tabbar`, the only bar over the page: files left, buttons right, make.js fills `#mkTools`) or Ctrl+Tab goes between them, and `c.on` is the one shown. `#docPane` is a grid; `#makeMain` lies over `#docBody`.
+- **One file on screen at a time** (Ray tried side by side and did not want it): `#items` (in `#tabbar`, the only bar over the page: with the buttons, `#fileBtns`, right after the open file's name; make.js fills `#mkTools`) or Ctrl+Tab goes between them, and `c.on` is the one shown. `#docPane` is a grid; `#makeMain` lies over `#docBody`.
 - The Chat, Lines and Edit switch is icons only, with the name on hover.
 - **Add a file** (`addFile()` in app.js, `work.take()`): moves, never copies, the user's file into the work folder. On another drive it copies, then deletes; if the delete fails nothing is moved.
 - **Shortcuts** read `keyOf(e)` (ui.js), not `e.key`: with a Thai layout on, Ctrl+S has the key ห.
@@ -52,7 +52,7 @@ The layout is Claude desktop style (since 2027-01-01; older notes below describe
 - Settings, AI engines: the left column lists every engine and whether it is ready; the right one holds the keys.
 - Pictures in any chat (chat.js `addPics`): shrunk to 1568 px JPEG in the page, sent as `images`; only a small copy stays in the chat's log. Claude Code and the API engines get them as content blocks, OpenCode as `--file` (never run for real). After a restart an API chat remembers the words, not the pictures.
 - The pixel bird on the start page and in empty chats is `renderer/bird.js`. It hops when clicked and flaps while files are dragged in.
-- The document on the right (`#docPane`), one bar on top with the chat's files on the left and Export on the right (a white one is in the page bar); the sidebar's Notebook files list switches and closes files too. On Windows there is no title bar: `--win` in `style.css` keeps room for the window buttons.
+- The document on the right (`#docPane`), one bar on top with the chat's files and, next to the open one, Present and Export (a white one is in the page bar); the sidebar's Notebook files list switches and closes files too. On Windows there is no title bar: `--win` in `style.css` keeps room for the window buttons.
 - The look follows the "UI repository" article on c0der.vercel.app. Nothing in the app is bold; `make.css` is the user's own slides and keeps bold.
 
 ## Tutor and chat-first pages (2027-01-01, after v1.1.0, no version bump)

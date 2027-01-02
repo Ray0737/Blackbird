@@ -167,7 +167,7 @@ dialog.pop .err{margin:0 0 12px}
 /* room at the right for Export and for the three window buttons Windows draws over the page */
 :root{--win:calc(100vw - env(titlebar-area-width,100vw) - env(titlebar-area-x,0px))}
 /* the files of the chat, when there are more than one: plain words, the one on screen bright */
-#items{display:flex;align-items:center;gap:2px;flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}#mkTools{display:flex;align-items:center;gap:4px;flex:none}
+#items{display:flex;align-items:center;gap:2px;flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}:is(#fileBtns,#mkTools){display:flex;align-items:center;gap:2px;flex:none}#mkTools:empty{display:none}
 .item{display:flex;align-items:center;gap:7px;flex:0 1 auto;min-width:72px;max-width:240px;height:28px;padding:0 9px;border:0;border-radius:7px;background:none;color:var(--dim);font:inherit;font-size:12px;cursor:pointer}.item:hover{background:var(--hover)}.item.on{color:var(--fg)}.item .i{flex:none;width:14px;height:14px}.item span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tab.gone{color:var(--mute)}
 #tabbar{display:flex;align-items:center;gap:4px;height:var(--top);padding:0 calc(var(--win) + 8px) 0 8px;border-bottom:1px solid var(--line);min-width:0}
