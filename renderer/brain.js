@@ -4,11 +4,11 @@
 import { ask, icon, menu, toast } from './ui.js';
 import { createContextPage, handFields, row } from './context.js';
 import { lessonHTML } from './lesson.js';
-import { checkLinks, checkTopics, infoOf, makeLesson, nextOf, placeOf, places, readLesson, relOf, reviewOf, score, setKnown, startOver, stateOf, STATES, tally, tree, under } from './brain-rules.js';
+import { checkLinks, checkTopics, infoOf, makeLesson, placeOf, places, readLesson, relOf, score, setKnown, startOver, stateOf, STATES, tally, tree, under } from './brain-rules.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const why = e => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), bad = e => toast(why(e), true);
-const FILES = 'f11e' + '0'.repeat(28), LAST = 'bb-brain', FOLD = 'bb-brain-fold', COLORS = ['#f9e2af', '#8fb8e0', '#7cc8a4', '#e0a58f', '#c3a6e0', '#8fd0d0'], lang = () => document.documentElement.lang === 'th' ? 'th' : 'en';
+const FILES = 'f11e' + '0'.repeat(28), FOLD = 'bb-brain-fold', COLORS = ['#f9e2af', '#8fb8e0', '#7cc8a4', '#e0a58f', '#c3a6e0', '#8fd0d0'], lang = () => document.documentElement.lang === 'th' ? 'th' : 'en';
 const day = at => new Date(at).toLocaleDateString(lang() === 'th' ? 'th-TH' : 'en-GB', { day: 'numeric', month: 'short' });
 const dot = s => `<i class="bdot ${s}" title="${STATES[s]}"></i>`;
 // what is sent to the tutor for you, in the language of the module
@@ -29,7 +29,6 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   const FILE = new Set(['pdf', 'design', 'file']), files = () => ctx.list.filter(x => FILE.has(x.kind)), fid = x => x.key.slice(0, 32);
   const fileMod = () => ({ id: FILES, name: 'Files', lang: lang(), topics: files().map(x => ({ id: fid(x), title: x.name || 'No name', about: '', part: '', up: '', runs: [], again: [], seen: 1, known: null, due: null, x })) });
   const now = () => Date.now(), modOf = id => id === FILES ? fileMod() : mods?.find(m => m.id === id) ?? null, here = () => modOf(at.m), topic = () => here()?.topics.find(t => t.id === at.t) ?? null;
-  const last = () => { try { return JSON.parse(localStorage.getItem(LAST)); } catch { return null; } };
   const askOf = m => ASKS[m.lang] ?? ASKS.en;
 
   main.innerHTML = '<div class="mbar bbar"></div><div class="cal brain"><header class="bhd"><h1></h1><div class="btabs" role="tablist"></div></header><div class="bpage"></div><section class="kx" hidden></section></div>';
@@ -49,11 +48,10 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   async function home() { await saveNote(); const { m, t } = at; at = { m, t, chat: false, page: false }; await load(); paint(true); }
   async function chatOn(b, files) { const id = chats.newest(b); if (id && await chats.pick(id)) return; const c = chats.now; if (c && !c.log.length && c.brain?.m === b.m && c.brain?.t === b.t) return; await chats.fresh(files, null, b); }
   const filesOf = (m, t) => m.id === FILES ? [t?.x].filter(x => x && x.kind !== 'file').map(x => ({ kind: x.kind, key: x.key, name: x.name })) : m.src ? [{ kind: 'pdf', key: m.src.key, name: m.src.name }] : [];
-  const keepLast = () => localStorage.setItem(LAST, JSON.stringify({ m: at.m, t: at.t }));
   async function go(id, tid, chat, page) { // -> the topic (or true for a module), or null when it is gone
     await saveNote(); if (!modOf(id)) await load(); const m = modOf(id), t = tid ? m?.topics.find(t => t.id === tid) : null; if (!m || tid && !t) { await home(); return null; }
     tab = 'map'; if (tid && id !== FILES) { text = await bb.brainRead(id, tid).catch(e => { bad(e); return { lesson: '', notes: '', rel: '' }; }); noteBox.value = text.notes; noteSaid.textContent = ''; }
-    at = { m: id, t: tid ?? null, chat, page }; keepLast(); await chatOn({ m: id, t: tid ?? null }, filesOf(m, t)); return t ?? true;
+    at = { m: id, t: tid ?? null, chat, page }; await chatOn({ m: id, t: tid ?? null }, filesOf(m, t)); return t ?? true;
   }
   async function talk(id, tid) { const t = await go(id, tid, true, false); if (!t) return; if (tid && !t.seen) await mark(id, { ...t, seen: now() }); paint(); reveal(); }
   async function openTopic(id, tid) { const t = await go(id, tid, true, true); if (!t) return; if (!t.seen) await mark(id, { ...t, seen: now() }); paint(true); }
@@ -161,9 +159,9 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
         <div class="bmf"><p>${place ? 'Nothing is saved until you press this.' : 'Choose a folder at the top first.'}</p><button class="btn primary"${place ? '' : ' disabled'}>Create my Brain</button></div>`)}</form>`;
   function mapHTML() {
     if (!place?.ok) return startHTML();
-    const due = reviewOf(mods, now())[0], next = due ?? nextOf(mods, last(), now()), all = mods.map(m => tally(m, now())), sum = k => all.reduce((n, x) => n + x[k], 0), L = linking && ctx.list.find(x => x.key === linking);
-    return `<div class="btop">${L ? `<div class="blinking"><p><span>Click every topic this file is about:</span> <b class="pt">${esc(L.name)}</b></p><button type="button" class="btn primary" data-b="linked">Done</button></div>` : `<form class="badd"><label for="btitle">What do you want to know?</label><div class="row"><input class="bfill" id="btitle" maxlength="80" placeholder="e.g. Physics M.5, Python, Linear algebra" autocomplete="off" spellcheck="false"><button class="btn primary">Add to the map</button><button type="button" class="btn" data-b="pdf">${icon('page')}From a PDF</button><button type="button" class="btn" data-b="addfiles">${icon('plus')}Add files</button></div></form>`}</div>
-      <div class="bstats">${Object.entries(STATES).map(([k, n]) => `<span><i class="bdot ${k}"></i><b>${sum(k)}</b> <span>${n}</span></span>`).join('')}<span class="grow"></span>${next ? `<button type="button" class="btn" data-b="at" data-m="${next.m.id}" data-t="${esc(next.t.id)}">${due ? 'Review' : next.t.seen ? 'Continue learning' : 'Start learning'}${icon('arrow')}</button>` : ''}</div>
+    const all = mods.map(m => tally(m, now())), sum = k => all.reduce((n, x) => n + x[k], 0), L = linking && ctx.list.find(x => x.key === linking);
+    return `<div class="btop">${L ? `<div class="blinking"><p><span>Click every topic this file is about:</span> <b class="pt">${esc(L.name)}</b></p><button type="button" class="btn primary" data-b="linked">Done</button></div>` : `<form class="badd"><label for="btitle">What do you want to know?</label><div class="row"><input class="bfill" id="btitle" maxlength="80" placeholder="e.g. Physics M.5, Python, Linear algebra" autocomplete="off" spellcheck="false"><button type="button" class="btn" data-b="pdf">${icon('page')}From a PDF</button><button type="button" class="btn" data-b="addfiles">${icon('plus')}Add files</button><button class="btn primary">Add to the map</button></div></form>`}</div>
+      <div class="bstats">${Object.entries(STATES).map(([k, n]) => `<span><i class="bdot ${k}"></i><b>${sum(k)}</b> <span>${n}</span></span>`).join('')}</div>
       <div class="bmap${L ? ' linking' : ''}"><div class="bpath"><svg class="blinks" aria-hidden="true"></svg><svg class="btree" aria-hidden="true"></svg><svg class="blinks over" aria-hidden="true"></svg>${filesHTML()}${mods.map(colHTML).join('') || '<p class="bempty">Type a title above. It goes here, and you click it to talk with the AI or explore more.</p>'}</div></div>
       <p class="bsub bsaved"><span>Saved in</span> <span class="pt">${esc(place.name)}/brain</span> <button type="button" class="link" data-b="folder">Change folder</button></p>`;
   }

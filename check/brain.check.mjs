@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createWork } from '../src/work.js';
 import { createBrain } from '../src/brain.js';
 import { createContext, fileKey, nowPage, readHandoff, writeHandoff } from '../src/context.js';
-import { checkLinks, checkPlaces, placeOf, places, relOf, setKnown, tree, under, readModule, checkTopics, makeLesson, nextOf, readLesson, readTopic, reviewOf, score, startOver, stateOf } from '../renderer/brain-rules.js';
+import { checkLinks, checkPlaces, placeOf, places, relOf, setKnown, tree, under, readModule, checkTopics, makeLesson, readLesson, readTopic, reviewOf, score, startOver, stateOf } from '../renderer/brain-rules.js';
 import { lessonHTML } from '../renderer/lesson.js';
 import { md } from '../renderer/md.js';
 
@@ -23,7 +23,7 @@ const part = quiz(t0, 4, 5, T, ['Why?']); assert.deepStrictEqual([stateOf(part, 
 assert.strictEqual(quiz(k, 5, 5, T + 1).step, 0, 'again the same day does not push it away'); assert.strictEqual(quiz(k, 5, 5, k.due).due, k.due + 7 * DAY);
 const lost = quiz(k, 1, 5, k.due, ['g?']); assert.deepStrictEqual([stateOf(lost, k.due), lost.known, lost.due], ['exploring', null, k.due]); assert.strictEqual(stateOf(startOver(lost), T), 'new');
 const M = { id: 'a'.repeat(32), topics: [k, { ...t0, id: 't2', seen: T }, { ...t0, id: 't3' }] };
-assert.strictEqual(nextOf([M], { m: M.id, t: 't3' }, T).t.id, 't3'); assert.strictEqual(nextOf([M], { m: M.id, t: 't1' }, T).t.id, 't2'); assert.strictEqual(nextOf([], null, T), null); assert.deepStrictEqual(reviewOf([M], k.due).map(x => x.t.id), ['t1']);
+assert.deepStrictEqual(reviewOf([M], k.due).map(x => x.t.id), ['t1']);
 assert.deepStrictEqual(checkTopics([{ title: ' Waves ', about: 'x' }, 'waves', { title: 'Light', part: 'P' }], [{ title: 'LIGHT' }]), [{ title: 'Waves', about: 'x', part: '' }]); assert.throws(() => checkTopics([{}]), /topic 1/); assert.throws(() => checkTopics(['a'], [{ title: 'A' }]), /already/);
 
 // the map: topics grow out of topics, and never in a loop

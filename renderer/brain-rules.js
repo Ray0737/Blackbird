@@ -68,13 +68,6 @@ export function tree(m, up = '', deep = 0) { return m.topics.filter(t => t.up ==
 export const tally = (m, now) => { const n = { new: 0, exploring: 0, review: 0, known: 0 }; for (const t of m.topics) n[stateOf(t, now)]++; return n; };
 // what to study now: [{ m, t }], the longest overdue first
 export const reviewOf = (mods, now) => mods.flatMap(m => m.topics.filter(t => t.due && t.due <= now).map(t => ({ m, t }))).sort((a, b) => a.t.due - b.t.due);
-// where to go on: the topic open last unless it is Known by now, then one being explored, then the next new one, in the module used last
-export function nextOf(mods, last, now) {
-  const m = mods.find(m => m.id === last?.m), all = m ? [m, ...mods.filter(x => x !== m)] : mods, open = m?.topics.find(t => t.id === last.t);
-  if (open && stateOf(open, now) !== 'known') return { m, t: open };
-  for (const s of ['exploring', 'new']) for (const x of all) { const i = Math.max(0, x === m && open ? x.topics.indexOf(open) : 0), t = [...x.topics.slice(i), ...x.topics.slice(0, i)].find(t => stateOf(t, now) === s); if (t) return { m: x, t }; }
-  return null;
-}
 // which topics a file is about, in words, so its context file can be read anywhere: "Physics M.5 > Wave speed", or only the module
 export const relOf = (m, t) => t ? `${m.name} > ${t.title}` : m.name;
 export const places = mods => new Map(mods.flatMap(m => [[plain(relOf(m)), { m, t: null }], ...m.topics.map(t => [plain(relOf(m, t)), { m, t }])]));
