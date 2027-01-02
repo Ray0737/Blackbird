@@ -35,7 +35,7 @@ export function createExercises({ main, openSource, onDone = () => {} }) {
     function draw() {
       const right = ok.filter(Boolean).length;
       box.innerHTML = `<header class="xh"><div><h1 class="pt">${esc(set.title)}</h1><p>${done ? `<span class="xr">${right} of ${list.length} right</span>` : count(set)}</p></div><button type="button" class="btn ghost sq sm" data-p="close" title="Close" aria-label="Close">${icon('x')}</button></header>
-        <ol>${list.map((q, n) => `<li class="q" data-n="${n}"><span class="qn">${n + 1}</span><div><p class="pq pt" id="${id}t${n}">${esc(q.q)}</p>${q.choices ? `<div class="opts" role="radiogroup" aria-labelledby="${id}t${n}">${q.choices.map(choice(q, n)).join('')}</div>` : `<input class="sin${done ? ok[n] ? ' good' : ' bad' : ''}" autocomplete="off" spellcheck="false" maxlength="600" placeholder="${done ? '' : 'Your answer'}" aria-labelledby="${id}t${n}" value="${esc(given[n])}"${done ? ' disabled' : ''}>`}${note(q, n)}</div></li>`).join('')}</ol><div class="row pfoot">${foot()}</div>`;
+        <ol>${list.map((q, n) => `<li class="q" data-n="${n}"><span class="qn">Question ${n + 1}</span><p class="pq pt" id="${id}t${n}">${esc(q.q)}</p>${q.choices ? `<div class="opts" role="radiogroup" aria-labelledby="${id}t${n}">${q.choices.map(choice(q, n)).join('')}</div>` : `<input class="sin${done ? ok[n] ? ' good' : ' bad' : ''}" autocomplete="off" spellcheck="false" maxlength="600" placeholder="${done ? '' : 'Your answer'}" aria-labelledby="${id}t${n}" value="${esc(given[n])}"${done ? ' disabled' : ''}>`}${note(q, n)}</li>`).join('')}</ol><div class="row pfoot">${foot()}</div>`;
     }
     const answer = (n, v) => { given[n] = v; box.querySelector('.pfoot').innerHTML = foot(); };
     const go = n => { const q = qs()[n]; if (!q) return box.querySelector('[data-p="submit"]').focus(); (q.querySelector('.sin') ?? q.querySelector('input:checked') ?? q.querySelector('input')).focus({ preventScroll: true }); q.scrollIntoView({ block: 'nearest' }); };
@@ -131,7 +131,7 @@ export function createExercises({ main, openSource, onDone = () => {} }) {
       ${tab === 'quiz' ? '' : `<div class="exdue"><div><b>${top[0]}</b><p>${top[1]}</p></div>${top[2]}</div>`}<div class="exlist">${sec('To do', l.filter(todo))}${sec('Done', l.filter(s => !todo(s))) || (l.length || !sets.length ? '' : `<p class="exnone">${tab === 'quiz' ? 'No quizzes yet' : 'No flashcards yet'}</p>`)}</div>`;
   }
   const run = o => { // the player in place of the list, with the way back in the bar
-    playing = () => { playing = null; paint(); }; bar.innerHTML = `<button type="button" class="bcr">Exercises</button>${icon('next', 'bsep')}<b>${o.set ? name(o.set) : 'Review'}</b>`; bar.querySelector('button').onclick = playing;
+    playing = () => { playing = null; paint(); }; bar.innerHTML = `<button type="button" class="bcr">${o.set?.type === 'quiz' ? icon('prev') : ''}<span>Exercises</span></button>${o.set?.type === 'quiz' ? '' : `${icon('next', 'bsep')}<b>${o.set ? name(o.set) : 'Review'}</b>`}`; bar.querySelector('button').onclick = playing;
     const el = document.createElement('div'); box.replaceChildren(el); play(el, { ...o, close: playing });
   };
   box.addEventListener('click', async e => {
