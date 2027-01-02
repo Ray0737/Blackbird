@@ -2,7 +2,7 @@
 // You type a title and it is on the map; clicking it drops down what you can do: talk with the AI beside the map, or explore more, and new topics grow under it.
 // The marks (Unexplored, Exploring, Review, Known) are in brain-rules.js. Everything is files in the folder you chose first (src/brain.js, src/context.js).
 import { ask, icon, menu, toast } from './ui.js';
-import { createContextPage, handFields, line, row } from './context.js';
+import { createContextPage, handFields, row } from './context.js';
 import { lessonHTML } from './lesson.js';
 import { checkTopics, infoOf, makeLesson, nextOf, placeOf, places, readLesson, relOf, reviewOf, score, setKnown, startOver, stateOf, STATES, tally, tree, under } from './brain-rules.js';
 
@@ -126,13 +126,16 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   const infoRow = t => { const s = stateOf(t, now()), r = t.runs.at(-1); return [`<span>${STATES[s]}</span>`, r ? `<span>Last quiz ${r.right} of ${r.total}</span>` : '', s === 'known' && t.due ? `<span>Review on ${day(t.due)}</span>` : ''].filter(Boolean).join(''); };
 
   const busyAt = (m, t) => [...runs.values()].some(r => r.m === m && r.t === t);
-  const titles = () => [...new Set(first.title.split('\n').map(l => l.replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean))].slice(0, 10), firstNames = () => titles().join(', ') || 'Physics M.5';
+  const titles = () => [...new Set(first.title.split('\n').map(l => l.replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean))].slice(0, 10);
+  // what Create makes, as the folder will look: a folder for each title, which follows what you type
+  const made = (ic, name, what, deep = 0, own = true) => `<li${deep ? ' class="in"' : ''}>${icon(ic)}<span${own ? ' class="pt"' : ''}>${esc(name)}</span>${what ? `<small>${what}</small>` : ''}</li>`;
+  const madeTitles = () => titles().map(t => made('open', t, 'Its topics and your notes', 1)).join('') || made('open', 'Each title', 'Its topics and your notes', 1, false);
   // the first page: what goes where, before anything is written
   const startHTML = () => `<form class="bset">
       <div class="brow bwhere"><div class="fld"><h2>Folder</h2><p>${place ? `<span class="pt">${esc(place.path)}</span>` : 'No folder chosen'}</p></div><button type="button" class="btn" data-b="folder">${place ? 'Choose another folder' : 'Choose a folder'}</button></div>
       ${handFields({ working: first.working || ctx.handoff.working }, 1)}${row('Learn first', 'One title on each line.', `<textarea class="bfill" id="bfirst" data-s="title" rows="3" maxlength="800" placeholder="Physics M.5&#10;Python&#10;Linear algebra" spellcheck="false">${esc(first.title)}</textarea>`, 'bfirst')}
-      ${row('What it makes', 'These go in a new folder named brain, inside the folder above.', `<div class="kxl">${line('notes', '<span class="pt">HANDOFF.md</span>', '<small>What you are working on, what you decided and what comes next. Every AI reads it first, so you never explain twice.</small>')}${line('open', '<span class="pt">context</span>', '<small>A short page for each file you add: what it is, what is done and what is next. Any AI can carry on from there.</small>')}${line('open', `<span class="pt" data-titles>${esc(firstNames())}</span>`, '<small>A folder for each title, with its topics, the lessons you ask for and your own notes.</small>')}</div>`)}
-      <div class="brow"><button class="btn primary bstart"${place ? '' : ' disabled'}>${place ? 'Make these files and open my map' : 'Choose a folder first'}</button><p class="bhint">${place ? 'Your titles go on the map. Click one to talk with the AI or explore more. Nothing is written before you press this, and you can change it all later.' : 'Your files need a place to go. Pick one at the top of this page.'}</p></div></form>`;
+      ${row('What it makes', 'Everything stays in one folder on your computer.', `<div class="bmake"><ul>${made('open', 'brain', '')}${made('notes', 'HANDOFF.md', 'What you are doing, for every AI to read', 1)}${made('open', 'context', 'A page on each file you add', 1)}</ul><ul data-titles>${madeTitles()}</ul>
+        <div class="bmf"><p>${place ? 'Nothing is saved until you press this.' : 'Choose a folder at the top first.'}</p><button class="btn primary"${place ? '' : ' disabled'}>Create my Brain</button></div></div>`)}</form>`;
   function mapHTML() {
     if (!place?.ok) return startHTML();
     const due = reviewOf(mods, now())[0], next = due ?? nextOf(mods, last(), now()), all = mods.map(m => tally(m, now())), sum = k => all.reduce((n, x) => n + x[k], 0), L = linking && ctx.list.find(x => x.key === linking);
@@ -247,7 +250,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   const click = e => { const b = e.target.closest('[data-b]'); if (b) act(b); };
   bar.addEventListener('click', click); hd.addEventListener('click', click); side.addEventListener('click', click); side.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tab')) { e.preventDefault(); act(e.target); } });
   page.addEventListener('click', e => { const a = e.target.closest('.lesson a'); if (a) { e.preventDefault(); return bb.openLink(a.getAttribute('href')).catch(bad); } click(e); });
-  page.addEventListener('input', e => { if (e.target.closest('.bset')) { first[e.target.dataset.s] = e.target.value; page.querySelector('[data-titles]').textContent = firstNames(); } });
+  page.addEventListener('input', e => { if (e.target.closest('.bset')) { first[e.target.dataset.s] = e.target.value; page.querySelector('[data-titles]').innerHTML = madeTitles(); } });
   page.addEventListener('submit', async e => {
     e.preventDefault(); if (e.target.matches('.bset')) { const { working } = first, l = titles(); try { await bb.brainUse(); if (working.trim()) await bb.setHandoff({ working }); } catch (e) { return bad(e); } first = { working: '', title: '' }; await load(); for (const name of l.slice(1)) if (!mods.some(m => m.name.toLowerCase() === name.toLowerCase())) await bb.brainNew({ name, src: null, lang: lang(), topics: [] }).catch(bad); if (l.length > 1) await load(); paint(true); return l.length ? begin(l[0]) : page.querySelector('.badd input')?.focus(); }
     const i = e.target.querySelector('input'), v = i.value.trim(); if (!v) return i.focus(); i.value = ''; begin(v);

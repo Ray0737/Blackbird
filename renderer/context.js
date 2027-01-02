@@ -12,7 +12,7 @@ export const handFields = (h, only = PARTS.length) => PARTS.slice(0, only).map((
 const gist = t => { const l = t.split('\n').map(x => x.replace(/^[\s#*-]+/, '').trim()).filter(Boolean); return l.find(x => /^(next|ต่อไป|ถัดไป)/i.test(x)) ?? l[0] ?? ''; }; // where it was left, if it says so
 
 // full width lines: an icon, a name, and under it what it means. go = where a click leads
-export const line = (ic, name, body, go = '') => `<${go ? `button type="button" data-go="${go}"` : 'div'} class="bline">${icon(ic)}<div>${name}${body}</div>${go ? icon('next', 'bgo') : ''}</${go ? 'button' : 'div'}>`;
+const line = (ic, name, body, go = '') => `<${go ? `button type="button" data-go="${go}"` : 'div'} class="bline">${icon(ic)}<div>${name}${body}</div>${go ? icon('next', 'bgo') : ''}</${go ? 'button' : 'div'}>`;
 // what the app knows, "Calendar: nothing planned" -> its icon, its name, each thing it says, and the page where you change it
 const NOW = { Calendar: ['cal', 'cal', 'Your plans, so the AI knows what is due.'], Exercises: ['exam', 'ex', 'Your quizzes and flashcards, so it knows what to practise.'], Map: ['brain', 'map', 'How far you are, so it does not repeat what you know.'] };
 const nowRow = l => {
