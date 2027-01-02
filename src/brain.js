@@ -8,7 +8,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { fileName } from './work.js';
-import { ID, readLesson, readModule, readTopic, under } from '../renderer/brain-rules.js';
+import { editModule, ID, readLesson, readModule, readTopic, renamed, under } from '../renderer/brain-rules.js';
 
 const TOP = 'brain', META = 'module.json', NOTES = '.notes.md', MAX = 400e3; // characters in one lesson or note
 const hash = (s, n) => createHash('sha256').update(s).digest('hex').slice(0, n), isLesson = n => /\.md$/i.test(n) && !n.toLowerCase().endsWith(NOTES) && !n.startsWith('.');
@@ -69,6 +69,12 @@ export function createBrain(work, file) {
     },
     // -> the ids of the new topics; up = the topic they grow out of
     add(id, topics, up = '') { const m = find(id), had = m.topics.length; if (up) topicOf(m, up); if (!Array.isArray(topics) || m.topics.length + topics.length > 300) throw new Error('That is too many topics for one module'); adding(m, topics, up); save(m); return m.topics.slice(had).map(t => t.id); },
+    // names and places (editModule); folders and files keep their names. Branches from other subjects follow. -> moved
+    edit(id, x) {
+      const { m, moved } = editModule(find(id), x, list().filter(o => o.id !== id).map(o => o.name)); save(m);
+      if (moved.length) for (const o of list()) { const l = o.topics.map(t => renamed(t.links.map(l => l.to), moved)); if (o.topics.some((t, i) => t.links.some((k, j) => k.to !== l[i][j]))) save({ ...o, topics: o.topics.map((t, i) => ({ ...t, links: t.links.map((k, j) => ({ ...k, to: l[i][j] })) })) }); }
+      return moved;
+    },
     // how far you are in a topic; its file and name stay
     mark(id, t) { const m = find(id), i = m.topics.indexOf(topicOf(m, t?.id)), { seen, known, due, step, runs, again } = t; m.topics[i] = { ...readTopic({ ...m.topics[i], seen, known, due, step, runs, again }), file: m.topics[i].file }; save(m); },
     // the topics of other subjects it goes with
@@ -79,6 +85,8 @@ export function createBrain(work, file) {
       const m = find(id), t = topicOf(m, tid); if (typeof text !== 'string' || text.length > MAX) throw new Error('Those notes are too long'); if (!t.file) throw new Error('That topic has no file');
       const rel = `${TOP}/${m.dir}/${notesFile(t.file)}`; if (text.trim()) return put(rel, text); const p = work.pathOf(rel); if (existsSync(p)) unlinkSync(p);
     },
+    // topics from the recycle bin, in their old places; their files are back already
+    putBack(id, topics) { const m = find(id); for (const x of topics) { const t = readTopic(x), i = m.topics.findIndex(y => y.id === x?.id || y.file && y.file === x?.file); if (!t) continue; if (i >= 0) m.topics.splice(i, 1); m.topics.push({ ...t, up: m.topics.some(y => y.id === t.up) ? t.up : '' }); } save(m); },
     // takes a topic with everything under it, or the whole module without tid, off the list; -> the files that are left, for the recycle bin
     drop(id, tid) {
       const m = find(id); if (!tid) { dirs.delete(id); return [work.pathOf(`${TOP}/${m.dir}`)]; }

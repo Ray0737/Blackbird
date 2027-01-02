@@ -66,6 +66,23 @@ export const under = (m, id) => { const all = new Set([id]); for (const t of m.t
 export function tree(m, up = '', deep = 0) { return m.topics.filter(t => t.up === up).flatMap(t => { const kids = tree(m, t.id, deep + 1); return [{ t, deep, kids: kids.length }, ...kids]; }); }
 
 export const tally = (m, now) => { const n = { new: 0, exploring: 0, review: 0, known: 0 }; for (const t of m.topics) n[stateOf(t, now)]++; return n; };
+// a module renamed, its topics renamed, moved under another one (up) or into another part: { name, topics: [{ id, title, part, up }] }, only what changes.
+// taken = the names of the other modules. -> { m, moved: [[what it was called, what it is called now]] }, for what points at it in words
+export function editModule(old, { name, topics = [] }, taken = []) {
+  const m = { ...old, topics: old.topics.map(t => ({ ...t })) }, clean = (v, n) => words(v, n).replaceAll(' > ', ' ');
+  if (name !== undefined) { m.name = clean(name, 80); if (!m.name) throw new Error('A module needs a name'); if (taken.some(n => plain(n) === plain(m.name))) throw new Error(`There is another module called ${m.name}`); }
+  for (const x of topics) {
+    const t = m.topics.find(t => t.id === x.id); if (!t) throw new Error('That topic is not in the module any more');
+    if (x.title !== undefined) { t.title = clean(x.title, 120); if (!t.title) throw new Error('A topic needs a title'); }
+    if (x.up !== undefined) { if (x.up && (!m.topics.some(y => y.id === x.up) || x.up === t.id || under(m, t.id).some(y => y.id === x.up))) throw new Error(`${t.title} cannot go under itself or a topic below it`); t.up = x.up; }
+    if (x.part !== undefined) t.part = words(x.part, 80); if (t.up) t.part = '';
+    m.topics = tree(m).map(x => x.t); // the one above always comes first
+  }
+  for (const x of topics) { const t = m.topics.find(t => t.id === x.id); if (x.title !== undefined && m.topics.some(y => y !== t && plain(y.title) === plain(t.title))) throw new Error(`The module has another topic called ${t.title}`); }
+  return { m, moved: [[relOf(old), relOf(m)], ...old.topics.map(t => [relOf(old, t), relOf(m, m.topics.find(y => y.id === t.id))])].filter(([a, b]) => a !== b) };
+}
+// those names, in a list of places
+export const renamed = (list, moved) => { const to = new Map(moved.map(([a, b]) => [plain(a), b])); return list.map(s => to.get(plain(s)) ?? s); };
 // what to study now: [{ m, t }], the longest overdue first
 export const reviewOf = (mods, now) => mods.flatMap(m => m.topics.filter(t => t.due && t.due <= now).map(t => ({ m, t }))).sort((a, b) => a.t.due - b.t.due);
 // which topics a file is about, in words, so its context file can be read anywhere: "Physics M.5 > Wave speed", or only the module

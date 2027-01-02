@@ -18,7 +18,7 @@ addEventListener('click', e => {
 
 const escT = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 let openMenu = null;
-const closeMenu = () => { if (openMenu) { openMenu.menu.remove(); openMenu.btn.setAttribute('aria-expanded', 'false'); openMenu = null; } };
+export const closeMenu = () => { if (openMenu) { openMenu.menu.remove(); openMenu.btn.setAttribute('aria-expanded', 'false'); openMenu = null; } };
 addEventListener('pointerdown', e => { if (openMenu && !openMenu.menu.contains(e.target) && !openMenu.btn.contains(e.target)) closeMenu(); }, true);
 addEventListener('resize', closeMenu);
 addEventListener('blur', closeMenu);
@@ -82,20 +82,30 @@ export function dropdown(sel, ico) {
     closeMenu();
     const menu = document.createElement('div');
     menu.className = 'ddmenu'; menu.setAttribute('role', 'listbox');
-    menu.innerHTML = [...sel.options].filter(o => !o.hidden).map(o => `<button type="button" role="option" data-v="${escT(o.value)}" aria-selected="${o.selected}" class="${o.selected ? 'on' : ''}">${icon('check', 'tick')}<span>${escT(o.textContent)}</span></button>`).join('');
+    // options with data-group come in two steps: first the groups (data-group over data-from), then that group's own (data-name over data-about)
+    const list = [...sel.options].filter(o => !o.hidden), groups = [...new Map(list.filter(o => o.dataset.group).map(o => [o.dataset.group, o.dataset.from]))], mine = sel.selectedOptions[0]?.dataset.group;
+    const row = (attr, on, name, about, go = '') => `<button type="button" role="option" ${attr} aria-selected="${on}" class="${on ? 'on' : ''}">${icon('check', 'tick')}<span>${escT(name)}</span>${about ? `<small>${escT(about)}</small>` : ''}${go}</button>`;
+    menu.classList.toggle('two', !!groups.length);
+    function show(g, from) { // g = the group to look into, null = the groups; from = the group just left
+      menu.innerHTML = groups.length && g === null ? groups.map(([n, about]) => row(`data-g="${escT(n)}"`, n === mine, n, about, icon('next', 'go'))).join('')
+        : (g ? `<button type="button" class="ddb" data-back aria-label="Back">${icon('prev')}<span>${escT(g)}</span></button>` : '') + list.filter(o => !g || o.dataset.group === g).map(o => row(`data-v="${escT(o.value)}"`, o.selected, o.dataset.name || o.textContent, o.dataset.about)).join('');
+      const r = btn.getBoundingClientRect(); menu.style.maxHeight = `min(60vh, ${Math.max(r.top, innerHeight - r.bottom) - 16}px)`; const h = menu.offsetHeight; // never longer than the room it has
+      menu.style.minWidth = r.width + 'px';
+      menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + 'px';
+      menu.style.top = (r.bottom + h + 16 > innerHeight ? r.top - h - 8 : r.bottom + 8) + 'px'; // flip up near the bottom edge
+      ([...menu.children].find(b => from && b.dataset.g === from) || menu.querySelector('.on') || menu.querySelector('[data-v],[data-g]'))?.focus(); menu.dataset.in = g ?? '';
+    }
+    const back = () => show(null, menu.dataset.in);
     (btn.closest('dialog[open]') || document.body).append(menu); // inside a modal popup, or it sits under it
-    const r = btn.getBoundingClientRect(), h = menu.offsetHeight;
-    menu.style.minWidth = r.width + 'px';
-    menu.style.left = Math.min(r.left, innerWidth - menu.offsetWidth - 4) + 'px';
-    menu.style.top = (r.bottom + h + 4 > innerHeight ? r.top - h - 2 : r.bottom + 2) + 'px'; // flip up near the bottom edge
-    menu.onclick = e => { const o = e.target.closest('[data-v]'); if (o) pick(o.dataset.v); };
+    menu.onclick = e => { const o = e.target.closest('button'); if (!o) return; if ('back' in o.dataset) back(); else if ('g' in o.dataset) show(o.dataset.g); else pick(o.dataset.v); };
     menu.onkeydown = e => {
-      const items = [...menu.children], i = items.indexOf(document.activeElement);
+      const items = [...menu.children], at = document.activeElement, i = items.indexOf(at);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
+      else if (e.key === 'ArrowRight' && at.dataset.g) { e.preventDefault(); show(at.dataset.g); }
+      else if ((e.key === 'ArrowLeft' || e.key === 'Backspace') && menu.dataset.in) { e.preventDefault(); back(); }
       else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeMenu(); btn.focus(); }
     };
-    openMenu = { menu, btn }; btn.setAttribute('aria-expanded', 'true');
-    (menu.querySelector('.on') || menu.firstChild).focus();
+    openMenu = { menu, btn }; btn.setAttribute('aria-expanded', 'true'); show(null);
   }
   btn.onclick = open;
   btn.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); } };
@@ -114,7 +124,7 @@ export function popup(btn, label) {
   const place = () => {
     const r = btn.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
     el.style.left = Math.max(4, Math.min(r.right - w, innerWidth - w - 4)) + 'px';
-    el.style.top = Math.max(4, r.bottom + 4 + h > innerHeight - 4 ? r.top - h - 4 : r.bottom + 4) + 'px';
+    el.style.top = Math.max(4, r.bottom + 8 + h > innerHeight - 8 ? r.top - h - 8 : r.bottom + 8) + 'px';
   };
   return { el, place, close };
 }
@@ -124,10 +134,10 @@ export function menu(btn, items, pick) {
   if (openMenu?.btn === btn) return closeMenu();
   closeMenu();
   const m = document.createElement('div'); m.className = 'ddmenu'; m.setAttribute('role', 'menu');
-  m.innerHTML = items.map(o => `<button type="button" role="menuitem" data-v="${o.v}">${icon(o.icon)}<span>${o.name}</span></button>`).join('');
+  m.innerHTML = items.map(o => `<button type="button" role="menuitem" data-v="${o.v}">${o.icon ? icon(o.icon) : ''}<span>${o.name}</span></button>`).join('');
   document.body.append(m);
   const r = btn.getBoundingClientRect(); m.style.minWidth = r.width + 'px';
-  m.style.left = Math.max(4, Math.min(r.left, innerWidth - m.offsetWidth - 10)) + 'px'; m.style.top = (r.bottom + 4 + m.offsetHeight > innerHeight ? r.top - m.offsetHeight - 4 : r.bottom + 4) + 'px';
+  m.style.left = Math.max(4, Math.min(r.left, innerWidth - m.offsetWidth - 10)) + 'px'; m.style.top = (r.bottom + 8 + m.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - m.offsetHeight - 8) : r.bottom + 8) + 'px';
   m.onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { closeMenu(); pick(v); } };
   m.onkeydown = e => {
     const all = [...m.children], i = all.indexOf(document.activeElement);
@@ -137,14 +147,54 @@ export function menu(btn, items, pick) {
   openMenu = { menu: m, btn }; btn.setAttribute('aria-expanded', 'true'); m.firstChild.focus();
 }
 
-// a popup question: ask({ title, text, ok, cancel, danger }) -> Promise<boolean>
-export function ask({ title, text = '', ok = 'OK', cancel = 'Cancel', danger = false }) {
+// choose several rows of a list, then do one thing to all of them. root = the page's scrolling box; a row has data-sel = its id; the page draws SELECT where its button goes.
+// acts = [[label, run(ids, button), danger]]. The bar with them goes under the page. Only rows you can see are ever chosen. Returns off()
+// Keys: Ctrl+click starts it and adds one, Shift+click takes the range from the last one (either way), Up and Down move, with Shift they choose too; Ctrl+A all, Delete or X the red action, Ctrl+S or Esc ends it
+export const SELECT = '<button type="button" class="btn selb" data-select>Select</button>';
+export function selecting(root, acts, after = root) { // after = what the bar goes under
+  const set = new Set(), bar = document.createElement('div'); let on = false, from = null; bar.className = 'selbar'; bar.hidden = true; after.after(bar);
+  const rows = () => [...root.querySelectorAll('[data-sel]')].filter(r => r.checkVisibility());
+  bar.innerHTML = `<p aria-live="polite"><span></span> <span>selected</span></p><button type="button" class="link" data-s="all">Select all</button><span class="grow"></span>${acts.map(([name, , danger], i) => `<button type="button" class="btn${danger ? ' danger' : ''}" data-s="${i}">${name}</button>`).join('')}<button type="button" class="btn primary" data-s="off">Done</button>`;
+  function paint() {
+    if (!on) return; const l = rows(), ids = new Set(l.map(r => r.dataset.sel)); for (const id of set) if (!ids.has(id)) set.delete(id);
+    for (const r of l) { const v = set.has(r.dataset.sel); r.classList.toggle('sel', v); (r.matches('button') ? r : r.querySelector('button'))?.setAttribute('aria-pressed', v); }
+    bar.querySelector('p span').textContent = set.size; for (const b of bar.querySelectorAll('[data-s]')) if (b.dataset.s in acts) b.disabled = !set.size;
+  }
+  function turn(v) { if (v === on) return; on = v; from = null; set.clear(); root.classList.toggle('picking', v); bar.hidden = !v; if (v) paint(); else for (const r of root.querySelectorAll('[data-sel]')) { r.classList.remove('sel'); (r.matches('button') ? r : r.querySelector('button'))?.removeAttribute('aria-pressed'); } }
+  const can = () => !!root.querySelector('[data-select]'); // the page offers it now
+  function range(r, add) { const l = rows(), a = Math.max(0, l.findIndex(x => x.dataset.sel === from)), b = l.indexOf(r); from = l[a].dataset.sel; if (!add) set.clear(); for (const x of l.slice(Math.min(a, b), Math.max(a, b) + 1)) set.add(x.dataset.sel); paint(); }
+  function all() { const l = rows(), full = l.every(r => set.has(r.dataset.sel)); set.clear(); if (!full) l.forEach(r => set.add(r.dataset.sel)); paint(); }
+  root.addEventListener('click', e => {
+    if (e.target.closest('[data-select]')) { e.stopPropagation(); return turn(true); } const r = e.target.closest('[data-sel]'), many = e.ctrlKey || e.metaKey || e.shiftKey; if (!r || !on && !(many && can())) return;
+    e.preventDefault(); e.stopPropagation(); turn(true); if (e.shiftKey) return range(r, e.ctrlKey || e.metaKey); from = r.dataset.sel; if (!set.delete(from)) set.add(from); paint();
+  }, true);
+  root.addEventListener('toggle', paint, true); new MutationObserver(paint).observe(root, { childList: true, subtree: true });
+  bar.onclick = async e => { const b = e.target.closest('[data-s]'), s = b?.dataset.s; if (!b) return; if (s === 'off') return turn(false); if (s === 'all') return all(); await acts[s][1]([...set], b); paint(); };
+  addEventListener('keydown', e => {
+    if (openMenu || e.altKey || !root.checkVisibility() || document.querySelector('dialog[open]')) return; const k = keyOf(e), mod = e.ctrlKey || e.metaKey, typing = e.target.closest?.('input:not([type=checkbox]),textarea,select'), did = () => { e.preventDefault(); e.stopPropagation(); };
+    if (on && (k === 'escape' || mod && k === 's')) return did(), turn(false); if (typing) return;
+    if (mod && k === 'a' && (on || can() && rows().length)) { did(); turn(true); if (rows().some(r => !set.has(r.dataset.sel))) all(); return; }
+    if (!on || mod) return;
+    if (['delete', 'backspace', 'x'].includes(k)) return did(), bar.querySelector('.danger:not(:disabled)')?.click();
+    if (k !== 'arrowdown' && k !== 'arrowup') return; did();
+    const l = rows(), focus = l.findIndex(r => r.contains(document.activeElement)), at = focus >= 0 ? focus : l.findIndex(r => r.dataset.sel === from), r = l[Math.min(l.length - 1, Math.max(0, at + (k === 'arrowdown' ? 1 : -1)))]; if (!r) return;
+    if (from === null && at >= 0) from = l[at].dataset.sel; (r.matches('button') ? r : r.querySelector('button')).focus(); if (e.shiftKey) range(r); else from = r.dataset.sel;
+  }, true);
+  return () => turn(false);
+}
+// Ctrl+S saves the popup you are in: a plan, a topic, a line
+addEventListener('keydown', e => { const d = (e.ctrlKey || e.metaKey) && keyOf(e) === 's' && [...document.querySelectorAll('dialog[open]')].at(-1); if (!d) return; e.preventDefault(); e.stopPropagation(); if (d.matches('.planpop,#ed')) d.querySelector('.btn.primary:not(:disabled)')?.click(); }, true);
+// the question before several things are deleted: what = their kind, in words
+export const askMany = (n, what) => ask({ title: 'Delete what you selected', text: `<b>${n}</b> <span>${what}</span>`, ok: 'Delete', danger: true });
+
+// a popup question: ask({ title, text, ok, cancel, danger, wait }) -> Promise<boolean>; wait = no answer after this many ms is a no
+export function ask({ title, text = '', ok = 'OK', cancel = 'Cancel', danger = false, wait = 0 }) {
   const d = document.createElement('dialog');
   d.className = 'pop';
   d.innerHTML = `<form method="dialog"><div class="pophead"><span>${title}</span></div>
     <p>${text}</p><div class="row end"><button class="btn" value="">${cancel}</button><button class="btn ${danger ? 'danger solid' : 'primary'}" value="ok">${ok}</button></div></form>`;
-  document.body.append(d); d.showModal();
-  return new Promise(res => d.addEventListener('close', () => { res(d.returnValue === 'ok'); d.remove(); }, { once: true }));
+  document.body.append(d); d.showModal(); const late = wait && setTimeout(() => d.close(''), wait);
+  return new Promise(res => d.addEventListener('close', () => { clearTimeout(late); res(d.returnValue === 'ok'); d.remove(); }, { once: true }));
 }
 
 // the export popup, the same in Files and Make: the type, which pages, and where it goes.
@@ -180,8 +230,9 @@ export function treeHTML(work, opened, { on = null, del = true } = {}) {
 // fold or unfold a folder of the tree: folding one also folds the folders inside it
 export function toggleDir(opened, rel) { if (opened.has(rel)) { for (const d of [...opened]) if (d === rel || d.startsWith(rel + '/')) opened.delete(d); } else opened.add(rel); }
 // @path into a chat box at the cursor, so the AI reads that file; quoted when it has spaces
-export function mentionIn(t, rel) {
-  const s = (/\s/.test(rel) ? `@"${rel}"` : '@' + rel) + ' ', i = t.selectionStart ?? t.value.length, pre = t.value.slice(0, i), gap = pre && !/\s$/.test(pre) ? ' ' : '';
+export const mentionIn = (t, rel) => putIn(t, /\s/.test(rel) ? `@"${rel}"` : '@' + rel);
+export function putIn(t, what) {
+  const s = what + ' ', i = t.selectionStart ?? t.value.length, pre = t.value.slice(0, i), gap = pre && !/\s$/.test(pre) ? ' ' : '';
   t.value = pre + gap + s + t.value.slice(t.selectionEnd ?? i); t.focus(); t.selectionStart = t.selectionEnd = (pre + gap + s).length; t.dispatchEvent(new Event('input', { bubbles: true }));
 }
 

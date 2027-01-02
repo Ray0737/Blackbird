@@ -1,6 +1,6 @@
 {
   "name": "blackbird",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "license": "MIT",
   "description": "Chat with Claude to fill PDFs in your own handwriting",
   "type": "module",
@@ -11,6 +11,9 @@
     "e2e": "node check/e2e.mjs",
     "ui": "node check/ui.mjs",
     "ui:make": "node check/make-ui.mjs",
+    "ui:select": "node check/select-ui.mjs",
+    "ui:plus": "node check/plus-ui.mjs",
+    "ui:more": "node check/more-ui.mjs",
     "ui:study": "node check/study-ui.mjs",
     "ui:brain": "node check/brain-ui.mjs",
     "dist": "electron-builder --win nsis --publish never"
@@ -36,6 +39,7 @@
       "preload.cjs",
       "src/**",
       "renderer/**",
+      "!renderer/fonts/local/**",
       "cli/blackbird-cli.mjs",
       "package.json"
     ],

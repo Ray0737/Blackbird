@@ -64,7 +64,7 @@ export function createMaker({ main, panel, exportBtn, bar, talk, setPanel = () =
   // delete asks first, in the same popup as clearing the handwriting
   async function askDelete(d) {
     if (!d) return;
-    if (!await ask({ title: 'Delete this design', text: `<b>${esc(d.name)}</b> ${d.file ? 'goes to the recycle bin.' : 'will be deleted. This can\'t be undone.'}`, ok: 'Delete design', danger: true })) return;
+    if (!await ask({ title: 'Delete this design', text: `<b>${esc(d.name)}</b> <span>goes to the recycle bin.</span>`, ok: 'Delete design', danger: true })) return;
     const o = open.get(d.id); clearTimeout(saveT.get(d.id)); saveT.delete(d.id);
     if (o) { drop(o); open.delete(d.id); } if (cur?.id === d.id) cur = null;
     await bb.deleteDesign(d.id); onGone(d.id); await refresh(); paint();

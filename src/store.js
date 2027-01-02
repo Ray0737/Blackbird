@@ -67,6 +67,7 @@ export function createStore({ dataDir, downloads, cipher }) {
     // a PDF's lines; name and path find it again from a chat. The Calendar keeps its chats here too, under PLAN_KEY
     saveState: (key, state) => writeJson(docFile(key), { lines: state.lines, ...(key === PLAN_KEY ? { chats: Array.isArray(state.chats) ? state.chats : [], cid: state.cid ?? null } : keepChats(docFile(key))), ...(state.name ? { name: String(state.name).slice(0, 300) } : {}), ...(state.path ? { path: state.path } : {}) }),
     // ---- the chats
+    chatPath: id => chatFile(id),
     loadChat: id => { const c = readJson(chatFile(id), null); return c && { ...c, brain: brainOf(c.brain), files: filesOf(c.files), log: Array.isArray(c.log) ? c.log : [] }; },
     saveChat(id, { title, at, engine, sid, files, on, brain, log }) { const f = chatFile(id); if (!Array.isArray(log)) throw new Error('bad chat'); mkdirSync(chatDir, { recursive: true }); writeJson(f, { title: String(title || 'Chat').slice(0, 200), at: +at || Date.now(), engine: engine ?? 'claude', sid: sid ?? null, files: filesOf(files), on: on ?? null, ...(brainOf(brain) ? { brain: brainOf(brain) } : {}), log }); },
     // until 2027-01-02 a chat lived inside its PDF's or design's own file. Each one is copied to chats/ once, with that file linked;
@@ -84,9 +85,11 @@ export function createStore({ dataDir, downloads, cipher }) {
     keepChats,
     // every past chat, newest first: { id, title, at, files }, and the Calendar's, which stay in its own file: { plan: true, cid, title, at }
     // ponytail: reads every file each time History opens; fine for hundreds, upgrade = an index
-    history() {
-      const plans = (readJson(docFile(PLAN_KEY), {}).chats ?? []).filter(c => c?.cid && c.log?.length).map(c => ({ plan: true, cid: c.cid, title: String(c.title || 'Chat'), at: +c.at || 0, files: [] }));
-      return [...chatsNow().map(([id, c]) => ({ id, title: String(c.title || 'Chat'), at: +c.at || 0, files: filesOf(c.files), ...(brainOf(c.brain) ? { brain: brainOf(c.brain) } : {}) })), ...plans].sort((a, b) => b.at - a.at);
+    history() { return this.allChats().map(({ log, ...h }) => h); },
+    // the same with every word in them, for the search
+    allChats() {
+      const plans = (readJson(docFile(PLAN_KEY), {}).chats ?? []).filter(c => c?.cid && c.log?.length).map(c => ({ plan: true, cid: c.cid, title: String(c.title || 'Chat'), at: +c.at || 0, files: [], log: c.log }));
+      return [...chatsNow().map(([id, c]) => ({ id, title: String(c.title || 'Chat'), at: +c.at || 0, files: filesOf(c.files), log: c.log, ...(brainOf(c.brain) ? { brain: brainOf(c.brain) } : {}) })), ...plans].sort((a, b) => b.at - a.at);
     },
     docPath: key => pathOf(key, readJson(docFile(key), {})),
     // quizzes and flashcards (renderer/study.js)

@@ -1,7 +1,13 @@
 // A stand-in for the claude CLI in check/study-ui.mjs: it reads the message, calls Blackbird's real MCP server, and answers in
 // stream-json. What it does depends on a word in the message, so no model and no login are needed.
 import { appendFileSync } from 'node:fs';
-const arg = n => process.argv[process.argv.indexOf(n) + 1], { url, headers } = JSON.parse(arg('--mcp-config')).mcpServers.doc;
+const arg = n => process.argv[process.argv.indexOf(n) + 1];
+if (!process.argv.includes('--mcp-config')) { // marking written answers: no tools, and right only when it says chlorophyll
+  let s = ''; for await (const d of process.stdin) s += d; const l = JSON.parse(JSON.parse(s).message.content);
+  for (const o of [{ type: 'assistant', message: { content: [{ type: 'text', text: JSON.stringify(l.map(x => ({ n: x.n, right: /chlorophyll/i.test(x.answer), why: 'Name the pigment.' }))) }] } }, { type: 'result', subtype: 'success', is_error: false }]) process.stdout.write(JSON.stringify(o) + '\n');
+  process.exit();
+}
+const { url, headers } = JSON.parse(arg('--mcp-config')).mcpServers.doc;
 let inp = ''; for await (const d of process.stdin) inp += d;
 const c = JSON.parse(inp).message.content, text = typeof c === 'string' ? c : c.find(b => b.type === 'text').text, out = o => process.stdout.write(JSON.stringify(o) + '\n');
 if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, JSON.stringify({ text, prompt: arg('--append-system-prompt'), key: url.split('/').pop() }) + '\n');

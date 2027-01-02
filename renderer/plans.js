@@ -1,8 +1,8 @@
 // Plans and days for the Calendar: no page, no files, so check/plans.check.mjs can run it alone.
-// A plan is { id, title, date: 'YYYY-MM-DD', time: 'HH:MM' or '', note, yearly, kind, tasks: [{ text, done }] }. Days are counted in UTC, so a clock change never loses one.
+// A plan is { id, title, date: 'YYYY-MM-DD', time: 'HH:MM' or '', note, yearly, kind, tasks: [{ text, done }], exam (only a study day: the id of the plan it is for) }. Days are counted in UTC, so a clock change never loses one.
 export const PLAN_KEY = 'ca1e0da5'; // the Calendar's own chat key, where a PDF has its hash
 // what a plan is about: its name and colour (Catppuccin Mocha, and the site's blue for the rest)
-export const KINDS = { admission: ['Admission', '#f38ba8'], competition: ['Competition', '#a6e3a1'], school: ['Schoolwork', '#f9e2af'], other: ['Other', '#8fb8e0'] };
+export const KINDS = { admission: ['University', '#f38ba8'], competition: ['Competition', '#a6e3a1'], exam: ['School exam', '#cba6f7'], school: ['Assignment', '#f9e2af'], work: ['Work', '#94e2d5'], study: ['Study plan', '#f5c2e7'], other: ['Other', '#8fb8e0'] };
 const pad = n => String(n).padStart(2, '0'), DAY = 864e5;
 const utc = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
 const str = t => new Date(t).toISOString().slice(0, 10);
@@ -35,6 +35,18 @@ export function yearOf(plans, now) {
   }
   return cells;
 }
+// the days to study before an exam: what is not known yet is spread from start on, in the order given; the last fifth of the days (7 at most) goes over everything again.
+// topics: [{ title, known }], days = the weekdays you study (0 = Sunday). -> plans for checkPlan
+export function studyPlan({ exam, date, topics, start, days = [0, 1, 2, 3, 4, 5, 6], th = false }) {
+  const open = [], seen = new Set(); for (let d = start; d < date; d = addDays(d, 1)) if (days.includes(new Date(utc(d)).getUTCDay())) open.push(d);
+  if (!open.length) throw new Error('There is no day to study before it: choose an earlier start or more days');
+  const all = topics.map(t => ({ title: String(t?.title ?? t ?? '').replace(/\s+/g, ' ').trim().slice(0, 150), known: t?.known === true })).filter(t => t.title && !seen.has(t.title.toLowerCase()) && seen.add(t.title.toLowerCase()));
+  if (!all.length) throw new Error('Choose at least one topic'); if (all.length > 300) throw new Error('at most 300 topics');
+  const again = open.length < 3 ? 0 : Math.min(7, all.length, Math.max(1, Math.round(open.length / 5))), fresh = all.filter(t => !t.known || !again);
+  const spread = (list, on, name) => { const n = Math.min(list.length, on.length); return Array.from({ length: n }, (_, i) => { const l = list.slice(Math.floor(i * list.length / n), Math.floor((i + 1) * list.length / n)); return { title: name(l).slice(0, 200), date: on[Math.floor(i * on.length / n)], kind: 'study', note: `${th ? 'สำหรับ' : 'For'} ${exam.title}`, exam: exam.id, tasks: l.map(t => ({ text: t.title, done: false })) }; }); };
+  const out = [...spread(fresh, open.slice(0, open.length - again), l => l.length === 1 ? `${th ? 'อ่าน' : 'Study'} ${l[0].title}` : th ? `อ่าน ${l.length} เรื่อง` : `Study ${l.length} topics`), ...(again ? spread(all, open.slice(-again), () => `${th ? 'ทบทวน' : 'Review for'} ${exam.title}`) : [])];
+  if (out.some(p => p.tasks.length > 50)) throw new Error('Too many topics for so few days: choose fewer topics or more days'); return out;
+}
 // what the popup or the AI sends, put on a plan (or an empty one); a wrong value throws words the AI can act on
 export function checkPlan(c, base = { title: '', date: '', time: '', note: '', yearly: false, kind: 'other' }) {
   const p = { ...base, tasks: base.tasks ?? [] };
@@ -43,6 +55,7 @@ export function checkPlan(c, base = { title: '', date: '', time: '', note: '', y
   if (c.time !== undefined) p.time = String(c.time ?? '');
   if (c.note !== undefined) p.note = String(c.note ?? '').trim();
   if (c.yearly !== undefined) p.yearly = c.yearly === true;
+  if (/^[\w-]{1,40}$/.test(c.exam ?? '')) p.exam = c.exam;
   p.kind = c.kind ?? base.kind ?? 'other';
   if (!Object.hasOwn(KINDS, p.kind)) throw new Error(`kind must be one of ${Object.keys(KINDS).join(', ')}, got ${p.kind}`);
   if (c.tasks !== undefined) {

@@ -188,7 +188,7 @@ try {
   await w.click('.tasks summary'); await w.evaluate(() => window.__bb.planner.paint()); assert.ok(!(await w.$('.tasks[open]')), 'stays folded');
   await w.click('.plan'); await w.fill('.planpop [name=title]', 'Maths exam'); await w.click('.kinds label:has([value=competition])'); await w.mouse.click(5, 400); assert.ok(await w.isVisible('.planpop'), 'a click outside never throws work away'); await w.click('.planpop [value=ok]'); await w.waitForSelector('.plan :text("Maths exam")');
   assert.deepStrictEqual((await w.evaluate(() => bb.plans())).map(p => [p.title, p.time, p.tasks.length, p.kind]), [['Maths exam', '09:00', 2, 'competition']], 'saved to disk');
-  assert.strictEqual(await w.textContent('.legend'), 'Competition'); await w.click('.plan'); await w.mouse.click(5, 400); assert.ok(!(await w.$('.planpop')), 'a click outside closes it when nothing changed');
+  assert.match(await w.textContent('.kfil'), /^All.*Competition/); await w.click('.plan'); await w.mouse.click(5, 400); assert.ok(!(await w.$('.planpop')), 'a click outside closes it when nothing changed');
   await w.click('.plan'); await w.click('.planpop [data-a=del]'); await w.click('dialog .danger.solid'); await w.waitForSelector('.plan', { state: 'detached' });
   await w.keyboard.press('Control+2'); assert.ok(!(await w.isVisible('#lines')), 'Ctrl+2 does nothing here');
   await w.click('#openList .tab'); assert.ok(!(await w.isVisible('#calMain')) && await w.isVisible('#tabbar') && await w.isVisible('#lctx'));
@@ -215,25 +215,38 @@ try {
   await w.fill('#pNum', '99'); await w.press('#pNum', 'Enter'); assert.strictEqual(await w.inputValue('#pNum'), '2', 'a page past the end goes to the last');
 
   // HAND: draw "A" on its card; it saves into Blackbird's own handwriting file
-  await w.click('#act [data-v="hand"]'); // the sidebar swaps Files for the hand sets, the middle shows the cards
-  assert.ok(await w.isVisible('#handMain') && await w.isVisible('#hSets') && !(await w.isVisible('#openList')));
-  await w.click('#hSets button:has-text("A–Z")');
+    await w.click('#aiBtn'); await w.click('#toHand'); // from Settings: a page of its own, no chat and no row in the sidebar
+  assert.ok(await w.isVisible('#handMain #hTabs') && await w.isVisible('#openList') && !(await w.isVisible('#right')) && !(await w.locator('#nav [data-v="hand"]').count()));
+  await w.click('#hTabs button:has-text("English")');
   const cv = w.locator('.gcard[data-ch="A"] canvas'), r = await cv.boundingBox();
   await w.mouse.move(r.x + r.width * 0.3, r.y + r.height * 0.7); await w.mouse.down();
   await w.mouse.move(r.x + r.width * 0.5, r.y + r.height * 0.35, { steps: 6 }); await w.mouse.move(r.x + r.width * 0.7, r.y + r.height * 0.7, { steps: 6 }); await w.mouse.up();
-  await w.fill('#hPenV', '5'); await w.press('#hPenV', 'Enter'); assert.strictEqual(await w.inputValue('#hPen'), '5', 'typed pen width');
   assert.strictEqual(await w.isHidden('#hwStat'), true, 'the header warning should go once a letter is drawn');
-  assert.match(await w.textContent('#hSets button.on'), /1\/26/, 'set counter not updated');
   await w.waitForTimeout(900);
   const own = join(dir, 'handwriting.json');
   assert.ok(existsSync(own), 'own handwriting file not saved');
   assert.strictEqual(JSON.parse(readFileSync(own, 'utf8')).glyphs.A[0].s.length, 1);
+  // VERSIONS: + draws a second one; a cleared one leaves its place open, and the next stroke goes there, not into another version
+  { const card = w.locator('.gcard[data-ch="A"]'), G = async () => { await w.waitForTimeout(700); return JSON.parse(readFileSync(own, 'utf8')).glyphs.A.map(v => v.s.length); }, nums = () => card.locator('.vars').textContent();
+    const stroke = async () => { const b = await card.locator('canvas').boundingBox(); await w.mouse.move(b.x + b.width * 0.4, b.y + b.height * 0.4); await w.mouse.down(); await w.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.6, { steps: 4 }); await w.mouse.up(); };
+    await card.locator('[data-v="1"]').click(); await stroke(); await stroke(); assert.deepStrictEqual(await G(), [1, 2]); assert.strictEqual(await nums(), '12+');
+    await card.locator('[data-v="0"]').click(); await card.locator('.hclr').click(); assert.deepStrictEqual(await G(), [2]); assert.strictEqual(await nums(), '12'); assert.ok(await card.locator('.hclr').isDisabled());
+    await stroke(); assert.deepStrictEqual(await G(), [1, 2], 'the stroke went into another version');
+    await card.locator('[data-v="1"]').click(); await card.locator('.hclr').click(); await card.locator('[data-v="0"]').click(); assert.strictEqual(await nums(), '1+'); assert.deepStrictEqual(await G(), [1]);
+    const [a, b] = await card.evaluate(c => [c.querySelector('.vars'), c.querySelector('.hclr')].map(e => { const r = e.getBoundingClientRect(); return { y: r.top + r.height / 2, right: r.right }; })), edge = await card.evaluate(c => c.getBoundingClientRect().right);
+    assert.ok(Math.abs(a.y - b.y) < 2 && edge - b.right < 12, 'clear is not at the right end of its row'); }
   // Slant is saved in the same file; a set with nothing left to draw says so
-  await w.click('#hSets [data-i="4"]'); await w.click('#hFilt [data-f="done"]');
+  await w.click('#hTabs [data-i="1"]'); await w.click('#hFilt [data-f="done"]');
   assert.strictEqual(await w.locator('#hGrid .gcard').count(), 1, 'Drawn should show A only');
-  await w.click('#hSets [data-i="5"]'); await w.click('#hFilt [data-f="done"]');
+  await w.click('#hTabs [data-i="2"]'); await w.click('#hFilt [data-f="done"]');
   assert.strictEqual(await w.textContent('.hdone'), 'Nothing drawn yet', 'empty filter message missing');
-  await w.click('#hSets [data-i="4"]');
+  // PEN: its settings, over a sample in your own letters that follows them
+  await w.click('#hTabs [data-i="4"]'); const look = () => w.$eval('#hSample path', p => p.getAttribute('d') + p.getAttribute('stroke-width')), look0 = await look();
+  await w.fill('#hPenV', '5'); await w.press('#hPenV', 'Enter'); assert.strictEqual(await w.inputValue('#hPen'), '5', 'typed pen width');
+  assert.notStrictEqual(await look(), look0, 'the sample follows the pen');
+  // join points are switched on here and dragged on the letters, where a link switches them off; only then can you draw there again
+  await w.click('#hPts'); await w.click('#hTabs [data-i="1"]'); await w.click('#hFilt [data-f="all"]'); assert.ok(await w.isVisible('#hPtsOff')); await w.locator('.gcard[data-ch="A"] canvas').click(); await w.waitForTimeout(700); assert.strictEqual(JSON.parse(readFileSync(own, 'utf8')).glyphs.A[0].s.length, 1, 'drew over a letter while editing its join points');
+  await w.click('#hPtsOff'); assert.ok(await w.isHidden('#hPtsOff')); await w.click('#hTabs [data-i="4"]');
   await w.locator('[data-st="slant"]').fill('12'); await w.waitForTimeout(900);
   assert.strictEqual(JSON.parse(readFileSync(own, 'utf8')).style.slant, 12, 'slant not saved');
   assert.strictEqual(await w.isDisabled('#hTtf'), false, 'font button off with a letter drawn');
@@ -247,14 +260,13 @@ try {
   const mine = JSON.parse(readFileSync(own, 'utf8'));
   assert.ok(mine.glyphs.A && mine.glyphs.B, 'import should add B and keep A');
 
-  assert.ok(await w.$eval('#hSets button.on', b => { b.classList.add('done'); const c = getComputedStyle(b); return c.color !== c.backgroundColor; }), 'a done set is unreadable when active');
-
   // back to CHAT: an earlier chat comes back from the history list, New chat empties it, both are saved
   await w.click('#act [data-v="files"]'); await w.keyboard.press('Control+1');
   assert.ok(await w.isVisible('#chat .box textarea:visible') && !(await w.isVisible('#handMain')) && await w.isVisible('#openList .tab'));
   await w.evaluate(() => { const t = window.__bb.cur(); return bb.saveChat('a'.repeat(32), { title: 'Old one', at: 1, files: [{ kind: 'pdf', key: t.key, name: t.name }], on: t.key, log: [{ kind: 'you', text: 'hello' }, { kind: 'text', text: 'hi **back**' }, { kind: 'tool', id: 't1', name: 'write_line', input: { page: 1, text: 'x = 3' } }, { kind: 'text', text: 'Wrote `x = 3` on page 1.' }, { kind: 'done', ok: true }] }); }); await w.reload(); await w.waitForFunction(() => window.__bb?.cur()); await w.waitForSelector('.page canvas');
   await w.click('#chat .chead [data-a="hist"]:visible'); await w.fill('#chat .hpop input:visible', 'zzz'); assert.match(await w.textContent('#chat .chatw:not([hidden]) .hpop'), /No chat matches/);
   await w.fill('#chat .hpop input:visible', ''); await w.screenshot({ path: join(shots, 'blackbird-history.png') });
+  await w.click('#chat .bhist:visible'); { const p = await w.locator('#chat .hpop:visible').boundingBox(), b = await w.locator('#chat .box:visible').boundingBox(); assert.ok(p.y > 0 && p.y + p.height <= b.y, 'from the message box it opens over the box'); }
   await w.fill('#chat .hpop input:visible', 'old'); await w.click('.hpop button:has-text("Old one")');
   assert.ok(await w.isHidden('#chat .chatw:not([hidden]) .hpop'), 'history should close after a pick'); assert.strictEqual(await w.textContent('#chat .chatw:not([hidden]) .ctitle'), 'Old one');
   await w.screenshot({ path: join(shots, 'blackbird-chat.png') });
@@ -277,9 +289,10 @@ try {
   const keys = await app.evaluate(({ safeStorage }) => safeStorage.isEncryptionAvailable()); if (!keys) console.log('no key storage here (Linux): saving keys is not checked');
   if (keys) { await w.fill('#kA', 'sk-ant-PLAINTEXT-TEST'); await w.fill('#kG', 'AIzaPLAINTEXT'); } await w.fill('#kM', 'llama3.2, qwen3'); await w.fill('#kBase', 'http://127.0.0.1:9/v1'); await w.click('#kSave');
   await w.waitForFunction(() => !document.getElementById('aiSet').open);
-  await w.click('#chat .chatw:not([hidden]) [data-k="bb-ai"] + .dd:visible'); const opts = await w.locator('.ddmenu button').allTextContents();
-  assert.ok((!keys || opts.some(o => /Claude API · Sonnet 5\.5/.test(o)) && opts.some(o => /Gemini API · 3\.5 Flash-Lite/.test(o))) && opts.some(o => /API · qwen3/.test(o)), 'picker: ' + opts.join(' | '));
-  await w.click('.ddmenu button:has-text("API · qwen3")');
+  await w.click('#chat .chatw:not([hidden]) [data-k="bb-ai"] + .dd:visible'); const opts = () => w.locator('.ddmenu button').allTextContents(), into = s => w.click(`.ddmenu button:has-text("${s}")`), press = k => w.keyboard.press(k);
+  const makers = await opts(); await w.screenshot({ path: join(shots, 'blackbird-providers.png') }); assert.ok((!keys || makers.includes('Claude API (beta)Anthropic, with your API key') && makers.includes('Gemini API (beta)Google, with your API key')) && makers.includes('Your own API (beta)The address you set in Settings'), 'providers: ' + makers.join(' | '));
+  if (keys) { await into('Gemini API'); assert.strictEqual((await opts())[1], '3.5 Flash-LiteLight, most free use per day'); await w.screenshot({ path: join(shots, 'blackbird-models.png') }); await press('ArrowLeft'); assert.deepStrictEqual(await opts(), makers); await press('ArrowRight'); assert.strictEqual((await opts())[0], 'Gemini API (beta)', 'the keys do not go back in'); await w.click('.ddb'); }
+  await into('Your own API'); assert.deepStrictEqual(await opts(), ['Your own API (beta)', 'llama3.2', 'qwen3']); await into('qwen3'); assert.match(await w.textContent('#chat .chatw:not([hidden]) [data-k="bb-ai"] + .dd'), /API · qwen3/);
   assert.strictEqual(await w.locator('#chat .chatw:not([hidden]) [data-k="bb-effort"] + .dd').isHidden(), true, 'effort is a Claude Code setting only');
   if (keys) {
     const aiFile = readFileSync(join(dir, 'ai.json'), 'utf8');
@@ -294,13 +307,13 @@ try {
   await w.hover('#aiSet .sr .st b'); assert.strictEqual(await w.evaluate(() => getComputedStyle(document.querySelector('#aiSet .sr .st')).backgroundColor), 'rgba(0, 0, 0, 0)');
   for (const ls of await w.evaluate(() => [...document.querySelectorAll('#aiSet .sr .st p')].map(e => { const r = document.createRange(); r.selectNodeContents(e); const m = new Map(); for (const q of r.getClientRects()) m.set(Math.round(q.top), (m.get(Math.round(q.top)) ?? 0) + q.width); return [...m.values()]; })))
     if (ls.length === 2) assert.ok(ls[1] <= ls[0] * 0.85, `line 2 is not shorter: ${ls}`); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-settings.png') });
-  await w.locator('#set-mcp').scrollIntoViewIfNeeded(); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-mcp.png') });
-  await w.locator('.setmain h1').scrollIntoViewIfNeeded();
+  await w.click('[data-set="mcp"]'); await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-mcp.png') });
+  await w.click('[data-set="gen"]');
   await w.click('#langSel + .dd'); await w.click('.ddmenu [data-v="th"]'); await w.waitForTimeout(50);
-  assert.strictEqual(await w.textContent('.setmain h1'), 'การตั้งค่า'); assert.strictEqual(await w.getAttribute('#save', 'title'), 'ส่งออก PDF พร้อมลายมือของคุณ (Ctrl+S)');
+  assert.strictEqual(await w.textContent('#aiSet h1'), 'การตั้งค่า'); assert.strictEqual(await w.getAttribute('#save', 'title'), 'ส่งออก PDF พร้อมลายมือของคุณ (Ctrl+S)');
   await w.locator('#aiSet').screenshot({ path: join(shots, 'blackbird-settings-th.png') });
   await w.click('#langSel + .dd'); await w.click('.ddmenu [data-v="en"]');
-  assert.strictEqual(await w.textContent('.setmain h1'), 'Settings'); assert.strictEqual(await w.getAttribute('#save', 'title'), 'Export the PDF with your handwriting (Ctrl+S)');
+  assert.strictEqual(await w.textContent('#aiSet h1'), 'Settings'); assert.strictEqual(await w.getAttribute('#save', 'title'), 'Export the PDF with your handwriting (Ctrl+S)');
   await w.click('#langSel + .dd'); await w.click('.ddmenu [data-v="th"]'); await w.keyboard.press('Escape'); await w.screenshot({ path: join(shots, 'blackbird-th.png') });
   await w.evaluate(() => bbPrefs.lang('en'));
   await w.fill('#chat .box textarea:visible', 'hi'); await w.press('#chat .box textarea:visible', 'Enter'); // a local model that is not running: a clear error, no crash
@@ -313,19 +326,19 @@ try {
   await w.evaluate(() => { Promise.reject(new Error('Disk full')); }); await w.waitForSelector('.toast.bad');
   assert.strictEqual(await w.textContent('.toast'), 'Disk full'); await w.click('.toast'); errs.length = 0;
   // start page: closing the last PDF shows it under Recent, and a click opens it again
-  await w.keyboard.press('Control+w'); await w.waitForSelector('#earlier .rrow'); await w.click('#newChat');
+  await w.keyboard.press('Control+w'); await w.click('#newChat'); assert.strictEqual(await w.locator('#openList .tab').count(), 0);
   assert.strictEqual(await w.textContent('.ask:visible'), 'What are we working on?', 'no PDF: the start page is a chat'); await w.screenshot({ path: join(shots, 'blackbird-nodoc.png') });
-  assert.match(await w.textContent('#earlier .rrow'), /\.pdf/);
+  await w.click('#recent'); await w.waitForSelector('#earlier .rrow'); await w.screenshot({ path: join(shots, 'blackbird-recent.png') }); assert.match(await w.textContent('#earlier .rrow'), /\.pdf/); await w.keyboard.press('Escape');
   // the mascot: a click makes it hop, then it lands again
   const birdUp = () => w.evaluate(() => +(/translateY\((-?\d+)px/.exec(document.querySelector('#chat .chatw:not([hidden]) .hbird canvas').style.transform)?.[1] ?? 0));
   await w.click('.hbird:visible'); await w.waitForFunction(() => /translateY\(-[1-9]/.test(document.querySelector('#chat .chatw:not([hidden]) .hbird canvas').style.transform)); await w.waitForTimeout(900); assert.ok(await birdUp() === 0, 'the bird lands');
-  await w.click('#earlier .rrow .rname'); await w.waitForFunction(() => window.__bb.cur());
+  if (!await w.locator('#earlier').isVisible()) await w.click('#recent'); await w.click('#earlier .rrow .rname'); await w.waitForFunction(() => window.__bb.cur());
   assert.match(await w.evaluate(() => bb.openRecent('C:/Windows/win.ini').then(() => '', e => e.message)), /not in the recent list/);
   assert.deepStrictEqual(errs, []);
   // moving to another PC: export everything, change things, import: all back, and what was there is kept
   const bk = join(dir, 'moved backup.json'); await app.evaluate(({ dialog }, f) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: f }); dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] }); }, bk);
   await w.evaluate(() => window.__bb.planner.tool('add_plan', { title: 'Packed', date: '2030-01-01' })); const had = await w.evaluate(() => window.__bb.cur().doc.lines.length);
-  await w.evaluate(() => localStorage.setItem('bb-join', 'th')); await w.click('#aiBtn'); await w.click('#bkOut'); await w.waitForSelector('.toast :text("moved backup.json"), .toast:has-text("moved backup.json")'); assert.ok(!/"anthropic"|encrypted/.test(readFileSync(bk, 'utf8')));
+  await w.evaluate(() => localStorage.setItem('bb-join', 'th')); await w.click('#aiBtn'); await w.click('[data-set="move"]'); await w.click('#bkOut'); await w.waitForSelector('.toast :text("moved backup.json"), .toast:has-text("moved backup.json")'); assert.ok(!/"anthropic"|encrypted/.test(readFileSync(bk, 'utf8')));
   await w.evaluate(async () => { localStorage.setItem('bb-join', 'en'); const P = window.__bb.planner, l = (await P.tool('list_plans')).plans; for (const p of l) await P.tool('delete_plan', { id: p.id }); });
   await w.click('#bkIn'); await w.waitForSelector('dialog:has-text("Import this backup")'); await w.locator('dialog:has-text("Import this backup") .btn.primary').last().click();
   await w.waitForFunction(() => window.__bb?.cur() && !document.querySelector('#aiSet').open, null, { timeout: 20000 });

@@ -16,8 +16,9 @@ export function checkQuiz(questions) {
     const n = `question ${i + 1}`, q = line(x?.q, `${n}: q`, 1000), answer = line(x.answer, `${n}: answer`, 600), why = String(x.why ?? '').trim().slice(0, 1000);
     if (!x.choices?.length) return { id: 'q' + (i + 1), q, answer, ...(Array.isArray(x.accept) && x.accept.length ? { accept: x.accept.map(String).slice(0, 10) } : {}), why, ...pageOf(x.page) };
     const choices = list(x.choices, `${n}: choices`, 6).map(c => line(c, `${n}: a choice`, 400));
-    if (choices.length < 2 || new Set(choices.map(plain)).size !== choices.length) throw new Error(`${n}: give 2 to 6 different choices`);
-    const hit = choices.find(c => plain(c) === plain(answer)); if (!hit) throw new Error(`${n}: answer must be one of its choices, word for word`);
+    if (choices.length < 2 || new Set(choices).size !== choices.length) throw new Error(`${n}: give 2 to 6 different choices`);
+    const near = choices.filter(c => plain(c) === plain(answer)), hit = choices.includes(answer) ? answer : near.length === 1 && near[0]; if (!hit) // 12 and "12" are two choices, so a near match counts only when it is the only one
+       throw new Error(`${n}: answer must be one of its choices, word for word`);
     return { id: 'q' + (i + 1), q, choices, answer: hit, why, ...pageOf(x.page) };
   });
 }
@@ -26,6 +27,12 @@ export const makeSet = (type, { title, questions, cards }, { id, from = null, sr
   ({ id, type, title: line(title, 'title', 120), at: now, from, src, items: type === 'quiz' ? checkQuiz(questions) : checkCards(cards, now), runs: [] });
 // a saved file's sets; one that cannot be used is left out
 export const readSets = a => (Array.isArray(a) ? a : []).filter(s => s && typeof s.id === 'string' && ['quiz', 'cards'].includes(s.type) && typeof s.title === 'string' && Array.isArray(s.items)).map(s => ({ ...s, runs: Array.isArray(s.runs) ? s.runs : [] }));
+
+// the last 5 runs of a quiz and the last 3 of a set of cards stay, and every saved one; the best score of those that go is remembered
+export function keepRuns(s) {
+  const most = s.type === 'quiz' ? 5 : 3, stay = new Set(s.runs.filter(r => !r.saved).slice(-most)), gone = s.runs.filter(r => !r.saved && !stay.has(r));
+  if (gone.length) { s.best = Math.max(s.best ?? 0, ...gone.map(r => r.right)); s.runs = s.runs.filter(r => !gone.includes(r)); }
+}
 
 export const isRight = (item, given) => !!plain(given) && [item.answer, ...(item.accept ?? [])].some(a => plain(a) === plain(given));
 // known = one box up, so it comes back later; forgotten = back to the first box, and again in ten minutes

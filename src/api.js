@@ -9,7 +9,8 @@ const MAX_STEPS = 40, MAX_TOKENS = 8192, MAX_WAITS = 3;
 // Google's Gemini through its OpenAI-style address, with its own key. All of these have a free tier (checked 2026-12-26);
 // Flash-Lite is first because its free tier allows far more requests a day, and every tool step is one request.
 export const GEMINI = { base: 'https://generativelanguage.googleapis.com/v1beta/openai',
-  models: [['gemini-3.5-flash-lite', '3.5 Flash-Lite'], ['gemini-3.8-flash', '3.8 Flash'], ['gemini-4-hydrogen', '4 Hydrogen'], ['gemini-helium', 'Helium']] };
+  models: [['gemini-3.5-flash-lite', '3.5 Flash-Lite', 'Light, most free use per day'], ['gemini-3.8-flash', '3.8 Flash', 'The Flash before Gemini 4'],
+    ['gemini-4-hydrogen', '4 Hydrogen', 'For long coding and reasoning'], ['gemini-helium', 'Helium', 'Newest, for everyday tasks']] };
 
 // a 429 that says when to come back: seconds to wait, or null when waiting will not help (the day's quota, or no time given)
 const DAILY = /per ?day/i;
@@ -64,7 +65,7 @@ export async function runApi({ kind, base, key, model, system, messages, text, i
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
       if (A) {
-        const r = await post({ model, max_tokens: MAX_TOKENS, system, messages, tools: tools.map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema })) });
+        const r = await post({ model, max_tokens: MAX_TOKENS, system, messages, ...(tools.length ? { tools: tools.map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema })) } : {}) });
         const content = r.content ?? [];
         messages.push({ role: 'assistant', content });
         for (const b of content) if (b.type === 'text' && b.text) onItem({ kind: 'text', text: b.text });
@@ -78,7 +79,7 @@ export async function runApi({ kind, base, key, model, system, messages, text, i
         }
         messages.push({ role: 'user', content: results });
       } else {
-        const r = await post({ model, messages: [{ role: 'system', content: system }, ...messages], tools: tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })) });
+        const r = await post({ model, messages: [{ role: 'system', content: system }, ...messages], ...(tools.length ? { tools: tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })) } : {}) }); // an empty list of tools is an error there
         const m = r.choices?.[0]?.message ?? {};
         messages.push({ role: 'assistant', content: m.content ?? null, ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}) });
         if (m.content) onItem({ kind: 'text', text: m.content });

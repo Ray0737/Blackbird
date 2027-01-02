@@ -1,7 +1,7 @@
 // The Brain: a map of what you want to know and the files it is about, and the workspace the AI models share (the Context page, context.js).
 // You type a title and it is on the map; clicking it drops down what you can do: talk with the AI beside the map, or explore more, and new topics grow under it.
 // The marks (Unexplored, Exploring, Review, Known) are in brain-rules.js. Everything is files in the folder you chose first (src/brain.js, src/context.js).
-import { ask, icon, menu, toast } from './ui.js';
+import { ask, icon, menu, toast, askMany, SELECT, selecting } from './ui.js';
 import { createContextPage, handFields, row } from './context.js';
 import { lessonHTML } from './lesson.js';
 import { checkLinks, checkTopics, infoOf, makeLesson, placeOf, places, readLesson, relOf, score, setKnown, startOver, stateOf, STATES, tally, tree, under } from './brain-rules.js';
@@ -13,18 +13,18 @@ const day = at => new Date(at).toLocaleDateString(lang() === 'th' ? 'th-TH' : 'e
 const dot = s => `<i class="bdot ${s}" title="${STATES[s]}"></i>`;
 // what is sent to the tutor for you, in the language of the module
 const ASKS = {
-  en: { hand: () => 'Write the handoff', links: n => `Suggest related topics: ${n}`, context: n => `Write the context: ${n}`, explore: n => `Explore more: ${n}`, lesson: t => `Write the lesson: ${t}`, quiz: t => `Quiz me on ${t}`, cards: t => `Make flashcards on ${t}` },
-  th: { hand: () => 'เขียนหน้าส่งต่องาน', links: n => `แนะนำเรื่องที่เกี่ยวข้อง: ${n}`, context: n => `เขียนบริบท: ${n}`, explore: n => `สำรวจเพิ่ม: ${n}`, lesson: t => `เขียนบทเรียน: ${t}`, quiz: t => `ออกข้อสอบเรื่อง ${t}`, cards: t => `ทำแฟลชการ์ดเรื่อง ${t}` },
+  en: { teach: t => `Teach me ${t}`, file: n => `Explain the file ${n}`, hand: () => 'Write the handoff', links: n => `Suggest related topics: ${n}`, context: n => `Write the context: ${n}`, explore: n => `Explore more: ${n}`, lesson: t => `Write the lesson: ${t}`, quiz: t => `Quiz me on ${t}`, cards: t => `Make flashcards on ${t}` },
+  th: { teach: t => `สอนเรื่อง ${t}`, file: n => `อธิบายไฟล์ ${n}`, hand: () => 'เขียนหน้าส่งต่องาน', links: n => `แนะนำเรื่องที่เกี่ยวข้อง: ${n}`, context: n => `เขียนบริบท: ${n}`, explore: n => `สำรวจเพิ่ม: ${n}`, lesson: t => `เขียนบทเรียน: ${t}`, quiz: t => `ออกข้อสอบเรื่อง ${t}`, cards: t => `ทำแฟลชการ์ดเรื่อง ${t}` },
 };
 
 // main = the view, side = its list in the sidebar, notesBox = your notes, in the chat's column. chats = its own notebook.js.
-// pickPdf() -> { key, name } | null. pickFolder() lets the user choose the work folder. openFile({ key, name, kind, file }) shows a file. onLayout() after another page is shown
-export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFolder, openFile, onLayout }) {
+// pickPdf() -> { key, name } | null. pickFolder() lets the user choose the work folder. openFile({ key, name, kind, file }) shows a file. onTalk() shows the chat in Notebook. onLayout() after another page is shown
+export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFolder, openFile, onLayout, onTalk }) {
   let mods = null, place = null, on = false, at = { m: null, t: null, chat: false, page: false }, text = { lesson: '', notes: '', rel: '' }; // place = the folder, see bb.brainHome. at = the module or topic in use, with its chat beside the map or its lesson in place of it
   const runs = new Map(), fresh = new Set(); // runs = the chats that are exploring now: id -> { m, t, n: topics added }; fresh = topics that just grew
   const folds = new Set((() => { try { return JSON.parse(localStorage.getItem(FOLD)) ?? []; } catch { return []; } })());
   const fold = (id, v) => { if (v) folds.add(id); else folds.delete(id); localStorage.setItem(FOLD, JSON.stringify([...folds].slice(-500))); };
-  let ctx = { ok: false, handoff: {}, now: [], list: [] }, tab = 'map', linking = null, adding = null, big = false, first = { working: '', title: '' }; // ctx = what the models share, see bb.ctx. tab = the map, the handoff or the files. linking = the file whose topics are being picked. big = the map fills the window. adding = where a topic is being typed on the map: { m, up, part, text }. first = what is typed on the first page
+  let ctx = { ok: false, handoff: {}, now: [], list: [] }, tab = 'map', linking = null, adding = null, big = false, first = { working: '', title: '', draft: '' }; // ctx = what the models share, see bb.ctx. tab = the map, the handoff or the files. linking = the file whose topics are being picked. big = the map fills the window. adding = where a topic is being typed on the map: { m, up, part, text }. first = what is typed on the first page: title = the bubbles, one on each line, draft = the one being typed
   // the files are a module of their own here, with a topic for each, so they can be talked about in the same way
   const FILE = new Set(['pdf', 'design', 'file']), files = () => ctx.list.filter(x => FILE.has(x.kind)), fid = x => x.key.slice(0, 32);
   const fileMod = () => ({ id: FILES, name: 'Files', lang: lang(), topics: files().map(x => ({ id: fid(x), title: x.name || 'No name', about: '', part: '', up: '', runs: [], again: [], seen: 1, known: null, due: null, x })) });
@@ -53,7 +53,11 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     tab = 'map'; if (tid && id !== FILES) { text = await bb.brainRead(id, tid).catch(e => { bad(e); return { lesson: '', notes: '', rel: '' }; }); noteBox.value = text.notes; noteSaid.textContent = ''; }
     at = { m: id, t: tid ?? null, chat, page }; await chatOn({ m: id, t: tid ?? null }, filesOf(m, t)); return t ?? true;
   }
-  async function talk(id, tid) { const t = await go(id, tid, true, false); if (!t) return; if (tid && !t.seen) await mark(id, { ...t, seen: now() }); paint(); reveal(); }
+  async function talk(id, tid) { const t = await go(id, tid, false, false); if (!t) return false; if (tid && !t.seen) await mark(id, { ...t, seen: now() }); paint(); onTalk(); return true; } // in Notebook, with the window to itself
+  async function teach(id, tid) { // Talk with AI: a new chat has the request in its box already, to send or change
+    if (!await talk(id, tid)) return; const c = chats.now, box = c.ui.box, m = here(), t = topic(); if (c.log.length || box.value || !m) return;
+    box.value = askOf(m)[id === FILES ? 'file' : 'teach'](t?.title ?? m.name); box.dispatchEvent(new Event('input', { bubbles: true })); box.focus();
+  }
   async function openTopic(id, tid) { const t = await go(id, tid, true, true); if (!t) return; if (!t.seen) await mark(id, { ...t, seen: now() }); paint(true); }
   // a faded branch: a topic of another subject that goes with this one. Exploring it puts it on the map, in its own subject; once it is there the branch leads to it
   async function sugMenu(b) {
@@ -67,12 +71,12 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   }
   // the AI adds topics under it. Its chat works out of sight; when it added nothing, the chat opens to show why
   async function explore(id, tid, what = 'explore') { // for a file: it writes the file's context; for no file: the handoff. what = links: topics from other subjects
-    const from = tab; if (!await go(id, tid, at.chat, false)) return; tab = from; if (tid) fold(tid, false); const c = chats.now, m = here(), hand = id === FILES && !tid, was = ctx.handoff.at;
+    const from = tab; if (!await go(id, tid, at.chat, false)) return; tab = from; fold(id, false); if (tid) fold(tid, false); const c = chats.now, m = here(), hand = id === FILES && !tid, was = ctx.handoff.at;
     if (say(hand ? askOf(m).hand() : id === FILES ? askOf(m).context(topic().x.file) : askOf(m)[what](tid ? topic().title : m.name))) { if (c.turn) runs.set(c.id, { m: id, t: tid ?? null, n: 0, was }); else at.chat = true; } paint(); // no turn = no AI is set up, and the chat says so
     reveal();
   }
   // the plus at a tip of the map: type a topic there, or let the AI add some. The box stays for the next one
-  function grow(m, up, part) { if (up) fold(up, false); adding = { m, up, part, text: '' }; paint(); page.querySelector('#bnew')?.focus(); }
+  function grow(m, up, part) { fold(m, false); if (up) fold(up, false); adding = { m, up, part, text: '' }; paint(); page.querySelector('#bnew')?.focus(); }
   function growEnd() { if (!adding) return; adding = null; page.querySelector('.bnew')?.remove(); was = ''; lines(); }
   async function growAdd() {
     const a = adding, M = modOf(a.m), title = a.text.replace(/\s+/g, ' ').trim(); if (!title || !M) return growEnd(); let l; try { l = checkTopics([{ title, part: a.part }], M.topics); } catch { return toast('This topic is there already.', true); }
@@ -81,7 +85,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   // its place on the map, with its drop down open
   async function focus(id, tid) {
     await saveNote(); tab = 'map'; if (at.m !== id || at.t !== (tid ?? null)) at = { m: id, t: tid ?? null, chat: false, page: false }; else at.page = false;
-    for (let t = topic(); t?.up; t = here().topics.find(x => x.id === t.up)) fold(t.up, false); paint(); const b = reveal(); if (b) drop(b);
+    if (tid) fold(id, false); for (let t = topic(); t?.up; t = here().topics.find(x => x.id === t.up)) fold(t.up, false); paint(); const b = reveal(); if (b) drop(b);
   }
   const nodeOf = (m, t) => page.querySelector(`.bnode[data-m="${m}"]${t ? `[data-t="${CSS.escape(t)}"]` : ':not([data-t])'}`);
   function reveal() { const b = nodeOf(at.m, at.t); b?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); return b; }
@@ -97,6 +101,41 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     let id; try { id = await bb.brainNew({ name, src, lang: lang(), topics: [] }); } catch (e) { return bad(e); }
     if (src) await bb.ctxTopics(src.key, [name], { file: src.name, kind: 'pdf' }).catch(bad); // the map shows which PDF it came from
     await load(); return src ? explore(id) : focus(id);
+  }
+
+  // ---- a topic from the + of any chat: by hand in a small popup, or added by the AI of Notebook and the Calendar
+  const named = (m, s) => { const w = String(s ?? '').trim().toLowerCase(), t = m.topics.find(t => t.title.toLowerCase() === w); if (!t) throw new Error(`${m.name} has no topic called ${s}: see brain_info`); return t; };
+  // the AI changes a module, from any chat. Removing always asks the user first
+  async function edit({ module, rename, remove, topics = [] }) {
+    await load(); const w = String(module ?? '').trim().toLowerCase(), m = mods?.find(m => m.name.toLowerCase() === w); if (!m) throw new Error(`There is no module called ${module}: see brain_info`);
+    if (!Array.isArray(topics) || topics.length > 100) throw new Error('topics must be a list of at most 100');
+    const set = [], gone = []; for (const x of topics) { const t = named(m, x?.topic); if (x.remove === true) gone.push(t); else set.push({ id: t.id, title: x.rename, part: x.part, up: x.under === undefined ? undefined : x.under ? named(m, x.under).id : '' }); }
+    if (rename === undefined && !set.length && !gone.length && remove !== true) throw new Error('Nothing to change: send rename, topics or remove');
+    await saveNote(); if (rename !== undefined || set.length) await bb.brainEdit(m.id, { name: rename, topics: set });
+    const out = { module: rename ?? m.name, changed: set.length };
+    if (remove === true || gone.length) {
+      await load(); paint(); const names = remove === true ? [out.module] : gone.map(t => modOf(m.id).topics.find(x => x.id === t.id)?.title ?? t.title);
+      const yes = await ask({ title: 'The AI wants to remove this from your Brain', text: `<b class="pt">${esc(names.slice(0, 12).join(', '))}${names.length > 12 ? ` +${names.length - 12}` : ''}</b><span>, with every topic under it. Their lessons and your notes go to the recycle bin.</span>`, ok: 'Remove', danger: true, wait: 50000 }); // the AI waits a minute at most
+      if (yes) { await saveNote(); if (remove === true) await bb.brainDrop(m.id); else for (const t of gone) { await load(); if (modOf(m.id)?.topics.some(x => x.id === t.id)) await bb.brainDrop(m.id, t.id); } } // one that went with the topic above it is passed over
+      out[yes ? 'removed' : 'kept'] = names; if (!yes) out.note = 'The user did not agree to remove these, so they are still there.';
+    }
+    await load(); paint(); return out;
+  }
+  async function addTo({ module, topics, under: top }) {
+    await load(); if (!place?.ok) throw new Error('Set up your Brain first: open Brain in the sidebar.'); const name = String(module ?? '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!name) throw new Error('module is missing');
+    const m = mods.find(m => m.name.toLowerCase() === name.toLowerCase()), l = topics?.length ? checkTopics(topics, m?.topics) : []; if (m && !l.length) throw new Error('This module is there already.');
+    const up = top ? m ? named(m, top).id : '' : '', id = m?.id ?? await bb.brainNew({ name, src: null, lang: lang(), topics: [] }); if (l.length) for (const t of await bb.brainAdd(id, up ? l.map(t => ({ ...t, part: '' })) : l, up)) fresh.add(t); fold(id, false); if (up) fold(up, false); await load(); paint(); return { module: m?.name ?? name, added: l.map(t => t.title) };
+  }
+  async function newTopic() {
+    await load(); if (!place?.ok) return toast('Set up your Brain first: open Brain in the sidebar.');
+    const d = document.createElement('dialog'), had = mods, pick = (on && modOf(at.m) && at.m !== FILES ? at.m : mods[0]?.id) ?? ''; d.className = 'pop planpop'; d.setAttribute('aria-label', 'New topic');
+    const opt = (v, n, c) => `<label><input type="radio" name="mod" value="${v}"${v === pick ? ' checked' : ''}><i class="kdot" style="background:${c}"></i><span>${n}</span></label>`;
+    d.innerHTML = `<form method="dialog"><div class="phead"><input name="title" maxlength="120" placeholder="What is it?" aria-label="Title" autocomplete="off"><button class="btn ghost sq" type="button" data-a="no" aria-label="Close">${icon('x')}</button></div>
+      <h2>Goes in</h2><div class="kinds mods" role="radiogroup" aria-label="Goes in">${mods.map((m, i) => opt(m.id, `<b class="pt">${esc(m.name)}</b>`, COLORS[i % COLORS.length])).join('')}${opt('', 'A new module', 'var(--mute)')}</div>
+      <div class="row end"><span class="grow"></span><button class="btn primary" value="ok" disabled>Save</button></div></form>`;
+    const name = d.querySelector('[name=title]'); name.oninput = () => { d.querySelector('.primary').disabled = !name.value.trim(); }; d.querySelector('[data-a=no]').onclick = () => d.close('');
+    d.addEventListener('close', async () => { d.remove(); const t = name.value.trim(), m = had.find(m => m.id === d.querySelector('[name=mod]:checked').value); if (d.returnValue !== 'ok' || !t) return; try { const r = await addTo(m ? { module: m.name, topics: [{ title: t }] } : { module: t }); if (!on) toast(`${t} is on the map${m ? `, in ${r.module}` : ''}.`); } catch (e) { bad(e); } }, { once: true });
+    document.body.append(d); d.showModal(); name.focus();
   }
 
   // ---- which files belong to which topics
@@ -126,7 +165,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     return `<g><path class="tip" d="${tip}"/><path class="faint" d="${faint}"/><path d="${d}"/></g>`;
   }
   function lines() {
-    const svg = page.querySelector('.blinks'), box = page.querySelector('.bpath'); if (!svg) return; const o = box.getBoundingClientRect(), map = places(mods), pick = linking ? { m: FILES, t: linking.slice(0, 32) } : hot ?? (at.m ? { m: at.m, t: at.t } : null), near = new Set(); const tree = page.querySelector('.btree'), over = page.querySelector('.blinks.over'), all = [svg, tree, over]; for (const v of all) { v.setAttribute('width', 0); v.setAttribute('height', 0); } const size = [box.scrollWidth, box.scrollHeight]; for (const v of all) { v.setAttribute('width', size[0]); v.setAttribute('height', size[1]); } tree.innerHTML = [...page.querySelectorAll('.bcol:not(.bfiles)')].map(c => treeOf(c, box)).join(''); tree.children[tipOn]?.classList.add('on'); /* measured without the lines: they would keep the map as wide as it once was */ let html = '', high = ''; // high = the lines that go around, in front of the ones they cross
+    const svg = page.querySelector('.blinks'), box = page.querySelector('.bpath'); if (!svg || !mods) return; /* mods is null until the folder is read, and again when it changes while another page is open */ const o = box.getBoundingClientRect(), map = places(mods), pick = linking ? { m: FILES, t: linking.slice(0, 32) } : hot ?? (at.m ? { m: at.m, t: at.t } : null), near = new Set(); const tree = page.querySelector('.btree'), over = page.querySelector('.blinks.over'), all = [svg, tree, over]; for (const v of all) { v.setAttribute('width', 0); v.setAttribute('height', 0); } const size = [box.scrollWidth, box.scrollHeight]; for (const v of all) { v.setAttribute('width', size[0]); v.setAttribute('height', size[1]); } tree.innerHTML = [...page.querySelectorAll('.bcol:not(.bfiles)')].map(c => treeOf(c, box)).join(''); tree.children[tipOn]?.classList.add('on'); /* measured without the lines: they would keep the map as wide as it once was */ let html = '', high = ''; // high = the lines that go around, in front of the ones they cross
     const gap = page.querySelector('.bcol:not(.bfiles)')?.getBoundingClientRect().left - o.left - 10;
     for (const x of files()) for (const r of x.topics) {
       const p = placeOf(map, r), a = nodeOf(FILES, fid(x)); if (!p || !a) continue; let t = p.t, b; while (!(b = nodeOf(p.m.id, t?.id)) && t) t = p.m.topics.find(y => y.id === t.up); if (!b) continue;
@@ -147,42 +186,45 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   const infoRow = t => { const s = stateOf(t, now()), r = t.runs.at(-1); return [`<span>${STATES[s]}</span>`, r ? `<span>Last quiz ${r.right} of ${r.total}</span>` : '', s === 'known' && t.due ? `<span>Review on ${day(t.due)}</span>` : ''].filter(Boolean).join(''); };
 
   const busyAt = (m, t) => [...runs.values()].some(r => r.m === m && r.t === t);
-  const titles = () => [...new Set(first.title.split('\n').map(l => l.replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean))].slice(0, 10);
+  const titles = (t = `${first.title}\n${first.draft}`) => [...new Set(t.split(/[\n,]/).map(l => l.replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean))].slice(0, 10);
+  // the bubbles: + (or Enter, or a comma) makes what you typed one and starts the next; x takes one out, Backspace in an empty one takes the last
+  const bubbles = () => titles(first.title).map((t, i) => `<span class="bchip"><span class="pt">${esc(t)}</span><button type="button" data-un="${i}" title="Remove ${esc(t)} from the list" aria-label="Remove ${esc(t)} from the list">${icon('x')}</button></span>`).join('');
+  const setTitles = (l, draft = '') => { Object.assign(first, { title: l.join('\n'), draft }); const i = page.querySelector('#bfirst'); i.value = draft; page.querySelector('[data-bubbles]').innerHTML = bubbles(); page.querySelector('[data-titles]').innerHTML = madeTitles(); i.focus(); };
   // what Create makes, as the folder will look: a folder for each title, which follows what you type
   const made = (ic, name, what, deep = 0, own = true) => `<li${deep ? ' class="in"' : ''}>${icon(ic)}<span${own ? ' class="pt"' : ''}>${esc(name)}</span>${what ? `<small>${what}</small>` : ''}</li>`;
   const madeTitles = () => titles().map(t => made('open', t, 'Its topics and your notes', 1)).join('') || made('open', 'Each title', 'Its topics and your notes', 1, false);
   // the first page: what goes where, before anything is written
   const startHTML = () => `<form class="bset">
       <div class="brow bwhere"><div class="fld"><h2>Folder</h2><p>${place ? `<span class="pt">${esc(place.path)}</span>` : 'No folder chosen'}</p></div><button type="button" class="btn" data-b="folder">${place ? 'Choose another folder' : 'Choose a folder'}</button></div>
-      ${handFields({ working: first.working || ctx.handoff.working }, 1)}${row('Learn first', 'One title on each line.', `<textarea class="bfill" id="bfirst" data-s="title" rows="3" maxlength="800" placeholder="Physics M.5&#10;Python&#10;Linear algebra" spellcheck="false">${esc(first.title)}</textarea>`, 'bfirst')}
+      ${handFields({ working: first.working || ctx.handoff.working }, 1)}${row('Learn first', 'Type one, then + for the next.', `<div class="bchips"><span data-bubbles>${bubbles()}</span><input id="bfirst" data-s="draft" maxlength="80" placeholder="Physics M.5" autocomplete="off" spellcheck="false" value="${esc(first.draft)}"><button type="button" data-addt title="Add another" aria-label="Add another">${icon('plus')}</button></div>`, 'bfirst')}
       ${row('What it makes', 'Everything stays in one folder on your computer.', `<div class="bmake"><ul>${made('open', 'brain', '')}${made('notes', 'HANDOFF.md', 'What you are doing, for every AI to read', 1)}${made('open', 'context', 'A page on each file you add', 1)}</ul><ul data-titles>${madeTitles()}</ul></div>
         <div class="bmf"><p>${place ? 'Nothing is saved until you press this.' : 'Choose a folder at the top first.'}</p><button class="btn primary"${place ? '' : ' disabled'}>Create my Brain</button></div>`)}</form>`;
   function mapHTML() {
     if (!place?.ok) return startHTML();
     const all = mods.map(m => tally(m, now())), sum = k => all.reduce((n, x) => n + x[k], 0), L = linking && ctx.list.find(x => x.key === linking);
-    return `<div class="btop">${L ? `<div class="blinking"><p><span>Click every topic this file is about:</span> <b class="pt">${esc(L.name)}</b></p><button type="button" class="btn primary" data-b="linked">Done</button></div>` : `<form class="badd"><label for="btitle">What do you want to know?</label><div class="row"><input class="bfill" id="btitle" maxlength="80" placeholder="e.g. Physics M.5, Python, Linear algebra" autocomplete="off" spellcheck="false"><button type="button" class="btn" data-b="pdf">${icon('page')}From a PDF</button><button type="button" class="btn" data-b="addfiles">${icon('plus')}Add files</button><button class="btn primary">Add to the map</button></div></form>`}</div>
-      <div class="bstats">${Object.entries(STATES).map(([k, n]) => `<span><i class="bdot ${k}"></i><b>${sum(k)}</b> <span>${n}</span></span>`).join('')}<span class="grow"></span><button type="button" class="btn" data-b="big" aria-pressed="${big}">${icon(big ? 'x' : 'fit')}<span>${big ? 'Exit full screen' : 'Full screen'}</span></button></div>
+    return `<div class="btop">${L ? `<div class="blinking"><p><span>Click every topic this file is about:</span> <b class="pt">${esc(L.name)}</b></p><button type="button" class="btn primary" data-b="linked">Done</button></div>` : `<form class="badd"><label for="btitle">What do you want to know?</label><div class="row"><input class="bfill" id="btitle" maxlength="80" placeholder="e.g. Physics M.5, Python, Linear algebra" autocomplete="off" spellcheck="false"><button type="button" class="btn" data-b="pdf">${icon('page')}From a PDF</button><button type="button" class="btn" data-b="addfiles">${icon('plus')}Add context file</button><button class="btn primary">Add to the map</button></div></form>`}</div>
+      <div class="bstats">${Object.entries(STATES).map(([k, n]) => `<span><i class="bdot ${k}"></i><b>${sum(k)}</b> <span>${n}</span></span>`).join('')}<span class="grow"></span>${!L && (mods.length || files().length) ? SELECT : ''}<button type="button" class="btn" data-b="big" aria-pressed="${big}">${icon(big ? 'x' : 'fit')}<span>${big ? 'Exit full screen' : 'Full screen'}</span></button></div>
       <div class="bmap${L ? ' linking' : ''}"><div class="bpath"><svg class="blinks" aria-hidden="true"></svg><svg class="btree" aria-hidden="true"></svg><svg class="blinks over" aria-hidden="true"></svg>${filesHTML()}${mods.map(colHTML).join('') || '<p class="bempty">Type a title above. It goes here, and you click it to talk with the AI or explore more.</p>'}</div></div>
       <p class="bsub bsaved"><span>Saved in</span> <span class="pt">${esc(place.name)}/brain</span> <button type="button" class="link" data-b="folder">Change folder</button></p>`;
   }
   function filesHTML() {
     const l = files();
-    return `<section class="bcol bfiles"><div class="bfh"><span>Files</span></div><div class="bring"><span>${l.length}</span></div><ul>${l.map(x => `<li><button type="button" class="bnode${at.m === FILES && at.t === fid(x) ? ' on' : ''}" data-b="drop" data-m="${FILES}" data-t="${fid(x)}" aria-haspopup="menu" data-n="${esc(x.name)}">${icon(x.kind === 'design' ? 'make' : x.kind === 'pdf' ? 'page' : 'notes', 'bfi')}<span class="pt">${esc(x.name || 'No name')}</span>${icon('down', 'bcaret')}</button>${busyAt(FILES, fid(x)) ? '<small class="busy">Writing its context…</small>' : x.text ? '' : '<small class="bnoctx">No context yet</small>'}</li>`).join('') || '<li class="bnone">Add a file to see which topics it is about</li>'}</ul></section>`;
+    return `<section class="bcol bfiles"><div class="bfh"><span>Files</span></div><div class="bring"><span>${l.length}</span></div><ul>${l.map(x => `<li><button type="button" class="bnode${at.m === FILES && at.t === fid(x) ? ' on' : ''}" data-sel="${FILES}/${fid(x)}" data-b="drop" data-m="${FILES}" data-t="${fid(x)}" aria-haspopup="menu" data-n="${esc(x.name)}">${icon(x.kind === 'design' ? 'make' : x.kind === 'pdf' ? 'page' : 'notes', 'bfi')}<span class="pt">${esc(x.name || 'No name')}</span>${icon('down', 'bcaret')}</button>${busyAt(FILES, fid(x)) ? '<small class="busy">Writing its context…</small>' : x.text ? '' : '<small class="bnoctx">No context yet</small>'}</li>`).join('') || '<li class="bnone">Add a file to see which topics it is about</li>'}</ul></section>`;
   }
   function colHTML(m, i) {
     const n = tally(m, now()), got = n.known + n.review, all = m.topics.length, map = places(mods); let part = '', hide = Infinity;
-    const parts = [], names = [], faded = [], plus = (t, name) => `<button type="button" class="bplus" data-b="grow" data-m="${m.id}" ${t ? `data-t="${esc(t)}"` : `data-part="${esc(name)}"`} title="${t ? 'Add a topic under this one' : 'Add a topic here'}" aria-label="${t ? 'Add a topic under this one' : 'Add a topic here'}">${icon('plus')}</button>`;
+    const shut = folds.has(m.id), parts = [], names = [], faded = [], plus = (t, name) => `<button type="button" class="bplus" data-b="grow" data-m="${m.id}" ${t ? `data-t="${esc(t)}"` : `data-part="${esc(name)}"`} title="${t ? 'Add a topic under this one' : 'Add a topic here'}" aria-label="${t ? 'Add a topic under this one' : 'Add a topic here'}">${icon('plus')}</button>`;
     const fresh1 = deep => `<li class="bnew" style="--d:${Math.min(deep, 5)}"><div><i class="bdot new"></i><input id="bnew" class="bfill" maxlength="120" placeholder="New topic" aria-label="New topic" autocomplete="off" spellcheck="false"><button type="button" data-b="growai" title="Let the AI add topics" aria-label="Let the AI add topics">${icon('spark')}</button></div></li>`, typing = adding?.m === m.id ? adding : null; // a wide column puts its parts side by side. faded = the suggestions, which come after the topics under the same one
     for (const { t, deep, kids } of tree(m)) {
       while (faded.length && faded.at(-1).deep >= deep) parts.at(-1).push(faded.pop().html); if (deep > hide) continue; hide = folds.has(t.id) ? deep : Infinity; const s = stateOf(t, now()); if (!parts.length || !deep && t.part !== part) { part = t.part; names.push(part); parts.push([part ? `<li class="bpart pt">${esc(part)}</li>` : '']); }
-      parts.at(-1).push(`<li style="--d:${Math.min(deep, 5)}"${fresh.has(t.id) ? ' class="grew"' : ''}>${kids || t.links.length ? `<button type="button" class="bfold" data-b="fold" data-t="${esc(t.id)}" aria-label="Fold or unfold" aria-expanded="${!folds.has(t.id)}">${icon(folds.has(t.id) ? 'next' : 'down')}</button>` : ''}<div class="bnl"><button type="button" class="bnode${m.id === at.m && t.id === at.t ? ' on' : ''}" data-b="drop" data-m="${m.id}" data-t="${esc(t.id)}" aria-haspopup="menu" data-n="${esc(t.title)}"><i class="bdot ${s}" role="img" aria-label="${STATES[s]}"></i><span class="pt">${esc(t.title)}</span>${icon('down', 'bcaret')}</button>${plus(t.id)}</div>${busyAt(m.id, t.id) ? '<small class="busy">Exploring…</small>' : ''}</li>`);
+      parts.at(-1).push(`<li style="--d:${Math.min(deep, 5)}"${fresh.has(t.id) ? ' class="grew"' : ''}>${kids || t.links.length ? `<button type="button" class="bfold" data-b="fold" data-t="${esc(t.id)}" aria-label="Fold or unfold" aria-expanded="${!folds.has(t.id)}">${icon(folds.has(t.id) ? 'next' : 'down')}</button>` : ''}<div class="bnl"><button type="button" class="bnode${m.id === at.m && t.id === at.t ? ' on' : ''}" data-sel="${m.id}/${esc(t.id)}" data-b="drop" data-m="${m.id}" data-t="${esc(t.id)}" aria-haspopup="menu" data-n="${esc(t.title)}"><i class="bdot ${s}" role="img" aria-label="${STATES[s]}"></i><span class="pt">${esc(t.title)}</span>${icon('down', 'bcaret')}</button>${plus(t.id)}</div>${busyAt(m.id, t.id) ? '<small class="busy">Exploring…</small>' : ''}</li>`);
       if (!folds.has(t.id) && t.links.length) faded.push({ deep, html: t.links.map((l, i) => { const j = l.to.indexOf(' > '), p = placeOf(map, l.to); return `<li class="bsug${p ? ' there' : ''}" style="--d:${Math.min(deep + 1, 5)}${p ? `;--c:${COLORS[mods.indexOf(p.m) % COLORS.length]}` : ''}"><button type="button" data-b="sug" data-m="${m.id}" data-t="${esc(t.id)}" data-i="${i}" aria-haspopup="menu" title="${esc(l.why)}"><i class="bdot ${p?.t ? stateOf(p.t, now()) : 'new'}"></i><span class="pt">${esc(l.to.slice(j + 3))}</span><small class="pt">${esc(l.to.slice(0, j))}</small></button></li>`; }).join('') });
       if (typing?.up === t.id) faded.push({ deep, html: fresh1(deep + 1) });
     }
     while (faded.length) parts.at(-1).push(faded.pop().html);
     if (busyAt(m.id, null)) parts.push(['<li><small class="busy">Exploring…</small></li>']); else if (!all && !typing) parts.push(['<li class="bnone">Click the title to explore it</li>']); if (!parts.length) parts.push([]);
-    return `<section class="bcol" style="--c:${COLORS[i % COLORS.length]};--p:${all ? got / all * 100 : 0}"><button type="button" class="bnode bhead${m.id === at.m && !at.t ? ' on' : ''}" data-b="drop" data-m="${m.id}" aria-haspopup="menu" data-n="${esc(m.name)}"${m.name.length > 28 ? ` title="${esc(m.name)}"` : ''}><span class="pt">${esc(m.name)}</span>${icon('down', 'bcaret')}</button><div class="bring"><span>${got}/${all}</span></div>
-      <div class="bparts">${parts.map((p, i) => `<ul>${p.join('')}${typing && !typing.up && typing.part === (names[i] ?? '') ? fresh1(0) : ''}${i < names.length || !all ? `<li class="btip">${plus(null, names[i] ?? '')}</li>` : ''}</ul>`).join('')}</div></section>`;
+    return `<section class="bcol" style="--c:${COLORS[i % COLORS.length]};--p:${all ? got / all * 100 : 0}"><div class="bhl"><button type="button" class="bnode bhead${m.id === at.m && !at.t ? ' on' : ''}" data-sel="${m.id}" data-b="drop" data-m="${m.id}" aria-haspopup="menu" data-n="${esc(m.name)}"${m.name.length > 28 ? ` title="${esc(m.name)}"` : ''}><span class="pt">${esc(m.name)}</span>${icon('down', 'bcaret')}</button>${all ? `<button type="button" class="bshut" data-b="fold" data-t="${m.id}" aria-label="Fold or unfold" title="Fold or unfold" aria-expanded="${!shut}">${icon(shut ? 'next' : 'down')}</button>` : ''}</div><div class="bring"><span>${got}/${all}</span></div>
+      <div class="bparts">${shut && all ? '' : parts.map((p, i) => `<ul>${p.join('')}${typing && !typing.up && typing.part === (names[i] ?? '') ? fresh1(0) : ''}${i < names.length || !all ? `<li class="btip">${plus(null, names[i] ?? '')}</li>` : ''}</ul>`).join('')}</div></section>`;
   }
   function topicHTML(m, t) {
     const s = stateOf(t, now()), l = readLesson(text.lesson), i = m.topics.indexOf(t), nx = m.topics[i + 1];
@@ -195,7 +237,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   }
   let was = '';
   function paint(top = false) {
-    if (!on) return; const m = here(), t = topic(), full = !(at.page && t);
+    if (!on || !mods && place?.ok) return; const m = here(), t = topic(), full = !(at.page && t);
     if (big && !(full && tab === 'map' && place?.ok)) big = false; view.classList.toggle('big', big); document.body.classList.toggle('bigmap', big);
     hd.hidden = !full; hd.firstChild.textContent = place?.ok ? 'Brain' : 'Set up your Brain'; hd.lastChild.innerHTML = [['map', 'Map'], ['hand', 'Handoff'], ['files', 'Files']].map(([k, n]) => `<button type="button" role="tab" aria-selected="${tab === k}" data-b="tab" data-v="${k}">${n}</button>`).join('');
     bar.innerHTML = full ? `${at.chat && m && tab === 'map' ? `${crumbs(...(t ? [[m.name, null, m.id === FILES], [t.title]] : [[m.name]]))}` : ''}<span class="grow"></span>${at.chat ? `<button type="button" class="btn ghost" data-b="home">${icon('x')}Close the chat</button>` : ''}`
@@ -205,11 +247,13 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
       was = html; page.innerHTML = html; fresh.clear(); mapX = x; const box = page.querySelector('.bmap'), i = page.querySelector('.badd input'); if (box) { box.scrollLeft = x; box.scrollTop = y; } if (typed && i) i.value = typed; const nb = page.querySelector('#bnew'); if (nb) nb.value = adding.text;
       if (f?.matches('input,textarea')) { const b = f.id && page.querySelector('#' + f.id); b?.focus(); b?.setSelectionRange?.(f.selectionStart, f.selectionEnd); } else if (f) nodeOf(f.dataset.m, f.dataset.t)?.focus({ preventScroll: true });
     }
-    const c = full && tab !== 'map'; page.hidden = c; cx.hidden = !c; if (c) shared.set(ctx, tab, x => busyAt(FILES, x ? fid(x) : null)); view.classList.toggle('bread', !full); lines(); if (top) view.scrollTop = 0; paintSide(); onLayout();
+    const c = full && tab !== 'map'; page.hidden = c; cx.hidden = !c; if (c) shared.set(ctx, tab, x => busyAt(FILES, x ? fid(x) : null)); view.classList.toggle('bread', !full); view.classList.toggle('bwide', full && !!place?.ok); lines(); if (top) view.scrollTop = 0; paintSide(); onLayout();
   }
   let mapX = 0;
+  const openSide = new Set(); let sideAt = ''; // the titles that are open in the sidebar: going to one opens it, its arrow (or a second click) closes it
   function paintSide() {
-    side.innerHTML = (place?.ok ? [...mods ?? [], ...(files().length ? [fileMod()] : [])] : []).map((m, i) => `<div class="tab${tab === 'map' && m.id === at.m && !at.t ? ' on' : ''}" data-b="at" data-m="${m.id}" role="button" tabindex="0">${icon(m.id === at.m ? 'down' : 'next')}<span${m.id === FILES ? '' : ' class="pt"'}>${esc(m.id === FILES && lang() === 'th' ? bbPrefs.tr(m.name) : m.name)}</span></div>${m.id === at.m ? tree(m).map(({ t, deep }) => `<div class="tab btab${tab === 'map' && t.id === at.t ? ' on' : ''}" style="--d:${Math.min(deep, 4)};--c:${COLORS[i % COLORS.length]}" data-b="at" data-m="${m.id}" data-t="${esc(t.id)}" role="button" tabindex="0" title="${esc(t.title)}">${m.id === FILES ? icon(t.x.kind === 'pdf' ? 'page' : t.x.kind === 'design' ? 'make' : 'notes') : dot(stateOf(t, now()))}<span>${esc(t.title)}</span></div>`).join('') : ''}`).join('') || `<p class="none">${place?.ok ? 'Nothing on the map yet' : 'No folder chosen'}</p>`;
+    const here = `${at.m} ${at.t}`; if (here !== sideAt) { sideAt = here; openSide.add(at.m); }
+    side.innerHTML = (place?.ok ? [...mods ?? [], ...(files().length ? [fileMod()] : [])] : []).map((m, i) => `<div class="tab${tab === 'map' && m.id === at.m && !at.t ? ' on' : ''}" data-b="at" data-m="${m.id}" role="button" tabindex="0"><button type="button" class="sfold" data-b="sfold" data-m="${m.id}" aria-label="Fold or unfold" aria-expanded="${openSide.has(m.id)}">${icon(openSide.has(m.id) ? 'down' : 'next')}</button><span${m.id === FILES ? '' : ' class="pt"'}>${esc(m.id === FILES && lang() === 'th' ? bbPrefs.tr(m.name) : m.name)}</span></div>${openSide.has(m.id) ? tree(m).map(({ t, deep }) => `<div class="tab btab${tab === 'map' && t.id === at.t ? ' on' : ''}" style="--d:${Math.min(deep, 4)};--c:${COLORS[i % COLORS.length]}" data-b="at" data-m="${m.id}" data-t="${esc(t.id)}" role="button" tabindex="0" title="${esc(t.title)}">${m.id === FILES ? icon(t.x.kind === 'pdf' ? 'page' : t.x.kind === 'design' ? 'make' : 'notes') : dot(stateOf(t, now()))}<span>${esc(t.title)}</span></div>`).join('') : ''}`).join('') || `<p class="none">${place?.ok ? 'Nothing on the map yet' : 'No folder chosen'}</p>`;
     side.querySelector('.tab.on')?.scrollIntoView({ block: 'nearest' });
   }
   // dragging the empty part of the map moves it
@@ -224,6 +268,19 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   async function saveNote() { if (!noteT) return; clearTimeout(noteT); noteT = 0; const { m, t } = at, v = noteBox.value; if (!t) return; text.notes = v; try { await bb.brainNote(m, t, v); noteSaid.textContent = 'Saved'; } catch (e) { bad(e); } }
   noteBox.oninput = () => { noteSaid.textContent = ''; clearTimeout(noteT); noteT = setTimeout(saveNote, 500); };
 
+  // ---- several at once. An id is a module, or module/topic; a file is a topic of FILES
+  const unselect = selecting(view, [
+    ['Mark as known', async ids => { for (const id of ids) { const [m, t] = id.split('/'), x = m !== FILES && t && modOf(m)?.topics.find(x => x.id === t); if (x && stateOf(x, now()) !== 'known') await mark(m, setKnown(x, now())); } paint(); }],
+    ['Remove', async ids => {
+      const l = ids.map(id => id.split('/')), whole = new Set(l.filter(([, t]) => !t).map(([m]) => m)), at0 = l.filter(([m, t]) => t && !whole.has(m)); if (!await askMany(ids.length, 'on the map will be removed, with every topic under them. Lessons, notes and contexts go to the recycle bin; your own files stay.')) return;
+      await saveNote(); adding = null;
+      try {
+        for (const m of whole) await bb.brainDrop(m);
+        for (const [m, t] of at0) { if (m === FILES) { const x = files().find(x => fid(x) === t); if (x) await bb.ctxDrop(x.key); } else { await load(); if (modOf(m)?.topics.some(x => x.id === t)) await bb.brainDrop(m, t); } } // one that went with the topic above it is passed over
+      } catch (e) { bad(e); } await load(); paint();
+    }, true],
+  ]);
+
   // ---- clicks
   // what you can do with a title on the map
   function drop(b) {
@@ -231,24 +288,24 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     menu(b, [{ v: 'talk', name: 'Talk with AI', icon: 'chat' }, { v: 'explore', name: 'Explore more', icon: 'spark' }, ...(t || M.topics.length ? [{ v: 'links', name: 'Suggest related topics', icon: 'link' }] : []),
       ...(t ? [{ v: 'known', name: known ? 'Not known yet' : 'Mark as known', icon: known ? 'reset' : 'check' }, { v: 'quiz', name: 'Quiz me', icon: 'exam' }, { v: 'page', name: t.has ? 'Lesson and notes' : 'Notes', icon: 'notes' }] : [{ v: 'file', name: 'Show the folder', icon: 'export' }]),
       { v: 'drop', name: t ? 'Remove this topic' : 'Remove from the map', icon: 'trash' }], async v => {
-      if (v === 'talk') return talk(M.id, t?.id); if (v === 'explore' || v === 'links') return explore(M.id, t?.id, v); if (v === 'page') return openTopic(M.id, t.id); if (v === 'file') return bb.showFile(`brain/${M.dir}`).catch(bad);
-      if (v === 'quiz') { await talk(M.id, t.id); return say(askOf(M).quiz(t.title)); }
+      if (v === 'talk') return teach(M.id, t?.id); if (v === 'explore' || v === 'links') return explore(M.id, t?.id, v); if (v === 'page') return openTopic(M.id, t.id); if (v === 'file') return bb.showFile(`brain/${M.dir}`).catch(bad);
+      if (v === 'quiz') { if (!await talk(M.id, t.id)) return; return say(askOf(M).quiz(t.title)); }
       if (v === 'known') { await mark(M.id, known ? { ...t, known: null, due: null, step: 0 } : setKnown(t, now())); return paint(); }
       return t ? dropTopic(M, t) : dropModule(M);
     });
   }
   function fileMenu(b, t) {
     const x = t.x; menu(b, [{ v: 'talk', name: 'Talk with AI', icon: 'chat' }, { v: 'write', name: x.text ? 'Update its context' : 'Write its context', icon: 'spark' }, { v: 'link', name: 'Link to topics', icon: 'link' }, { v: 'read', name: 'Read its context', icon: 'notes' }, { v: 'open', name: 'Open the file', icon: 'open' }, { v: 'drop', name: 'Remove from the map', icon: 'trash' }], async v => {
-      if (v === 'talk') return talk(FILES, t.id); if (v === 'write') return explore(FILES, t.id); if (v === 'link') return link(x); if (v === 'open') return openFile(x);
+      if (v === 'talk') return teach(FILES, t.id); if (v === 'write') return explore(FILES, t.id); if (v === 'link') return link(x); if (v === 'open') return openFile(x);
       if (v === 'read') { tab = 'files'; await shared.pick(x.key); return paint(true); }
       if (!await ask({ title: 'Remove from the map', text: `<b class="pt">${esc(x.name)}</b>: its context goes to the recycle bin. The file itself stays.`, ok: 'Remove', danger: true })) return;
       try { await bb.ctxDrop(x.key); } catch (e) { bad(e); } return home();
     });
   }
   async function act(b) {
-    const { m, t } = b.dataset, M = here();
+    const { m, t } = b.dataset, M = here(); if (['tab', 'addfiles', 'pdf', 'folder'].includes(b.dataset.b)) unselect();
     switch (b.dataset.b) {
-      case 'home': return home(); case 'map': at.page = false; await saveNote(); paint(true); return reveal(); case 'at': return focus(m, t); case 'drop': return drop(b); case 'sug': return linking ? null : sugMenu(b); case 'topic': return openTopic(m, t);
+      case 'home': return home(); case 'map': at.page = false; await saveNote(); paint(true); return reveal(); case 'sfold': if (!openSide.delete(m)) openSide.add(m); return paintSide(); case 'at': if (!t && tab === 'map' && at.m === m && !at.t && !at.page && openSide.delete(m)) return paintSide(); openSide.add(m); return focus(m, t); case 'drop': return drop(b); case 'sug': return linking ? null : sugMenu(b); case 'topic': return openTopic(m, t);
       case 'grow': return grow(m, t ?? '', b.dataset.part ?? ''); case 'growai': { const a = adding; growEnd(); return explore(a.m, a.up || undefined); }
       case 'big': big = !big; paint(true); reveal(); return page.querySelector('[data-b="big"]').focus({ preventScroll: true });
       case 'fold': fold(t, !folds.has(t)); return paint();
@@ -280,9 +337,13 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   page.addEventListener('click', e => { const a = e.target.closest('.lesson a'); if (a) { e.preventDefault(); return bb.openLink(a.getAttribute('href')).catch(bad); } click(e); });
   page.addEventListener('keydown', e => { if (e.target.id !== 'bnew' || e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); growAdd(); } else if (e.key === 'Escape') { e.stopPropagation(); growEnd(); } });
   document.addEventListener('click', e => { if (adding && !adding.text.trim() && !e.target.closest('.bnew,.bplus')) growEnd(); });
+  page.addEventListener('click', e => { const x = e.target.closest('[data-un]'); if (x) setTitles(titles(first.title).filter((t, i) => i !== +x.dataset.un), first.draft); else if (e.target.closest('[data-addt]')) setTitles(titles()); });
+  page.addEventListener('mousedown', e => { if (e.target.closest('[data-un],[data-addt]')) e.preventDefault(); }); // the box keeps its focus, so nothing moves under the mouse
+  page.addEventListener('keydown', e => { if (e.target.id !== 'bfirst' || e.isComposing) return; if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); setTitles(titles()); } else if (e.key === 'Backspace' && !e.target.value && first.title) { e.preventDefault(); setTitles(titles(first.title).slice(0, -1)); } });
+  page.addEventListener('paste', e => { const t = e.target.id === 'bfirst' && e.clipboardData.getData('text/plain'); if (t && /\n/.test(t.trim())) { e.preventDefault(); setTitles(titles(`${first.title}\n${first.draft}\n${t}`)); } });
   page.addEventListener('input', e => { if (e.target.id === 'bnew') adding.text = e.target.value; if (e.target.closest('.bset')) { first[e.target.dataset.s] = e.target.value; page.querySelector('[data-titles]').innerHTML = madeTitles(); } });
   page.addEventListener('submit', async e => {
-    e.preventDefault(); if (e.target.matches('.bset')) { const { working } = first, l = titles(); try { await bb.brainUse(); if (working.trim()) await bb.setHandoff({ working }); } catch (e) { return bad(e); } first = { working: '', title: '' }; await load(); for (const name of l.slice(1)) if (!mods.some(m => m.name.toLowerCase() === name.toLowerCase())) await bb.brainNew({ name, src: null, lang: lang(), topics: [] }).catch(bad); if (l.length > 1) await load(); paint(true); return l.length ? begin(l[0]) : page.querySelector('.badd input')?.focus(); }
+    e.preventDefault(); if (e.target.matches('.bset')) { const { working } = first, l = titles(); try { await bb.brainUse(); if (working.trim()) await bb.setHandoff({ working }); } catch (e) { return bad(e); } first = { working: '', title: '', draft: '' }; await load(); for (const name of l.slice(1)) if (!mods.some(m => m.name.toLowerCase() === name.toLowerCase())) await bb.brainNew({ name, src: null, lang: lang(), topics: [] }).catch(bad); if (l.length > 1) await load(); paint(true); return l.length ? begin(l[0]) : page.querySelector('.badd input')?.focus(); }
     const i = e.target.querySelector('input'), v = i.value.trim(); if (!v) return i.focus(); i.value = ''; begin(v);
   });
   document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !on || e.defaultPrevented || e.target.closest?.('textarea,dialog')) return; if (linking) { linking = null; paint(); } else if (big) { big = false; paint(true); reveal(); } });
@@ -292,16 +353,16 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     chats, reload, flush: () => Promise.all([saveNote(), shared.flush()]),
     get topic() { return on && (at.chat || at.page) ? topic() : null; }, get wide() { return !at.chat; }, get at() { return at; }, get mods() { return mods; },
     async show(v) {
-      if (v === on) return; on = v; if (!v) { big = false; document.body.classList.remove('bigmap'); saveNote(); shared.flush(); linking = null; return; }
-      await load(); if (on) paint(); if (on) reload();
+      if (v === on) return; on = v; if (!v) { unselect(); big = false; document.body.classList.remove('bigmap'); saveNote(); shared.flush(); linking = null; return; }
+      await load(); if (on && at.chat) { const b = chats.now?.brain; if (b?.m !== at.m || b?.t !== at.t) await chatOn({ m: at.m, t: at.t }, filesOf(here(), topic())); } if (on) paint(); if (on) reload(); // Notebook may have shown another of these chats
     },
-    openTopic, talk, home,
+    openTopic, talk, home, newTopic, addTo, edit, focus,
     async openContext() { tab = 'hand'; at = { m: at.m, t: at.t, chat: false, page: false }; await load(); paint(true); },
     // a past chat from History -> false when its module or topic is not in the open folder
-    async openChat(h) { const l = await load(), m = l && modOf(h.brain.m); if (!m || h.brain.t && !m.topics.some(t => t.id === h.brain.t)) return false; await talk(m.id, h.brain.t ?? undefined); return chats.pick(h.id); },
+    async openChat(h) { const l = await load(), m = l && modOf(h.brain.m); if (!m || h.brain.t && !m.topics.some(t => t.id === h.brain.t)) return false; return await talk(m.id, h.brain.t ?? undefined) && chats.pick(h.id); },
     // what goes with a message, for the AI only
-    context(c) {
-      const m = modOf(c.brain.m), t = m?.topics.find(t => t.id === c.brain.t); if (!m) return { files: c.files, note: null, line: '', brain: { m: c.brain.m, name: '' } };
+    async context(c) {
+      if (!mods) await load(); const m = modOf(c.brain.m), t = m?.topics.find(t => t.id === c.brain.t); if (!m) return { files: c.files, note: null, line: '', brain: { m: c.brain.m, name: '' } };
       if (m.id === FILES && !t) return { files: [], note: null, line: `About the handoff, the page every AI reads first, and no file: never send here. Write in ${lang() === 'th' ? 'Thai' : 'English'}.`, brain: { m: FILES, name: 'Handoff' } };
       if (m.id === FILES) { const x = t?.x ?? { key: null, name: 'a file', file: '', kind: 'file' }; return { files: c.files, note: x.kind === 'file' ? null : x.key, line: `About the file "${x.file.replace(/"/g, "'")}"${x.kind === 'file' ? ', read it with read_file' : x.kind === 'pdf' ? ', a PDF' : ', a design'}. Topics it is linked to: ${x.topics?.join(', ') || 'none yet'}. Write in ${lang() === 'th' ? 'Thai' : 'English'}.`, brain: { m: FILES, name: x.file, note: x.key, kind: 'file' } }; }
       const map = places(mods), of = files().filter(x => x.topics.some(r => { const p = placeOf(map, r); return p && p.m === m && (!t || !p.t || p.t === t); })).slice(0, 10).map(x => `"${x.file.replace(/"/g, "'")}"`);
@@ -320,7 +381,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
       if (name === 'suggest_links') { const { found, unknown } = checkLinks(a.links, m, c.brain.t ?? ''), r = runs.get(c.id); for (const [id, l] of found) await bb.brainLink(m.id, id, l); if (r) r.n += found.size; await load(); paint(); return { suggested: [...found.values()].flat().length, ...(unknown.length ? { notInThisModule: unknown } : {}) }; }
       const t = name === 'read_topic' && a.title ? m.topics.find(t => t.title.toLowerCase() === String(a.title).trim().toLowerCase()) : m.topics.find(t => t.id === c.brain.t); if (!t) throw new Error(a.title ? `This module has no topic called ${a.title}: see brain_info` : 'No topic is open in this chat');
       if (name === 'read_topic') { if (at.t === t.id) await saveNote(); const x = await bb.brainRead(m.id, t.id), l = readLesson(x.lesson); return { title: t.title, state: STATES[stateOf(t, now())], lesson: l.body || 'not written yet', userNotes: x.notes || 'none', ...(t.again.length ? { missed: t.again } : {}) }; }
-      if (name === 'write_lesson') { const s = makeLesson(t.title, a); await bb.brainWrite(m.id, t.id, s); t.has = true; if (at.t === t.id) { text.lesson = s; paint(true); } return { saved: true, note: 'The lesson is on screen now.' }; }
+      if (name === 'write_lesson') { const s = makeLesson(t.title, a); await bb.brainWrite(m.id, t.id, s); t.has = true; if (at.t === t.id) { text.lesson = s; paint(true); } return { saved: true, note: on && at.page && at.t === t.id ? 'The lesson is on screen now.' : 'The lesson is saved. The user opens it on the map: the topic, then Lesson and notes.' }; }
       throw new Error(`Unknown tool ${name}`);
     },
     // a quiz on a topic is finished

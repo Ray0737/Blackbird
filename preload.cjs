@@ -1,8 +1,12 @@
 // The only bridge between the page and the main process: window.bb
-const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const { contextBridge, ipcRenderer, webFrame, webUtils } = require('electron');
 const call = (ch, ...a) => ipcRenderer.invoke('bb:' + ch, ...a);
 
 contextBridge.exposeInMainWorld('bb', {
+  welcome: () => call('welcome'), // may the help cards open by themselves
+  bin: () => call('bin'), binPut: l => call('binPut', l), binBack: id => call('binBack', id), binDrop: ids => call('binDrop', ids), // the recycle bin: [{ id, kind, title, at }]
+  search: w => call('search', w), // everything that has the words
+  zoom: z => webFrame.setZoomFactor(z), // the whole window
   openPdf: () => call('openPdf'),
   openWorkPdf: rel => call('openWorkPdf', rel), // a PDF in the work folder
   pathOf: f => webUtils.getPathForFile(f), // a dropped file's path on disk
@@ -35,6 +39,7 @@ contextBridge.exposeInMainWorld('bb', {
   ctx: () => call('ctx'), // { ok, handoff: { working, decided, next, rest, by, at }, now: [lines], list: [{ key, name, file, kind, topics, by, text, at }] }
   setHandoff: parts => call('setHandoff', parts), ctxTopics: (key, topics, f) => call('ctxTopics', key, topics, f), ctxDrop: key => call('ctxDrop', key),
   ctxAdd: () => call('ctxAdd'), // the user picks files -> { added: [key], failed: [words] }
+  brainEdit: (id, x) => call('brainEdit', id, x), // { name, topics: [{ id, title, part, up }] }
   brainMark: (id, topic) => call('brainMark', id, topic),
   brainLink: (id, tid, links) => call('brainLink', id, tid, links),
   brainRead: (id, tid) => call('brainRead', id, tid), // { lesson, notes, rel }
@@ -66,6 +71,7 @@ contextBridge.exposeInMainWorld('bb', {
   onNotes: f => ipcRenderer.on('bb:notes', (e, key) => f(key)),
   history: () => call('history'), // every past chat: { id, title, at, files }
   loadChat: id => call('loadChat', id),
+  dropChats: ids => call('dropChats', ids), // to the recycle bin
   saveChat: (id, c) => call('saveChat', id, c),
   context: (id, files, note) => call('context', id, files, note), // what a chat works with now, when it changes in the middle of a turn
   openDoc: key => call('openDoc', key),
@@ -81,6 +87,7 @@ contextBridge.exposeInMainWorld('bb', {
   exportFont: bytes => call('exportFont', bytes),
   send: (key, text, opts) => call('send', key, text, opts),
   ai: () => call('ai'),
+  grade: (items, who) => call('grade', items, who), // a quiz's written answers, marked by the AI that is picked
   setAi: v => call('setAi', v),
   openLink: url => call('openLink', url), // a web address in a reply, in the user's browser
   geminiKeyPage: () => call('geminiKeyPage'),

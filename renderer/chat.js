@@ -8,20 +8,25 @@ const EFFORTS = ['low', 'medium', 'high'];
 // the AI picker: one list of "engine:model" for every engine that can run here (app.js fills it from bb.ai())
 let AI = [['claude:sonnet', 'Claude Code · Sonnet']];
 const all = new Set();
+export const aiNow = () => { const v = localStorage.getItem('bb-ai'), s = AI.some(a => a[0] === v) ? v : AI[0]?.[0] ?? '', i = s.indexOf(':'); return { engine: s.slice(0, i), model: s.slice(i + 1) }; }; // the one that is picked
 export const setEngines = list => { AI = list; all.forEach(c => c.fill()); };
 // the work folder, shown under every message box; onPlace('open' | 'close') changes it
 let place = '', placeDo = () => {};
 export const setPlace = (name, go) => { place = name || ''; if (go) placeDo = go; all.forEach(c => c.where()); };
+// [button, what it says for you; '' = only close]
+const WHERE = () => document.documentElement.lang === 'th'
+  ? [['ใส่ปฏิทิน', 'ใส่แผนนี้ในปฏิทินของฉัน'], ['ใส่สมอง', 'ใส่แผนนี้ในสมอง (Brain) ของฉัน'], ['ใส่ทั้งสองที่', 'ใส่แผนนี้ทั้งในปฏิทินและในสมอง (Brain) ของฉัน'], ['ยังไม่ใส่', '']]
+  : [['Add to Calendar', 'Add this plan to my calendar'], ['Add to Brain', 'Add this plan to my Brain'], ['Add to both', 'Add this plan to my calendar and my Brain'], ['Not now', '']];
 // a quiz or a set of cards in the chat: exercises.js draws it, set(el, item)
 let drawSet = () => {};
 export const onSet = f => { drawSet = f; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const NICE = { doc_info: 'Looked at the document', page_text: 'Read page', page_image: 'Looked at page', see_page: 'Looked at page', new_design: 'Started a design', use_file: 'Switched to', write_line: 'Wrote on page', edit_line: 'Changed a line', delete_line: 'Removed a line', draw: 'Drew on page',
-  list_plans: 'Looked at your plans', add_plan: 'Added a plan', edit_plan: 'Changed a plan', delete_plan: 'Deleted a plan',
+  exercises: 'Looked at your exercises', past_chats: 'Looked at your past chats', list_plans: 'Looked at your plans', add_plan: 'Added a plan', add_study_plan: 'Added a study plan', edit_plan: 'Changed a plan', delete_plan: 'Deleted a plan',
   design_info: 'Looked at the design', add_page: 'Added page', edit_page: 'Changed page', delete_page: 'Removed page', move_page: 'Moved page', set_design: 'Changed the design',
   list_images: 'Looked for images', see_image: 'Looked at an image', find_files: 'Looked for files', read_file: 'Read a file', export_design: 'Saved the files',
   make_quiz: 'Made a quiz', make_cards: 'Made flashcards', save_notes: 'Updated its notes', read_context: 'Read the context',
-  brain_info: 'Looked at your Brain', read_topic: 'Read the lesson', write_lesson: 'Wrote the lesson', add_topics: 'Added topics', suggest_links: 'Suggested related topics' };
+  brain_info: 'Looked at your Brain', read_topic: 'Read the lesson', write_lesson: 'Wrote the lesson', add_topics: 'Added topics', add_to_brain: 'Added topics', edit_brain: 'Changed your Brain', suggest_links: 'Suggested related topics' };
 const stepText = (name, a = {}) => {
   const n = name.replace(/^(mcp__doc__|bb_)/, ''), base = NICE[n] || n;
   if (['new_design', 'use_file'].includes(n) && a.name) return `${base}: ${String(a.name).slice(0, 40)}`;
@@ -70,22 +75,26 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
     <div class="hpop" hidden><div class="hsearch">${icon('search')}<input type="search" placeholder="Search chats…" aria-label="Search chats" spellcheck="false"></div><div class="hlist" role="listbox" aria-label="Chats"></div></div></div>
     <div class="log">${HINT}</div>
     ${home ? `<h1 class="ask">${esc(home.title)}</h1>` : ''}<div class="box"><div class="csel" hidden></div><div class="tray"></div><textarea rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
-    <div class="row"><select class="more" aria-label="Add"></select><span class="grow"></span><button class="btn primary sq send" title="Send (Enter)">${icon('send')}</button></div></div>
+    <div class="row"><select class="more" aria-label="Add"></select><button type="button" class="btn ghost sq bhist" title="Chat history" aria-label="Chat history" aria-expanded="false">${icon('clock')}</button><span class="grow"></span><button class="btn primary sq send" title="Send (Enter)">${icon('send')}</button></div></div>
     <div class="under"><select class="place" aria-label="Folder"></select>${home?.menu ? `<select class="begin" aria-label="${esc(home.menu)}"></select>` : ''}<span class="grow"></span><select data-k="bb-ai" aria-label="AI and model"></select>${pick('Effort', EFFORTS.map(e => [e, e[0].toUpperCase() + e.slice(1)]), 'bb-effort', 'medium')}</div>${home && !home.menu ? `<div class="chips">${(home.chips ?? []).map(([ico, t], i) => `<button type="button" class="btn ghost" data-hc="${i}">${icon(ico)}${esc(t)}</button>`).join('')}</div>` : ''}${home?.note ? `<p class="hnote">${home.note.map((t, i) => typeof t === 'string' ? `<span>${esc(t)}</span>` : `<button type="button" class="link" data-hn="${i}">${esc(t[0])}</button>`).join(' ')}</p>` : ''}`;
   el.className = 'chatw'; parent.append(el);
   const log = el.querySelector('.log'), ta = el.querySelector('textarea'), btn = el.querySelector('.send');
-  const histBtn = el.querySelector('[data-a="hist"]'), newBtn = el.querySelector('[data-a="new"]'), pop = el.querySelector('.hpop'), hq = pop.querySelector('input');
+  const histBtn = el.querySelector('[data-a="hist"]'), boxHist = el.querySelector('.bhist'), newBtn = el.querySelector('[data-a="new"]'), pop = el.querySelector('.hpop'), hq = pop.querySelector('input');
   let chats = [], cur = null;
   // history popup: search box over the chats, newest first; closes on a pick, a click elsewhere or Esc
   const paintHist = () => {
     const q = hq.value.trim().toLowerCase(), list = chats.slice().reverse().filter(c => !q || c.title.toLowerCase().includes(q));
     pop.querySelector('.hlist').innerHTML = list.map(c => `<button role="option" data-cid="${esc(c.cid)}" aria-selected="${c.cid === cur}"><span>${esc(c.title)}</span><small>${ago(c.at)}</small></button>`).join('') || `<p class="none">${chats.length ? 'No chat matches' : 'No chats yet'}</p>`;
   };
-  const openHist = on => { pop.hidden = !on; histBtn.setAttribute('aria-expanded', on); if (on) { hq.value = ''; paintHist(); hq.focus(); } };
-  histBtn.onclick = e => { e.stopPropagation(); openHist(pop.hidden); };
+  let from = histBtn; // the button it was opened with: under the title, or over the message box
+  const openHist = (on, by = from) => {
+    from = by; pop.hidden = !on; for (const b of [histBtn, boxHist]) b.setAttribute('aria-expanded', on && b === by);
+    if (on) { const up = by === boxHist; pop.classList.toggle('up', up); el.querySelector(up ? '.box' : '.chead').append(pop); hq.value = ''; paintHist(); hq.focus(); }
+  };
+  for (const b of [histBtn, boxHist]) b.onclick = e => { e.stopPropagation(); openHist(pop.hidden || from !== b, b); };
   pop.onclick = e => { e.stopPropagation(); const b = e.target.closest('[data-cid]'); if (b) { openHist(false); pickChat(b.dataset.cid); } };
   hq.oninput = paintHist;
-  pop.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); openHist(false); histBtn.focus(); } };
+  pop.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); openHist(false); from.focus(); } };
   addEventListener('click', () => { if (!pop.hidden) openHist(false); });
   newBtn.onclick = () => fresh();
   el.querySelector('[data-a="ai"]').onclick = () => settings();
@@ -117,7 +126,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   if (home?.menu) menu(el.querySelector('.begin'), '', () => home.chips.map(([, t], i) => [String(i), t]), i => home.chips[i][2](), home.menu);
   const where = menu(el.querySelector('.place'), '', () => [['', place || 'No folder'], ['open', place ? 'Open another folder' : 'Open a folder'], ...(place ? [['close', 'Close folder']] : [])], v => placeDo(v));
   const fill = () => { // effort is a Claude Code setting only
-    aiSel.innerHTML = AI.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+    aiSel.innerHTML = AI.map(([v, t, group = '', name = t, about = '', from = '']) => `<option value="${esc(v)}" data-group="${esc(group)}" data-from="${esc(from)}" data-name="${esc(name)}" data-about="${esc(about)}">${esc(t)}</option>`).join('');
     aiSel.value = localStorage.getItem('bb-ai'); if (!aiSel.value && AI.length) aiSel.value = AI[0][0];
     aiSel.dd.paint(); effortBtn().hidden = !aiSel.value.startsWith('claude:');
   };
@@ -140,7 +149,7 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   const setBusy = b => {
     busy = b; btn.innerHTML = icon(b ? 'stop' : 'send'); btn.className = b ? 'btn danger solid sq send' : 'btn primary sq send'; btn.title = b ? 'Stop Claude' : 'Send (Enter)';
     log.querySelector('.busy')?.remove();
-    if (!loose) { newBtn.disabled = histBtn.disabled = b; if (b) openHist(false); } // one chat at a time while Claude works
+    if (!loose) { newBtn.disabled = histBtn.disabled = boxHist.disabled = b; if (b) openHist(false); } // one chat at a time while Claude works
     if (b) put('busy', 'Working…'); else if (el.offsetParent && !document.querySelector('dialog[open]') && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) ta.focus();
   };
   const keepBusyLast = () => { const w = log.querySelector('.busy'); if (w) { log.append(w); scroll(); } };
@@ -159,7 +168,11 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
   const say = (text, p = []) => { if (busy) return false; ta.value = text; pics = p; paintPics(); go(); return true; };
   // after an explanation (words, and nothing written or made): what to do next, as links under it
   let said = 0, did = false;
-  const offer = () => { log.querySelector('.next')?.remove(); if (!next || did || said < 160) return; const d = put('next', next().map(([t], i) => `<button type="button" class="link" data-n="${i}">${esc(t)}</button>`).join('')); d.onclick = e => { const n = e.target.closest('[data-n]')?.dataset.n; if (n) say(next()[n][1]); }; };
+  let asks = false; // the AI wrote a plan and called ask_where: the buttons are where it can go
+  const offer = () => {
+    log.querySelector('.next')?.remove(); const l = asks ? WHERE() : next && !did && said >= 160 ? next() : null; asks = false; if (!l) return;
+    const d = put('next', l.map(([t], i) => `<button type="button" class="link" data-n="${i}">${esc(t)}</button>`).join('')); d.onclick = e => { const n = e.target.closest('[data-n]')?.dataset.n; if (n) l[n][1] ? say(l[n][1]) : d.remove(); };
+  };
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } });
   el.querySelectorAll('select[data-k]').forEach(s => s.onchange = () => { localStorage.setItem(s.dataset.k, s.value); if (s === aiSel) effortBtn().hidden = !s.value.startsWith('claude:'); });
   fill();
@@ -168,13 +181,14 @@ export function createChat(parent, { send, stop, pick: pickChat, fresh, settings
     const w = log.querySelector('.busy'); // a free API's per-minute limit: say why nothing happens
     if (it.kind === 'wait') { if (w) w.textContent = `Waiting ${it.seconds} s for the API's limit…`; return; }
     if (w) w.textContent = 'Working…';
-    if (it.kind === 'you') { said = 0; did = false; log.querySelector('.next')?.remove(); put('you', picsHTML(it.pics) + esc(it.text)); block = steps = null; lastText = it.text; lastPics = []; }
+    if (it.kind === 'you') { said = 0; did = asks = false; log.querySelector('.next')?.remove(); put('you', picsHTML(it.pics) + esc(it.text)); block = steps = null; lastText = it.text; lastPics = []; }
     else if (it.kind === 'text') {
       said += it.text.length; if (!block) { block = put('ai', ''); block.src = ''; steps = null; }
       block.src += (block.src ? '\n\n' : '') + it.text; block.innerHTML = md(block.src) + `<button type="button" class="btn ghost sq copy" title="Copy" aria-label="Copy">${icon('copy')}</button>`;
     } else if (it.kind === 'set') { did = true; drawSet(put('set', ''), it); block = steps = null;
+    } else if (it.kind === 'tool' && /ask_where$/.test(it.name)) { asks = true;
     } else if (it.kind === 'tool') {
-      if (/write_lesson|add_topics|suggest_links|write_line|edit_line|delete_line|draw$|new_design|set_design|(add|edit|delete|move)_page/.test(it.name)) did = true;
+      if (/write_lesson|add_topics|add_to_brain|edit_brain|suggest_links|write_line|edit_line|delete_line|draw$|new_design|set_design|(add|edit|delete|move)_page/.test(it.name)) did = true;
       if (!steps) { steps = put('steps', '<details><summary></summary><ul></ul></details>'); steps.n = 0; block = null; }
       steps.querySelector('ul').insertAdjacentHTML('beforeend', `<li data-id="${esc(it.id)}">${icon('check')}${esc(stepText(it.name, it.input))}</li>`);
       steps.querySelector('summary').innerHTML = `${icon('next')}${++steps.n} step${steps.n > 1 ? 's' : ''}`;

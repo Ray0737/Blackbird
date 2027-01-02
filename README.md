@@ -20,11 +20,13 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 - **One chat for everything.** The AI explains, writes on a PDF or makes a design, whichever you ask for. A chat can hold several PDFs and designs at once ("make 6 slides from this PDF"): they are in the sidebar under Notebook files, and the bar over the page goes between them (double-click a design there to rename it). Taking a file out of a chat never deletes it.
 - **Add a file.** In the + menu: any file you pick moves into the work folder (never over another file). A PDF or a design opens in the chat; anything else is mentioned in your message, so the AI reads it. With no folder open, you pick one first.
 - **A tutor.** In every chat in Notebook. It explains one part at a time, then offers Quiz me, Flashcards, Explain more and Next part. With a PDF open it uses the PDF and what it knows, and each question links to its page.
-- **Exercises.** Every quiz and set of flashcards, with your scores. Questions you miss become cards. A card you forget comes back in ten minutes, one you know after 1, 3, 7, 14, then 30 days.
+- **Exercises.** Every quiz and set of flashcards, with your scores. A quiz shows one question at a time: mark it for review, cross out choices, jump with the map of questions, and check your work before Submit. Written answers are marked by the answer key, then checked by the AI you picked in the chat (the question, the key and your answer go to it). A timer is there for quizzes and flashcards; it runs only when you start it. Past runs keep the last 5 of a quiz and the last 3 of a set of flashcards, answers included, and Save run keeps one for good. The Log tab lists every run of every set. Questions you miss become cards. A card you forget comes back in ten minutes, one you know after 1, 3, 7, 14, then 30 days.
 - **Timer.** Pomodoro: 25 minutes of study, 5 of rest, a longer break after 4 rounds, all editable. It notifies you when to rest and when to come back, and reminds you when you stop using Blackbird in the middle of a round (with an off switch).
-- **History.** Every past chat in one list, each with the files it works with. Search by title or file name. Opening a chat opens its files too; if one was moved or deleted, the chat still goes on without it.
-- **Brain.** Your second brain, as a map. Choose the folder it is saved in first; nothing is written before that. Type a title, like Physics M.5, and it is on the map. Click any title for its menu: Talk with AI opens the chat beside the map, and Explore more grows new topics under it, as deep as you like. Each topic is Unexplored, Exploring, Review or Known. A quiz with at least 80% right makes it Known, or you tick it yourself, and it comes back for review after 3, 7, 14, 30, then 60 days. You can also keep your own notes on a topic, and ask for a written lesson. Start from a PDF if you like. Add files from your work folder too: lines show which topics each one is about, and you change them by clicking. Everything is files in a `brain` folder.
-- **One page for every AI.** Brain, Handoff. `HANDOFF.md` says what you are working on, what is decided and what comes next. Every chat (Notebook, Calendar, Brain) and every model reads it before it answers, with what your Calendar, Exercises and map say right now, so you can switch model and go on. Under Brain, Files, each file also has its own context: what it is, what is done, what is next. The AI keeps them up to date and you can change anything. The notes about you are in Settings, under AI notes.
+- **History.** Every past chat in one list, each with the files it works with. Opening a chat opens its files too; if one was moved or deleted, the chat still goes on without it. The search at the top (Ctrl+K from anywhere) looks through everything: chats, plans, Brain topics with their lessons and your notes, exercises and files.
+- **Recycle bin.** In History. Plans, chats, exercises, topics, modules and designs you delete stay there for 30 days. Restore returns them to where they were, and Empty deletes them all for good.
+- **Brain.** Your second brain, as a map. Choose the folder it is saved in first; nothing is written before that. Type a title, like Physics M.5, and it is on the map. Click any title for its menu: Talk with AI opens its chat in Notebook with "Teach me ..." ready to send, and Explore more grows new topics under it, as deep as you like. Each topic is Unexplored, Exploring, Review or Known. A quiz with at least 80% right makes it Known, or you tick it yourself, and it comes back for review after 3, 7, 14, 30, then 60 days. You can also keep your own notes on a topic, and ask for a written lesson. Start from a PDF if you like. Add context file puts a file from your work folder beside the map: lines show which topics each one is about, and you change them by clicking. Everything is files in a `brain` folder.
+- **A second brain is a workspace for your AI, not a fancy user interface.** It holds the handoff, the context and the memory the AI works from. That decides how good the next answer is, and whether you can stop, change to another AI and go on from the same place.
+- **One page for every AI.** Brain, Handoff. `HANDOFF.md` says what you are working on, what is decided and what comes next. Every chat (Notebook, Calendar, Brain) and every model reads it before it answers, with what your Calendar, Exercises and map say right now, so you can switch model and go on. Under Brain, Files, each file also has its own context: what it is, what is done, what is next. The AI keeps them up to date and you can change anything. The notes about you are in Settings, under Notes and rules.
 - **Chat that writes on the page.** Say "answer questions 1 to 5 on page 2" and the lines land in your handwriting.
 - **Math written properly.** `x^2`, `x_i` and `{top}/{bottom}` come out as raised and lowered letters and stacked fractions with a straight bar. Math, physics and chemistry answers follow a fixed layout: the given values, then one equation per line, then a one-line answer with its unit.
 - **Thai done right.** Vowels and tone marks are measured so they sit clear of the letter below them.
@@ -35,17 +37,21 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
   - The bar over the page adds a line, and sets the page, size, spacing and ink of the lines you picked.
   - Drag a line anywhere on any page.
   - Select several lines (Ctrl or Shift + click, a dragged box, or Ctrl+A), then move, resize or delete them together.
-- **Calendar.** The next year as squares, coloured by type (admission red, competition green, schoolwork yellow, the rest blue), with a countdown to the next plan and every plan below. Hover a day for its plans, click it to add one, or tell the chat beside it ("Physics exam on 15 January at 9"); it can also change and delete plans. A plan can come back every year, and can carry a checklist to tick off.
+- **Calendar.** The next year as squares, coloured by type (university, competition, school exam, assignment, work, study plan, other), with a countdown to the next plan and every plan below. The row of types shows one of them at a time, or all. Hover a day for its plans, click it to add one, or tell the chat beside it ("Physics exam on 15 January at 9"); it can also change and delete plans. A plan can come back every year, and can carry a checklist to tick off.
+- **Study plan.** Make a study plan, in the popup of an exam or a new plan: pick the days you study, and modules from your Brain or your own topics. Blackbird spreads them over the days before the exam, what you are forgetting first, and keeps the last days for review. Every chat can make one too ("make a study plan for my physics exam"). Making it again replaces only the days you have not done.
+- **Help.** At the bottom of the sidebar: a few cards on what each part does and what it works with. The manual, in Settings, has the steps, how to set up each AI (the free ones first) and every keyboard shortcut. Settings, MCP explains how to use Blackbird from Claude Code and Claude Desktop.
 - **Replies that read well.** Tables, nested lists, tick boxes, quotes, code and web links are drawn properly, and a button copies the reply.
 - **Move to another PC.** Settings, Your data: one file with your lines, handwriting, calendar, designs, exercises, AI notes, rules and settings (see [Where your data lives](#where-your-data-lives)).
 - **Delete my data.** In the same place: deletes everything Blackbird keeps on this PC, API keys too. Only your chats stay.
+- **The same + everywhere.** Notebook, the Brain and the Calendar offer the same things in +. Link something puts a Calendar plan, a Brain topic, an exercise or a past chat in your message (`@plan "title"`), and the AI looks it up. It can also look by itself: every chat reads your Calendar, Brain, Exercises and History. New plan and New topic add one from any chat, and the AI in any chat can add plans and topics when you ask.
+- **Select several.** Press Select in the Calendar, Exercises, History or on the Brain map, click what you want, then delete all of it at once. Plans can also change type together, and topics can be marked as known. Esc or Done ends it.
 - **Pictures in the chat.** Paste a screenshot, drop a picture on the chat or add one from +, up to 5 a message, e.g. an exam timetable for the Calendar.
-- **Open a whole folder.** The folder button in the sidebar (or Open a folder in the + menu) opens every PDF in a folder, listed in the sidebar by name (the first 50).
+- **Open a whole folder.** The folder button in the sidebar opens every PDF in a folder, listed in the sidebar by name (the first 50).
 - **One file list.** Notebook files holds the files of this chat, then everything else you worked on, PDFs (the last 12) and designs, newest first. Work folder under it is the folder you have open.
 - **Slides, posters, posts and stories.** Ask for one in a chat and a design canvas opens beside it: the AI works on it and you touch it up.
-  - **Start.** Say what it is for. The AI picks the size (slides 16:9, poster A4, post or story), one of your presets or a new look, and the layouts. "Start a design by hand", in the + menu, lets you pick the size and the first layout yourself (three cards, cover, one word, big number, dark photo, ruled rows, numbered list and more). "+ Page" adds one more page either way.
+  - **Start.** Say what it is for. The AI picks the size (slides 16:9, poster A4, post or story), one of your presets or a new look, and the layouts. "New design" in the + menu, or "make a new design" under a new chat, lets you pick the size and the first layout yourself (three cards, cover, one word, big number, dark photo, ruled rows, numbered list and more). "+ Page" adds one more page either way.
   - **Edit.** The panel beside the chat holds every colour, the font and a size for each text style, for this work only. Remove a colour you don't need, reset one thing or all of it, or save the look as your own preset. The page stays in view while you change it.
-  - **Your rules.** Plain words the AI reads before it designs, e.g. "one idea per page, never use red". They live in Settings, under Design rules.
+  - **Your rules.** Plain words the AI reads before it designs, e.g. "one idea per page, never use red". They live in Settings, under Notes and rules.
   - **Work in a folder.** Open a folder and it works like an editor: each design is a `.blackbird.json` file, your rules are `rules.md`, pictures come from `images/` and exports go to `output/`. Changes made by another program show up when you come back to the window. Nothing is uploaded or pushed anywhere.
   - **Folder tree.** The sidebar shows the work folder as a tree like VS Code's. The @ button next to a file puts `@path` in the chat, and the AI can look up and read text files in the folder (notes, code, a brief), also from a path you paste.
   - **Touch up by hand.** Click to pick, drag to move (it snaps), pull the corners, turn, double-click to type. Add text, boxes, circles, lines, arrows and images. Photos have looks (vivid, warm, soft, mono, film), brightness, contrast, blur and crop. "Ask AI" sends what you picked to the chat.
@@ -63,13 +69,18 @@ Blackbird is a desktop app (Electron) that runs on your own computer. Your handw
 | Ctrl+1 / 2 / 3 | Chat / Lines / My handwriting |
 | Ctrl+E | Notebook |
 | Ctrl+B | Fold or open the sidebar |
+| Ctrl+K | Search everything |
 | Ctrl+F | Search the lines |
 | Ctrl+N | New chat |
 | Ctrl+Tab, Ctrl+Shift+Tab / Ctrl+W | Next, previous file in the chat / take it out of the chat |
-| Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / out / fit width (Ctrl+scroll too) |
+| Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / out / fit width (Ctrl+scroll too). With no file on screen: make the whole app bigger / smaller / normal |
 | PageUp, PageDown, Home, End | Previous, next, first, last page |
 | Ctrl+A | Select every line |
 | Ctrl+click / Shift+click | Add one line to the selection / in Lines, select the whole range |
+| In the Calendar, Exercises, History and the Brain map: Ctrl+click | Start Select and add one |
+| Shift+click, Shift+Up / Down | Select the range from the last one, up or down |
+| Ctrl+A / Delete or X / Ctrl+S or Esc | Select all / delete what is selected (it asks first) / end Select |
+| Ctrl+S in a plan, a topic or a line | Save it |
 | Arrow keys (Shift = ×10) | Nudge the selected lines by 1 point |
 | Ctrl+D | Duplicate the selected lines |
 | Delete / Esc | Delete the selected lines / clear the selection |
@@ -80,7 +91,7 @@ The keys work on the file on screen. They also work with a Thai keyboard on. The
 
 ## The AI engines
 
-Pick the engine and model in the chat's picker. The ⚙ button opens Settings: language, design rules, AI engines (what you can use now on the left, keys you paste on the right) and your data (export and import).
+Pick the engine and model in the chat's picker: first the provider, then one of its models, each with a few words on what it is good for. The ⚙ button opens Settings at AI engines: what you can use now on the left, keys you paste on the right. The list at the side of Settings has the rest: general, notes and rules, your data, MCP and the manual.
 
 | Engine | Needs | Billing |
 |---|---|---|
@@ -111,7 +122,7 @@ npm start
 
 Then:
 
-1. Open **My handwriting** and draw your letters. The counter shows how many are left.
+1. Open **My handwriting** (in Settings, in **Start with**, or Ctrl+3) and draw your letters. The counter shows how many are left.
 2. Click **Open** and pick a PDF.
 3. In **Chat**, choose an engine and model, then say what to write, e.g. "Answer questions 1 to 5 on page 2 in Thai."
 4. Fix anything you like in **Lines** or straight on the page, then click **Export** (top right).
@@ -122,7 +133,7 @@ If you already have a handwriting export from the web version (`my-handwriting.j
 
 `cli/blackbird-cli.mjs` writes in your handwriting without the app window, and doubles as an MCP server so Claude Code, Claude Desktop or another AI tool can fill PDFs for you. It reads the handwriting you drew in Blackbird (`%APPDATA%/blackbird/handwriting.json`), or `--glyphs file`, `HW_GLYPHS`, or the newest `my-handwriting*.json` in Downloads. It uses the same engine as the app (`renderer/hand.js`).
 
-With the app installed, no Node or clone is needed: the CLI ships inside it. Open AI settings, press Copy under "Use from Claude Code (MCP)" and run that line once in a terminal. It runs the CLI with the app's own Node (`ELECTRON_RUN_AS_NODE=1`). From source:
+With the app installed, no Node or clone is needed: the CLI ships inside it. Open Settings, MCP, copy the line under Claude Code and run it once in a terminal. It runs the CLI with the app's own Node (`ELECTRON_RUN_AS_NODE=1`). From source:
 
 ```sh
 cd cli
@@ -145,6 +156,7 @@ Everything is in Electron's user-data folder (`%APPDATA%/blackbird` on Windows):
 - `plans.json`: the Calendar's plans. Its chat is in `docs/ca1e0da5.json`.
 - `ai.json`: AI settings, with keys encrypted.
 - `designs/<id>.json`: designs that are not in a work folder, with their pages and images. A work folder holds its own designs, rules, images and exports.
+- `bin/`: the recycle bin: a list, and copies of the files that were deleted. It is not in an export.
 - `before-import.json`: what was here before the last import.
 - `recent.json`: the paths of the last 12 PDFs you opened. Only these paths can be reopened from the start page.
 
@@ -167,6 +179,8 @@ src/
   work.js          the work folder: designs, rules.md, images/ and output/ as files
   brain.js         the Brain's modules in the work folder
   context.js       HANDOFF.md and the context of each file, shared by every chat and model
+  grade.js         how the AI marks written answers
+  bin.js           the recycle bin; search.js one search over everything
   backup.js        everything in one file for another PC, and back in
   store.js         saved state, handwriting and encrypted keys
 renderer/
@@ -178,7 +192,7 @@ renderer/
   notebook.js      the chats and the files each one works with; study.js the rules for quizzes and cards
   exercises.js     the quiz and card player and the Exercises view
   timer.js         the Timer; pomo.js its rules
-  history.js       every past chat; notes.js the AI's notes
+  history.js       every past chat, the search and the recycle bin; help.js the cards and the manual; notes.js the AI's notes
   brain.js         the Brain; brain-rules.js its topics, quizzes and review days; lesson.js draws a lesson; context.js its Handoff and Files pages
   make.js          designs: start by hand, the editor, the AI's tools
   make-canvas.js   picking, dragging, typing and the bar over the page
@@ -202,6 +216,9 @@ This writes `dist/Blackbird-Setup.exe` (electron-builder, NSIS), plus `latest.ym
 npm run check   # fast logic checks, no window: handwriting, math, documents, parsers, API loop, key storage
 npm run ui      # drives the real app with no AI: lines, selection, zoom, pages, Hand, chat history, AI settings
 npm run ui:make # the same for designs: one in a folder, touch-ups, the AI's tools, exports, a small window
+npm run ui:select # select several, and the keys for it
+npm run ui:plus # the + menu, the Brain page and Notebook together
+npm run ui:more # Calendar types, study plan, recycle bin, search, Settings, Help
 npm run ui:study # the tutor, a PDF and a design in one chat, Exercises, Timer, History, notes and Delete my data, with a stand-in for Claude (not on Windows)
 npm run ui:brain # the Brain: its folder, the map, exploring, talking, lessons, your notes, quizzes, files and their topics, the shared context (not on Windows)
 npm run e2e     # one real Claude Code turn (uses your subscription)

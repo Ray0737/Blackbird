@@ -17,9 +17,9 @@ try {
   const el = async (id, p = 0) => (await data()).pages[p].els.find(e => e.id === id), tool = (n, a = {}) => w.evaluate(([n, a]) => { const c = window.__bb.nb.now; return window.__bb.chatTool(c, n, a); }, [n, a]);
   const mid = async s => { const b = await w.locator(s).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2, b]; };
 
-  // the start page is a chat; Start a design by hand, in +, picks the size, then the look and the first page's layout
+  // the start page is a chat; Make a new design, under the chat box, picks the size, then the look and the first page's layout
   await w.waitForFunction(() => window.__bb); await w.waitForSelector('.ask:visible'); assert.ok(!await w.locator('#docPane').isVisible()); await shot('home');
-  const hand = async v => { await w.click('.more + .dd:visible'); await w.click('.ddmenu button:has-text("Start a design by hand")'); await w.click(`.ddmenu [data-v="${v}"]`); };
+  const hand = async v => { await w.click('button:has-text("make a new design"):visible'); await w.click(`.ddmenu [data-v="${v}"]`); };
   await hand('slides'); await w.waitForSelector('.mpick'); await w.click('.key[data-p="edit"]'); await w.waitForSelector('#makeEdit .ball');
   // the look starts plain with no preset picked; add a second background and colour it
   assert.strictEqual(await w.locator('#makeEdit .pal.on').count(), 0, 'a preset was picked before the user picked one');
@@ -103,7 +103,7 @@ try {
   await w.click('#act [data-v="time"]'); await tool('edit_page', { page: 3, change: [{ id: 'title', text: 'Away' }] }); await w.click('#act [data-v="files"]'); await w.waitForSelector('.frame');
   // rules, exports, a change made outside
   // the rules live in Settings: one box like Claude's Instructions, saved as you type
-  assert.strictEqual(await w.locator('#wtree .mfoot').count(), 0, 'Your rules is back in the side bar'); await w.click('#aiBtn'); await w.waitForSelector('#aiSet[open]');
+  assert.strictEqual(await w.locator('#wtree .mfoot').count(), 0, 'Your rules is back in the side bar'); await w.click('#aiBtn'); await w.waitForSelector('#aiSet[open]'); await w.click('[data-set="notes"]');
   await w.fill('#rulesT', '# Mine\n- Always blue'); await w.waitForSelector('#rulesSaved >> text=Saved'); await shot('rules'); await w.keyboard.press('Escape');
   assert.match(readFileSync(join(wk, 'rules.md'), 'utf8'), /Always blue/); assert.match((await tool('design_info')).rules, /Always blue/);
   assert.strictEqual((await tool('export_design', { type: 'png' })).files.length, 3); await w.click('#mzoom [data-a="export"]');
@@ -120,7 +120,7 @@ try {
   assert.ok((await w.locator('.frame').boundingBox()).width > 250, 'no room for the page'); assert.strictEqual(await w.evaluate(() => { const m = document.querySelector('#makeMain'); return m.scrollWidth - m.clientWidth; }), 0, 'the bar runs off');
   await size(...was); await w.waitForSelector('#side', { state: 'visible' });
   // without a folder a design stays inside the app, pictures too
-  await w.click('#wtree [data-a="closedir"]'); await w.waitForSelector('#openList .tab.gone'); await w.click('#newChat'); await w.waitForSelector('.ask:visible'); await hand('story'); await w.click('[data-start="blank"]'); await w.click('[data-a="addempty"]'); await w.waitForSelector('.frame.free'); assert.strictEqual((await data()).format, 'story'); await w.waitForSelector('#openList .tab.on'); await w.click('#newChat'); await w.waitForSelector('#earlier .tab[data-id]'); await w.click('#earlier .tab[data-id]'); await w.waitForSelector('.frame.free');
+  await w.click('#wtree [data-a="closedir"]'); await w.waitForSelector('#openList .tab.gone'); await w.click('#newChat'); await w.waitForSelector('.ask:visible'); await hand('story'); await w.click('[data-start="blank"]'); await w.click('[data-a="addempty"]'); await w.waitForSelector('.frame.free'); assert.strictEqual((await data()).format, 'story'); await w.waitForSelector('#openList .tab.on'); await w.click('#newChat'); await w.click('#recent'); await w.waitForSelector('#earlier .tab[data-id]'); await w.click('#earlier .tab[data-id]'); await w.waitForSelector('.frame.free');
   assert.deepStrictEqual(errs, []); console.log('make ui ok');
 } catch (e) { await (await app.firstWindow()).screenshot({ path: join(shots, 'blackbird-make-failed.png') }); throw e;
 } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }

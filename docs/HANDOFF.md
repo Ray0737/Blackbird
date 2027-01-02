@@ -2,6 +2,20 @@
 
 Written for the next session on Blackbird. Read this first, then `README.md`. Ray may be editing UI components at the same time: check `git status` and `git diff` before touching `renderer/`, and never overwrite his changes.
 
+## Study plan, recycle bin, search, Settings sections, Help, quizzes like Bluebook (2027-01-02, v1.2.0)
+
+- **Plan types** are `KINDS` in plans.js. The id `school` is now called Assignment and `exam` is School exam, so old plans keep working. The filter is kept in `bb-cal`; types with no plans are not shown.
+- **Study plan**: `studyPlan()` in plans.js is the only place that spreads topics. The popup (`studyPop`) and the tool `add_study_plan` both go through `study()` in calendar.js. A study day has `exam: <plan id>`. Days that are done stay when it is made again. The countdown skips study days.
+- **Recycle bin**: src/bin.js. main.js copies into it before it deletes; the page calls `bb.binPut` for plans, exercises and Calendar chats. An item leaves the bin only after `putBack` in app.js worked. 30 days. Files of the work folder go to Windows' recycle bin as before, too.
+- **Search**: src/search.js, called by `bb:search`. It reads everything each time (see its ponytail note).
+- **Settings**: one `<section data-sec>` for each `data-set` button. `openAiSettings(to)` takes the section: gen, ai, notes, move, mcp, m-start, m-ai, m-write, m-study, m-keys; `rules` opens notes at the design rules.
+- **Help**: renderer/help.js. `LIST` = the cards, and their steps are used again in the manual; `MAN` = the manual's topics (rows `m-<topic>` at the end of Settings, all in `data-sec="help"`), with the setup of every AI; `MCP` = Settings, MCP. English and Thai side by side. Change a feature, change its entry there. Setup facts checked 2027-01-02: OpenCode's free models work with no sign-in. The cards open by themselves once, at the first start (`bb-help`); never in the checks, unless `BB_HELP=1`.
+- **Written answers**: the key marks first (`isRight`), then `bb:grade` in main.js asks the picked AI once (`askOnce`, no tools, 60 s) with the prompt in src/grade.js. The AI has the last word; no AI or an unreadable reply keeps the key's marks and the page says so. Tested live with Claude Sonnet (7 of 7 as expected, 3.5 s). OpenCode's free model had reached its limit, so that path is not tested for marking.
+- **Clock**: `timer()` in exercises.js, for quizzes and flashcards, never starts by itself; a run keeps its time as `ms`.
+- **Runs**: `set.runs` holds the last 5 of a quiz and 3 of a set of cards, plus every one with `saved` (`keepRuns` in study.js; `set.best` remembers the best score of those dropped). A quiz run has `given`, `ok`, `why`; a round of cards has `cards: [[id, yes | no | skip]]`. It is saved the moment there is a score and corrected when the AI or Count it as right changes it. Past runs open from the Log tab (every kept run of every set, by day; Select deletes them into the recycle bin as kind `run`), from the clock in the Exercises list and from the result page.
+- **Choices** may differ only in quotes, spaces or capitals (12 and "12"); `checkQuiz` refused those before.
+- Not tested with a real AI: `add_study_plan`, `ask_where` and `edit_brain` chosen by a model.
+
 ## One Notebook: chats own their files (2027-01-02, pushed to main, no version bump)
 
 Make is no longer a tab. This replaces what older notes below say about Files, Make, `tutor.js`, `TUTOR_PROMPT`, `lobby` and where chats are kept.
@@ -17,7 +31,7 @@ Make is no longer a tab. This replaces what older notes below say about Files, M
 - The Chat, Lines and Edit switch is icons only, with the name on hover.
 - **Add a file** (`addFile()` in app.js, `work.take()`): moves, never copies, the user's file into the work folder. On another drive it copies, then deletes; if the delete fails nothing is moved.
 - **Shortcuts** read `keyOf(e)` (ui.js), not `e.key`: with a Thai layout on, Ctrl+S has the key ห.
-- **Sidebar**: two sections, Notebook files (`#openList`, then `#earlier` = recent PDFs and designs by date) and Work folder.
+- **Sidebar**: two sections, Notebook files (`#openList`, only what the chat on screen has open; recent PDFs and designs are in `#earlier`, a popup behind the clock button `#recent`) and Work folder.
 - **Start page**: no buttons in the box; + opens files, and `home.note` is the line under it.
 - **Saves** wait 300 ms; `pagehide` writes what is still waiting.
 - **Not done:** a run with a real model, Windows, and letting the AI open a PDF from the work folder by itself.
@@ -37,12 +51,12 @@ Ray asked for a second brain in its own tab. The first version (suggested topics
 - **Full screen** (`big` in brain.js, `body.bigmap`): the map over the whole window with no sidebar or title. Everything on it works the same, and the chat opens beside it. Esc or the same button leaves, and so does going anywhere else.
 - **The plus** (`plus`, `grow`, `growAdd` in brain.js): beside a topic he points at it adds one under it; at the end of a part's line (`.btip`) it adds to that part. He types, Enter adds and the box stays for the next one; the spark button asks the AI instead (Explore more).
 - **Explore more** runs in the topic's own chat, out of sight (`runs`). `add_topics` puts topics on the map at once. When the AI added nothing, or no AI is set up, that chat opens to show why.
-- **Prompt and tools**: `BRAIN_PROMPT` (main.js) and `BRAIN_TOOLS` (src/mcp.js). Notebook chats have only `brain_info`, so the tutor there knows what he knows.
+- **Prompt and tools**: `BRAIN_PROMPT` (main.js) and `BRAIN_TOOLS` (src/mcp.js). Notebook and Calendar chats have `brain_info`, `add_to_brain` and `edit_brain` (rename, move, remove; `edit` in brain.js, `editModule` in brain-rules.js). Removing always asks him first. A rename also changes the names in other subjects' branches and in the files' contexts.
 - **Lessons** (`renderer/lesson.js`): Markdown with callouts, folds and math.
 - **The same page for every AI** (`src/context.js`, `notesOf` in main.js): `brain/HANDOFF.md` has three parts, Working on, Decided and Next; other text in it is kept. `brain/context/<file>.md` is the context of one file, with its key, the topics it is about and who wrote last in the front matter. Every chat's system prompt gets the handoff, `<app_now>` (Calendar, Exercises, map, made fresh by `nowPage`), its own file's context and one line for each other file; `read_context` gives the rest. Without a brain folder the handoff and the notes live only in the app's data; with one, the files win.
 - **Files on the map**: `FILES` in brain.js is a module that is made up from the contexts. `lines()` draws which topics a file is about; the link mode changes them, and `save_notes` can too, but only with topics that are on the map (`checkPlaces`).
 - **Tabs**: Map, Handoff and Files (`renderer/context.js`), which took the place of the progress notes. Laid out by the UI repository article on c0der.vercel.app: the title with the tabs as plain words under it, one column of 820px in the middle, and like Settings: a short name, a few words, then the box, with space between the parts and no cards. Keep the names and hints to a few words. Boxes are filled, at least 3 lines tall, and grow. On the first page each line of the last box is a title. About you stays in Settings.
-- **Exercises** (`renderer/exercises.js`, he asked for the look of Claude Code desktop): what is due in a box, then one line for each set under To do and Done, with All, Quizzes and Flashcards as tabs. A quiz is an exam paper (`exam`, he pointed at College Board): every question down one page, a letter in a circle for each choice, no boxes, marked in place after Submit. Its result is saved at once, or when he leaves it if a typed answer can still be counted as right (`settle`). Flashcards stay one at a time in one filled box. In a chat it has a thin border.
+- **Exercises** (`renderer/exercises.js`, he asked for the look of Claude Code desktop): what is due in a box, then one line for each set under To do and Done, with All, Quizzes and Flashcards as tabs. A quiz (`exam`) follows College Board's Bluebook: one question at a time, bookmark, cross out, map of questions, a page to check your work, then every question down one page, marked. Its result is saved at once, or after the AI has marked the written answers, or when he leaves it if one can still be counted as right (`settle`; `settle.busy` while the AI reads). Flashcards stay one at a time in one filled box. In a chat it has a thin border.
 - **Coder is gone** on Ray's word: no import and no links to the site.
 - **Not done:** a run with a real model, and Windows.
 
@@ -51,7 +65,7 @@ Ray asked for a second brain in its own tab. The first version (suggested topics
 - **Repo:** https://github.com/Ray0737/Blackbird. Local branch `master`; push with `git push origin HEAD:main`.
 - **Pushed:** `5413264` = **v1.0.6** (Settings page, themes, Thai, the engine fix), tagged and released on GitHub with all three files.
 - **v1.0.7** (2026-12-25): tagged; Ray uploads Blackbird-Setup.exe, latest.yml and the .blockmap to the GitHub release by hand. Holds everything below: Make, folder tree + @ mention, find_files/read_file, export popup, stacked pages, rules and engines in Settings (Claude API now sits above OpenAI-style on the right; left = found on this PC).
-- **Version:** **1.1.0** (2027-01-01: the Claude desktop look, Calendar, pictures in chat, export and import). Do not bump it or move a tag without asking Ray. Ray makes releases by hand: there is no `gh` CLI.
+- **Version:** **1.2.0** (2027-01-02: one Notebook, the Brain map, study plans, recycle bin, search, Help, quizzes marked by the AI, the Log). 1.1.0 was the Claude desktop look, Calendar, pictures in chat, export and import. Do not bump it or move a tag without asking Ray. Ray makes releases by hand: there is no `gh` CLI.
 - **After v1.0.6 (pushed, no new version or tag):** features A, B+D, E and F below, a GitHub-style drop box, and Ray's UI edits: the theme picker is gone, so Settings is Language plus AI engines.
 - **Website:** a separate repo, `Website - Coder/`, deployed by Vercel to learnc0de.vercel.app. Its Blackbird page is `solution/blackbird.html` + `blackbird.css`, last commit `f78b950`. Its `hand.js` is an older copy that has drifted from the app's: it does not get engine fixes by itself.
 
@@ -66,11 +80,15 @@ Electron app: a chat (Claude Code, OpenCode, or an API key) fills an open PDF in
 - `cli/blackbird-cli.mjs`: the same engine without the window, plus a stdio MCP server. Tools: `handwriting_status`, `pdf_info`, `pdf_text`, `pdf_image`, `pdf_list`, `pdf_write`, `handwriting_svg`. It ships inside the installer.
 
 The layout is Claude desktop style (since 2027-01-01; older notes below describe the VS Code layout it replaced):
-- One sidebar (`#nav`): New chat, Notebook (called Files until 2027-01-02; the code still says `files`, and so do older notes), My handwriting, Calendar, Exercises, Timer, History, then Notebook files and the work folder, with Settings at the bottom. Ctrl+B folds it to icons.
+- One sidebar (`#nav`): New chat, Notebook (called Files until 2027-01-02; the code still says `files`, and so do older notes), Calendar, Exercises, Timer, History, then Notebook files and the work folder, with Settings at the bottom. Ctrl+B folds it to icons. My handwriting is a page with no row here: open it from Settings, Start with or Ctrl+3.
 - Chat in the middle (`#right`), switching between Chat and Lines (Edit for a design).
   The switch is hidden until the PDF has a line; + in the message box adds one by hand.
 - A row in Lines is only the words and the page. Page, size, spacing, ink, duplicate and delete are in the bar over the page (`#lctx`, `lineTools()` in app.js), for every picked line at once. It is not redrawn while you type in it.
 - Move to another PC (`src/backup.js`, Settings, Your data): one JSON with a fixed list of file names. Import leaves chat history out (Ray's choice) and keeps the chats already on the PC. A new data file must be added to `JSONS` there, or it stays behind.
+- **Talk with AI opens in Notebook** (Ray, 2027-01-02): it is still a Brain chat (`BN`), shown in the Notebook view while `guest` in app.js holds its id. Only a lesson, or an Explore more that added nothing, has its chat beside it in the Brain. A new chat has "Teach me <topic>" in its box already (`teach` in brain.js), not sent.
+- The + menu is one list, `adds()` in app.js, for all three kinds of chat. Plan tools are in every chat (`PLANS` in src/mcp.js) and always run in `planner.tool`; `exercises` and `past_chats` run in `SPACE` in app.js. `@plan`, `@topic`, `@exercise` and `@chat` are explained to the AI in `LINKS` (main.js). A module folds on the map (`folds`, kept) and in the sidebar (`openSide`, until the app closes). Check: `node check/plus-ui.mjs`, also on Windows.
+- **Where a plan goes** (Ray, 2027-01-02): a plan with several steps is written in the chat first, then the AI calls `ask_where` and chat.js shows Calendar, Brain, both, Not now under the reply (`WHERE`). The rule is in `LINKS` (main.js). An event with a day is added at once.
+- Select (`selecting()` in ui.js) is shared by the Calendar, Exercises, History and the Brain map: a row needs `data-sel` = its id, the page draws `SELECT` where the button goes. Only visible rows can be chosen. Check: `node check/select-ui.mjs`, also on Windows.
 - Calendar (`renderer/calendar.js`, days and checks in `renderer/plans.js`): plans change only through `put` and `drop`, saved to `plans.json` on every change. A plan's `kind` gives its colour (`KINDS` in plans.js). Its checklist is its `tasks` (`{ text, done }`); `edit_plan` replaces the whole list. Its chat has the fixed key `PLAN_KEY`, its own prompt and `PLAN_TOOLS`, and is in the page only while the Calendar shows. Its day and time popups are our own (`popup()` in ui.js). Not done: reminders (nothing pops up when a plan is due).
 - Replies are drawn by `renderer/md.js` (own small markdown, checked in `check/md.check.mjs`): tables, nested lists, tasks, quotes, lines, code, links. Everything is escaped; only http(s) links are clickable and open through `bb:openLink`. Not done: LaTeX math.
 - Settings, AI engines: the left column lists every engine and whether it is ready; the right one holds the keys.
@@ -85,7 +103,7 @@ The layout is Claude desktop style (since 2027-01-01; older notes below describe
 - **Prompts** (main.js): tools `make_quiz` and `make_cards` check every value in `study.js`, and answer with an error the AI can fix.
 - **After an explanation** chat.js shows the `next()` links (a reply of 160+ characters with nothing written or made).
 - **Quiz result**: goes to the AI with the next message, unseen (`c.note`, `NB.tell`). Missed questions go to the set `missed` and to "## Weak topics" in the notes; knowing a missed card twice takes its topic out again.
-- **Notes**: about you in Settings, AI notes; the handoff and the context of each file in Brain, Handoff and Files. `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). What a chat needs is in its system prompt on every turn; `read_context` is for the other files.
+- **Notes**: about you in Settings, Notes and rules; the handoff and the context of each file in Brain, Handoff and Files. `save_notes` in every chat, 4000 characters each (the Windows command line holds 32,767). What a chat needs is in its system prompt on every turn; `read_context` is for the other files.
 - **Designs**: `set_design` takes `format` (only with no pages), `preset` and `save_as`. By hand: `o.hand`.
 - **Timer**: the page counts, main.js holds the alarm and watches for you leaving (`powerMonitor` idle time, or the window not in front). Settings in `bb-timer`.
 - **Delete my data**: `wipeData` in backup.js. A new data file is deleted only if it is listed there.

@@ -62,6 +62,9 @@ export function createNotebook({ chatBox, home, settings, more, context, onShow,
     each: f => [...open.values()].forEach(f),
     push(c, item) { c.log.push(item); save(c); c.ui.add(item); },
     tell(id, note) { const c = open.get(id); if (c) c.note = note; },
+    // a past chat that was deleted -> false when it is being answered: it stays
+    forget(id) { const c = open.get(id); if (c?.turn) return false; clearTimeout(saveT.get(id)); saveT.delete(id); list = list.filter(r => r.id !== id); if (c) { c.log.length = 0; if (c === now) api.fresh([], null, c.brain); else { c.ui.el.remove(); open.delete(id); } } hist(); return true; },
+    async relist() { await api.flush(); const l = await bb.history(); list = l.filter(h => !h.plan && !!h.brain === brain); hist(); }, // one came back from the recycle bin
     flush: () => Promise.all([...saveT.keys()].map(id => open.get(id)).filter(Boolean).map(write)),
     item(id, item) {
       const c = open.get(id); if (!c) return;

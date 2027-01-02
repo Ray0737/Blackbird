@@ -79,8 +79,8 @@ try {
   const st = createStore({ dataDir: join(dir, 'data'), downloads: dl });
   assert.deepStrictEqual(st.loadState('abcdef12'), { lines: [], chats: [], cid: null });
   const chats = [{ cid: 'a', sid: 's1', title: 'hi', at: 1, log: [{ kind: 'you', text: 'hi' }, { kind: 'done', ok: true }] }];
-  st.saveState('abcdef12', { lines: [{ id: 'L1' }], chats, cid: 'a' });
-  assert.deepStrictEqual(createStore({ dataDir: join(dir, 'data'), downloads: dl }).loadState('abcdef12'), { lines: [{ id: 'L1' }], chats, cid: 'a' });
+  st.saveState('abcdef12', { lines: [{ id: 'L1' }], chats, cid: 'a' }); // chats have their own files: a PDF's state keeps its lines only
+  assert.deepStrictEqual(createStore({ dataDir: join(dir, 'data'), downloads: dl }).loadState('abcdef12'), { lines: [{ id: 'L1' }], chats: [], cid: null });
   assert.throws(() => st.loadState('../evil'), /key/);
   assert.strictEqual(st.findHandwriting(), null);
   writeFileSync(join(dl, 'my-handwriting.json'), '{"v":2,"glyphs":{}}'); utimesSync(join(dl, 'my-handwriting.json'), 1, 1);

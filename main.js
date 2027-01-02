@@ -10,12 +10,15 @@ import { createStore, NOTE_MAX } from './src/store.js';
 import { runTurn, findClaude, findCli } from './src/agent.js';
 import { runApi, seed, GEMINI } from './src/api.js';
 import { parseOc, ocError } from './src/parse.js';
+import { GRADE, gradeText, readGrades } from './src/grade.js';
 import { createWork, fileName } from './src/work.js';
 import { makeBackup, readBackup, wipeData, writeBackup } from './src/backup.js';
 import { startServer } from './src/server.js';
+import { createBin } from './src/bin.js';
 import { createBrain } from './src/brain.js';
+import { searchAll } from './src/search.js';
 import { createContext, fileKey, nowPage, PARTS, readHandoff, writeHandoff } from './src/context.js';
-import { checkPlaces } from './renderer/brain-rules.js';
+import { checkPlaces, renamed, under } from './renderer/brain-rules.js';
 import { BRAIN_TOOLS, chatTools, PLAN_TOOLS } from './src/mcp.js';
 import { PLAN_KEY } from './renderer/plans.js';
 import { keepWeak, readSets, TUTOR_KEY } from './renderer/study.js';
@@ -48,12 +51,16 @@ const TEACH = 'Teach one small part at a time: the idea in plain words, one exam
   'When the user is lost, explain it another way, with a smaller step or a picture in words. ' +
   'When they ask to be quizzed, call make_quiz: about 5 questions on what was just covered, multiple choice and short answers mixed, wrong choices that are believable, and why in one line. When they ask for flashcards, call make_cards: about 8, one fact each. The quiz or cards then show in the chat: add one short line and never repeat the questions or give the answers. ' +
   'When a message tells you how a quiz went, go over what they missed first. ';
+// the + menu puts these in a message
+const LINKS = '@plan "title" in a message is a plan in their calendar: list_plans has its day, checklist and note. @topic "Module > Topic" is a topic on their Brain map: brain_info says how well they know it. @exercise "title" is a quiz or flashcards: exercises gives it. @chat "title" is a past chat: past_chats gives it. Blackbird is one workspace, so look there yourself when an answer depends on it. ' +
+  'When they ask for a plan with several steps (a study plan, a roadmap, what to learn in which order) and have not said where it goes: write it in the chat, short, then call ask_where and end with one line that asks whether to add it to their calendar, their Brain or both. Add nothing before they answer. Calendar = one plan for each step, on its day; ask for the dates you do not have. To study for an exam or a test that is in the calendar, add_study_plan spreads the topics over the days by itself: add the exam first when it is not there, and never make those days one by one. Brain = the topics to learn, in the module they belong to or a new one. When they name an event with its day, or say where it goes, just add it. ';
+const PLANS = LINKS + 'You can use the calendar too: call list_plans before add_plan or edit_plan, never guess the date, and change or delete a plan only when they ask. edit_brain renames, moves or removes modules and topics on their Brain map, and only when they ask: call brain_info first for the exact names. ';
 const CHAT_PROMPT = "You are a patient tutor in Blackbird, a student's desktop app, and you can also write on the student's PDFs and make slides and posters. Use only Blackbird's tools. " +
   'First see what the message asks for. A question, or something to learn: answer in the chat and change nothing else. Write on a PDF only when they ask for answers, writing or marks on it. Make or change a design only when they ask for slides, a poster, a post or a story, or for a change to one in this chat: new_design starts one. When you cannot tell, answer in the chat and offer the other in one short line. ' +
   'This chat can hold several PDFs and designs. A note in brackets at the end of a message names them and says which one is on screen; the user does not see that note, so never mention it. use_file picks another one. ' +
   'If they ask about a PDF and there is none here, ask them to open it with the + button. Anything else they ask, just answer, briefly. ' +
   'When you teach something, brain_info says which topics they already know from their Brain and what they missed: call it once before you start, and build on that. ' +
-  'When the user mentions a file with @path or @"path", or pastes a path, read it with read_file (find_files finds one by part of its name); both reach only the work folder. ' + TEACH;
+  'When the user mentions a file with @path or @"path", or pastes a path, read it with read_file (find_files finds one by part of its name); both reach only the work folder. ' + PLANS + TEACH;
 // the Brain: a map of what the user wants to know, and the workspace the models share
 const BRAIN_PROMPT = "You are a patient tutor in the Brain tab of Blackbird, a student's desktop app. There the student builds a second brain: a map of what they want to know. They type a title (a module), and topics grow out of it, and more topics out of those. Use only Blackbird's tools. " +
   'A note in brackets at the end of a message names the module and the topic on screen; the user does not see that note, so never mention it. ' +
@@ -68,7 +75,7 @@ const BRAIN_PROMPT = "You are a patient tutor in the Brain tab of Blackbird, a s
   'Be right rather than complete: work every example through before you write it, and leave out what you are not sure of. With a PDF, name the page of each part, like (page 4), and put anything that is not from the PDF in a "> [!outside] " box. ' +
   '\n\n# Context\nWhen asked to write the context of a file: read all of it that matters, then call brain_info and save_notes once, with here (what the file is, what is in it and where, what is done, what was decided, what is next, for a model that has never seen it) and topics (only the topics on the map it is really about). Then one short line; do not repeat it. ' +
   '\n\n# Handoff\nWhen asked to write the handoff: call brain_info, and read_context for the files that matter, then save_notes once with only handoff: working, decided and next, 1 to 4 short lines each. Build it from the notes, app_now and what is there; keep what the student wrote while it is still true, guess nothing, and leave out a part you know nothing about. If you know nothing at all, save nothing and ask one question. Then one short line. ' +
-  '\n\n# Teaching\n' + TEACH + 'A quiz in the Brain decides what they know: give 5 to 8 questions that cover the whole topic, ask again what they missed before, and do not reuse the tasks from the lesson. ';
+  '\n\n# Teaching\n' + PLANS + TEACH + 'A quiz in the Brain decides what they know: give 5 to 8 questions that cover the whole topic, ask again what they missed before, and do not reuse the tasks from the lesson. ';
 const PDF_PROMPT = 'You are their tutor for this PDF too: when they ask to learn, explain, be quizzed or make flashcards, write nothing on the page. Read the pages it is about first. Use the PDF and what you know yourself together; say in a few words when something important is not from the PDF, and put page on every question and card that comes from one.';
 
 // slides, posters, posts, stories: the AI designs on free pages, by the user's rules
@@ -87,12 +94,12 @@ const MAKE_PROMPT = '# Designing\nWith the design tools you make slides, posters
   'Mark one or two key words *like this* for the accent colour. Times is ×, never the letter x. Write the design in the language the user writes in. ' +
   'Call export_design only when asked for files. When done, say in two lines what you made and what the user still has to add.';
 // the Calendar's chat: only the plan tools
-const PLAN_PROMPT = "You keep the user's calendar in Blackbird. Use only the plan tools. Call list_plans first in every turn: it gives today's date and every plan, and you never guess the date. " +
+const PLAN_PROMPT = "You keep the user's calendar in Blackbird. Call list_plans first in every turn: it gives today's date and every plan, and you never guess the date. " +
   'Add one plan for each thing the user names, with a short title in their own language; a day without a year is the next one to come. Thai years are 543 ahead (2570 is 2027). If a day or a time could mean two things, ask before you add it. ' +
   'Give every plan the kind that fits. ' +
   'A plan can carry a checklist (tasks): use it for the steps to get ready for that day, and keep the ticks that are there when you change it. ' +
   'Change a plan with edit_plan rather than adding it again. Delete only when the user asks for it. ' +
-  'When the user mentions a file with @path or @"path" (a timetable, notes), read it with read_file; it reaches only the work folder. ' +
+  'When the user mentions a file with @path or @"path" (a timetable, notes), read it with read_file; it reaches only the work folder. ' + LINKS +
   'When the user sends a picture (a timetable, a poster, a screenshot of a message), read every date in it and add each as a plan; ask only about what you cannot read. ' +
   "Reply in the user's language in a line or two: what you added or changed, with the weekday and date. Never use dashes as punctuation.";
 // what each chat works with, told by the page with every message: its files, and which one the AI's notes are for (TUTOR_KEY = none)
@@ -138,7 +145,7 @@ const has = (key, kind) => ctxOf(key).files.some(f => f.kind === kind);
 const promptOf = key => (key === PLAN_KEY ? PLAN_PROMPT : ctxOf(key).brain ? BRAIN_PROMPT : CHAT_PROMPT + (has(key, 'pdf') ? PROMPT + PDF_PROMPT : '') + (has(key, 'design') ? '\n\n' + MAKE_PROMPT : '')) + notesOf(key);
 const toolsOf = key => key === PLAN_KEY ? PLAN_TOOLS : ctxOf(key).brain ? BRAIN_TOOLS(has(key, 'pdf'), has(key, 'design')) : chatTools(has(key, 'pdf'));
 
-let win = null, server = null, store = null, work = null, brain = null, context = null;
+let win = null, server = null, store = null, work = null, brain = null, context = null, bin = null;
 const token = randomBytes(24).toString('hex');
 const turns = new Map();   // tab key -> running turn
 const pending = new Map(); // tool call id -> { res, rej }
@@ -204,6 +211,7 @@ ipcMain.handle('bb:openRecent', (e, path) => {
   return [readPdf(path)];
 });
 ipcMain.handle('bb:forgetRecent', (e, path) => store.forgetRecent(path));
+ipcMain.handle('bb:welcome', () => !process.env.BB_DATA || process.env.BB_HELP === '1'); // the help cards at the first start; not in the checks, unless BB_HELP=1
 // test hook: BB_OPEN=path opens that PDF (or every PDF in that folder) at start
 ipcMain.handle('bb:initialFiles', () => { const p = process.env.BB_OPEN; return !p || !existsSync(p) ? [] : statSync(p).isDirectory() ? pdfsIn(p).map(readPdf) : [readPdf(p)]; });
 ipcMain.handle('bb:loadState', (e, key) => store.loadState(key));
@@ -218,7 +226,7 @@ ipcMain.handle('bb:ctx', () => { const { text, by, at } = handoff(); return { ok
 ipcMain.handle('bb:setHandoff', (e, parts) => { if (!moving) setHandoff(parts, 'You'); });
 // the topics a file is about, picked on the map. f = { file, kind } for one that has no context yet
 ipcMain.handle('bb:ctxTopics', (e, key, topics, f) => { if (!shared()) throw new Error('Choose the folder for your Brain first'); const x = allNotes().find(x => x.key === key) ?? { file: String(f?.file ?? ''), kind: f?.kind === 'design' ? 'design' : 'pdf' }; context.set(String(key), { file: x.file, kind: x.kind, text: x.text, topics: checkPlaces(topics, brain.list()).topics }); });
-ipcMain.handle('bb:ctxDrop', async (e, key) => { const p = shared() && context.pathOf(key); if (p) await shell.trashItem(p); store.setNote(key, ''); });
+ipcMain.handle('bb:ctxDrop', async (e, key) => { const p = shared() && context.pathOf(key); if (p) { bin.put([{ kind: 'context', title: context.find(key)?.name, files: [p] }]); await shell.trashItem(p); } store.setNote(key, ''); });
 ipcMain.handle('bb:ctxAdd', async () => {
   if (!shared()) throw new Error('Choose the folder for your Brain first'); const added = [], failed = [], r = await dialog.showOpenDialog(win, { defaultPath: work.root, properties: ['openFile', 'multiSelections'] });
   for (const p of r.canceled ? [] : r.filePaths.slice(0, 50)) try {
@@ -231,6 +239,7 @@ ipcMain.handle('bb:weak', (e, add, drop) => moving || store.weak(add, drop));
 // the chats: every one is a file, with the PDFs and designs it works with
 ipcMain.handle('bb:history', () => store.history());
 ipcMain.handle('bb:loadChat', (e, id) => store.loadChat(id));
+ipcMain.handle('bb:dropChats', async (e, ids) => { if (moving) return; for (const id of [].concat(ids)) { const p = store.chatPath(id); if (existsSync(p)) { bin.put([{ kind: 'chat', title: store.loadChat(id)?.title, files: [p] }]); unlinkSync(p); } } });
 ipcMain.handle('bb:saveChat', (e, id, c) => moving || store.saveChat(id, c));
 ipcMain.handle('bb:context', (e, id, files, note) => setCtx(id, files, note));
 // the PDF of a past chat: only if it is still the same file, since its chat goes with its bytes
@@ -274,9 +283,10 @@ ipcMain.handle('bb:pickHandwriting', async () => {
 // ponytail: the list reads every file in full; fine for dozens of designs, upgrade = a small index file
 const designDir = () => { const d = join(app.getPath('userData'), 'designs'); mkdirSync(d, { recursive: true }); return d; };
 const designFile = id => { if (!/^[0-9a-f]{32}$/.test(String(id))) throw new Error('bad design id'); return join(designDir(), id + '.json'); };
-ipcMain.handle('bb:designs', () => readdirSync(designDir()).filter(n => /^[0-9a-f]{32}\.json$/.test(n)).flatMap(n => {
+const designs = () => readdirSync(designDir()).filter(n => /^[0-9a-f]{32}\.json$/.test(n)).flatMap(n => {
   try { const d = JSON.parse(readFileSync(join(designDir(), n), 'utf8')); return [{ id: n.slice(0, 32), name: String(d.name ?? 'Untitled'), format: d.format, pages: d.pages?.length ?? 0, at: d.at ?? 0 }]; } catch { return []; }
-}).sort((a, b) => b.at - a.at));
+}).sort((a, b) => b.at - a.at);
+ipcMain.handle('bb:designs', designs);
 // a design in the work folder is a file there, and nothing but the design: chats stay in the data folder, so sharing the folder never shares them
 ipcMain.handle('bb:loadDesign', (e, id) => {
   if (!work.has(id) && !existsSync(designFile(id))) work.list(); // one in a folder that is still folded in the sidebar: a full look finds it
@@ -290,8 +300,9 @@ ipcMain.handle('bb:saveDesign', (e, id, d) => {
   const s = JSON.stringify({ ...d, ...store.keepChats(designFile(id)) }); if (s.length > 200e6) throw new Error('design too big'); writeFileSync(designFile(id), s);
 });
 ipcMain.handle('bb:deleteDesign', async (e, id) => {
-  if (work.has(id)) { await shell.trashItem(work.drop(id)); return; } // the user's own file: to the recycle bin
-  try { unlinkSync(designFile(id)); } catch {}
+  const at = work.has(id) ? null : designFile(id), name = (() => { try { return at ? JSON.parse(readFileSync(at, 'utf8')).name : work.load(id).name; } catch { return 'Design'; } })();
+  if (!at) { const p = work.drop(id); bin.put([{ kind: 'design', title: name, files: [p] }]); await shell.trashItem(p); return; } // the user's own file: to Windows' recycle bin too
+  if (existsSync(at)) { bin.put([{ kind: 'design', title: name, files: [at] }]); unlinkSync(at); }
 });
 // ---- moving to another PC (src/backup.js): everything into one file, and back
 let incoming = null, moving = false; // moving = a backup was just written: the page may not save its old copy over it before it reloads
@@ -357,12 +368,25 @@ ipcMain.handle('bb:brainHome', () => brain.home());
 ipcMain.handle('bb:brainUse', () => { brain.use(); const old = store.note(HAND); if (old && !context.handoff()) context.setHandoff(old, ''); });
 // another folder for the Brain: it becomes the work folder
 ipcMain.handle('bb:brainPick', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] }); if (!r.canceled) { work.open(r.filePaths[0]); } return work.list(); });
+ipcMain.handle('bb:brainEdit', (e, id, x) => { // a file's context names its topics in words: they follow
+  const moved = brain.edit(id, x); if (moved.length) for (const c of context.list()) { const l = renamed(c.topics, moved); if (l.some((s, i) => s !== c.topics[i])) context.set(c.key, { topics: l }); }
+});
 ipcMain.handle('bb:brainMark', (e, id, topic) => brain.mark(id, topic));
 ipcMain.handle('bb:brainLink', (e, id, tid, links) => brain.link(id, tid, links));
 ipcMain.handle('bb:brainRead', (e, id, tid) => brain.read(id, tid));
 ipcMain.handle('bb:brainWrite', (e, id, tid, text) => brain.write(id, tid, text));
 ipcMain.handle('bb:brainNote', (e, id, tid, text) => brain.note(id, tid, text));
-ipcMain.handle('bb:brainDrop', async (e, id, tid) => { for (const p of brain.drop(id, tid)) await shell.trashItem(p); }); // the user's own files: to the recycle bin
+ipcMain.handle('bb:brainDrop', async (e, id, tid) => {
+  const m = brain.list()?.find(m => m.id === id), t = m?.topics.find(t => t.id === tid), files = brain.drop(id, tid);
+  bin.put([tid ? { kind: 'topic', title: t?.title, data: { m: id, topics: t ? [t, ...under(m, tid)] : [] }, files } : { kind: 'module', title: m?.name, files }]); for (const p of files) await shell.trashItem(p);
+});
+// ---- the recycle bin (src/bin.js). What the page keeps itself (plans, exercises, Calendar chats) comes from there, and goes back there
+ipcMain.handle('bb:bin', () => bin.list());
+ipcMain.handle('bb:binPut', (e, l) => { if (!moving) bin.put([].concat(l).filter(x => ['plan', 'set', 'run', 'calchat'].includes(x?.kind)).map(({ kind, title, data }) => ({ kind, title, data }))); });
+ipcMain.handle('bb:binBack', (e, id) => { const x = bin.back(id); if (x.kind === 'topic') brain.putBack(x.data.m, x.data.topics); return x; });
+ipcMain.handle('bb:binDrop', (e, ids) => bin.drop([].concat(ids)));
+// ---- History: one search over everything (src/search.js)
+ipcMain.handle('bb:search', (e, w) => searchAll(w, { chats: store.allChats(), plans: store.plans(), sets: readSets(store.sets()), mods: brain.list() ?? [], read: (m, t) => { try { return brain.read(m, t); } catch { return {}; } }, files: work.root ? work.list().files : [], designs: designs() }));
 // the user's rules: rules.md in the work folder, or one for the app when no folder is open
 const ownRules = () => join(app.getPath('userData'), 'rules.md');
 ipcMain.handle('bb:rules', () => work.root ? work.rules() : existsSync(ownRules()) ? readFileSync(ownRules(), 'utf8') : null);
@@ -372,7 +396,7 @@ ipcMain.handle('bb:setRules', (e, t) => { if (typeof t !== 'string' || t.length 
 const SIZES = new Set(['1920x1080', '1240x1754', '1080x1080', '1080x1920']);
 async function drawPages(pages, w, h) {
   if (!SIZES.has(`${w}x${h}`) || !Array.isArray(pages) || !pages.length || pages.length > 200 || !pages.every(p => typeof p === 'string' && p.length < 100e6)) throw new Error('bad pages');
-  const r = new BrowserWindow({ show: false, width: w, height: h, useContentSize: true, enableLargerThanScreen: true, webPreferences: { offscreen: true, sandbox: true, contextIsolation: true } });
+  const r = new BrowserWindow({ show: false, width: w, height: h, useContentSize: true, enableLargerThanScreen: true, webPreferences: { partition: 'draw', /* its own zoom: Chromium shares one between all file pages, and an export must not follow the window's */ offscreen: true, sandbox: true, contextIsolation: true } });
   r.webContents.on('will-navigate', e => e.preventDefault()); r.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await r.loadFile(join(HERE, 'renderer', 'make-print.html'));
   // display scaling (125% and so on) and a screen shorter than a tall page both make the view smaller than the page:
@@ -469,10 +493,11 @@ ipcMain.handle('bb:send', (e, key, text, { engine = 'claude', model, effort, ses
 });
 ipcMain.handle('bb:stop', (e, key) => turns.get(key)?.stop());
 
+const OC_MODEL = /^[\w.-]+\/[\w.:\/@+-]+$/;
 function sendOpenCode(key, text, pics, model, session, say) {
   const cmd = findCli('opencode');
   if (!cmd) return say({ kind: 'done', ok: false, error: 'OpenCode is not installed.' });
-  if (typeof model !== 'string' || !/^[\w.-]+\/[\w.:\/@+-]+$/.test(model)) return say({ kind: 'done', ok: false, error: 'Pick an OpenCode model first.' });
+  if (!OC_MODEL.test(model)) return say({ kind: 'done', ok: false, error: 'Pick an OpenCode model first.' });
   const config = { mcp: { bb: { type: 'remote', url: `http://127.0.0.1:${server.port}/mcp/${key}`, headers: { Authorization: 'Bearer ' + token }, oauth: false } },
     tools: OC_OFF, agent: { blackbird: { mode: 'primary', prompt: promptOf(key), tools: OC_OFF } } };
   // its errors only reach its log, so the log is on (errors only) and read; 2 min of silence also ends the turn
@@ -485,19 +510,47 @@ function sendOpenCode(key, text, pics, model, session, say) {
     onItem: it => { if (it.kind === 'done') { turns.delete(key); for (const f of files) try { unlinkSync(f); } catch {} } say(it); } }));
 }
 
-function sendApi(key, text, pics, engine, model, session, past, say) {
+// where an API engine is and its key, or { error } in plain words
+function apiOf(engine, model) {
   const A = engine === 'anthropic', G = engine === 'gemini', set = store.aiSettings();
   const secret = store.secret(engine) || (engine === 'openai' ? 'none' : null); // a local server needs no key
-  if (!secret) return say({ kind: 'done', ok: false, error: `Add your ${A ? 'Claude' : 'Gemini'} API key in AI settings first.` });
-  if (A ? !API_MODELS.has(model) : G ? !GEMINI.models.some(([m]) => m === model) : !set.openaiModels.includes(model)) return say({ kind: 'done', ok: false, error: 'Pick a model from the list.' });
+  if (!secret) return { error: `Add your ${A ? 'Claude' : 'Gemini'} API key in AI settings first.` };
+  if (A ? !API_MODELS.has(model) : G ? !GEMINI.models.some(([m]) => m === model) : !set.openaiModels.includes(model)) return { error: 'Pick a model from the list.' };
+  return { kind: A ? 'anthropic' : 'openai', base: G ? GEMINI.base : set.openaiBase, key: secret, model };
+}
+function sendApi(key, text, pics, engine, model, session, past, say) {
+  const a = apiOf(engine, model); if (a.error) return say({ kind: 'done', ok: false, error: a.error });
   const sid = typeof session === 'string' && apiChats.has(session) ? session : randomUUID();
   if (!apiChats.has(sid)) apiChats.set(sid, seed(engine, Array.isArray(past) ? past.filter(i => (i?.kind === 'you' || i?.kind === 'text') && typeof i.text === 'string').slice(-200) : []));
   say({ kind: 'init', session: sid });
   const ac = new AbortController();
   turns.set(key, { stop: () => ac.abort() });
-  runApi({ kind: A ? 'anthropic' : 'openai', base: G ? GEMINI.base : set.openaiBase, key: secret, model, system: promptOf(key), tools: toolsOf(key), messages: apiChats.get(sid), text, images: pics, signal: ac.signal,
+  runApi({ ...a, system: promptOf(key), tools: toolsOf(key), messages: apiChats.get(sid), text, images: pics, signal: ac.signal,
     call: (name, args) => runTool(key, name, args), onItem: it => { if (it.kind === 'done') turns.delete(key); say(it); } });
 }
+
+// one question to the AI that is picked, with no tools and no chat around it; gives its words, or throws. It may take a minute
+function askOnce(system, text, { engine = 'claude', model } = {}, wait = 60000) {
+  const key = 'once-' + randomUUID(), cwd = join(app.getPath('userData'), 'work'); mkdirSync(cwd, { recursive: true });
+  return new Promise((res, rej) => {
+    let words = ''; const late = setTimeout(() => turns.get(key)?.stop(), wait);
+    const onItem = it => { if (it.kind === 'text') words += it.text; if (it.kind === 'done') { clearTimeout(late); turns.delete(key); it.ok ? res(words) : rej(new Error(it.error)); } };
+    const no = m => { clearTimeout(late); rej(new Error(m)); };
+    if (engine === 'opencode') {
+      const cmd = findCli('opencode'); if (!cmd) return no('OpenCode is not installed.'); if (!OC_MODEL.test(model)) return no('Pick an OpenCode model first.');
+      const config = { tools: OC_OFF, agent: { blackbird: { mode: 'primary', prompt: system, tools: OC_OFF } } };
+      turns.set(key, runTurn({ cmd, args: ['run', '--pure', '--print-logs', '--log-level', 'ERROR', '--format', 'json', '-m', model, '--agent', 'blackbird', '--', text], text: null, parse: parseOc, label: 'OpenCode', errLine: ocError, cwd, env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) }, onItem }));
+    } else if (['anthropic', 'openai', 'gemini'].includes(engine)) {
+      const a = apiOf(engine, model); if (a.error) return no(a.error); const ac = new AbortController(); turns.set(key, { stop: () => ac.abort() });
+      runApi({ ...a, system, tools: [], messages: [], text, signal: ac.signal, call: () => { throw new Error('no tools here'); }, onItem });
+    } else {
+      const cmd = findClaude(); if (!cmd) return no('Claude Code is not installed.'); const env = { ...process.env }; delete env.ANTHROPIC_API_KEY;
+      turns.set(key, runTurn({ cmd, args: ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--model', MODELS.has(model) ? model : 'sonnet', '--effort', 'low', '--append-system-prompt', system], text, env, cwd, onItem }));
+    }
+  });
+}
+// a quiz's written answers, [{ q, answer, accept, given }] -> [{ right, why } | null]
+ipcMain.handle('bb:grade', async (e, items, who) => { if (!Array.isArray(items) || !items.length || items.length > 30) throw new Error('bad answers'); return readGrades(await askOnce(GRADE, gradeText(items), who ?? {}), items.length); });
 
 app.setAppUserModelId('com.ray0737.blackbird'); // Windows shows notifications only for a named app: the installer's own id
 if (process.env.BB_DATA) app.setPath('userData', process.env.BB_DATA); // test hook: a throwaway data folder
@@ -507,6 +560,7 @@ app.whenReady().then(async () => {
   store = createStore({ cipher, dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
   try { store.moveChats(); } catch (e) { console.error('The old chats could not be moved:', e.message); } // tried again at the next start
   work = createWork({ file: join(app.getPath('userData'), 'work.json'), onChange: ids => win?.webContents.send('bb:workChanged', ids) });
+  bin = createBin(join(app.getPath('userData'), 'bin')); try { bin.tidy(); } catch (e) { console.error('The recycle bin could not be tidied:', e.message); }
   brain = createBrain(work, join(app.getPath('userData'), 'brain.json')); context = createContext(work, NOTE_MAX);
   if (process.env.BB_WORK) work.open(process.env.BB_WORK); else work.resume(); // BB_WORK = test hook: open this folder at start
   server = await startServer({ token, call: runTool, toolsFor: toolsOf });
