@@ -54,12 +54,13 @@ const CHAT_PROMPT = "You are a patient tutor in Blackbird, a student's desktop a
   'When you teach something, brain_info says which topics they already know from their Brain and what they missed: call it once before you start, and build on that. ' +
   'When the user mentions a file with @path or @"path", or pastes a path, read it with read_file (find_files finds one by part of its name); both reach only the work folder. ' + TEACH;
 // the Brain: modules the user picks, a short lesson for each topic, in the style of their own Coder chapters
-const BRAIN_PROMPT = "You are a patient tutor in the Brain tab of Blackbird, a student's desktop app. There the student builds a second brain: modules they chose, each a list of topics, each topic one short lesson they keep as a file. Use only Blackbird's tools. " +
+const BRAIN_PROMPT = "You are a patient tutor in the Brain tab of Blackbird, a student's desktop app. There the student builds a second brain: a map of what they want to know. They type a title (a module), and topics grow out of it, and more topics out of those. Use only Blackbird's tools. " +
   'A note in brackets at the end of a message names the module and the topic on screen; the user does not see that note, so never mention it. ' +
-  'brain_info lists the topics with how well the student knows each: Unexplored, Exploring, Review (due again) or Known. read_topic gives a lesson, the student\'s own notes on it and what they missed. Build on what is Known and do not teach it again; start from what they missed. Only a passed quiz makes a topic Known, so never say that reading did. ' +
+  'brain_info lists the topics with how well the student knows each: Unexplored, Exploring, Review (due again) or Known. read_topic gives a lesson, the student\'s own notes on it and what they missed. Build on what is Known and do not teach it again; start from what they missed. A passed quiz makes a topic Known, or the student ticks it on the map; you cannot. ' +
   'When the module has a PDF, the lessons and topics come from it: see its pages with doc_info and page_text (page_image when a page has no text) before you write. ' +
-  '\n\n# Topics\nWhen asked for topics, call suggest_topics once: 6 to 15 of them, or about what the PDF covers, from the basics up, each small enough for one short lesson, grouped in parts. For a school level, keep to what that level is taught. The student then picks which to keep in the app, so add one short line and never list them again. ' +
-  '\n\n# Lessons\nWhen asked for the lesson of a topic, call read_topic if it may have one already, then write_lesson once with the whole lesson, then say in one line what to look at first. Never paste the lesson in the chat. Write it like a story, not a manual, about 400 to 900 words, in the language of the module: ' +
+  '\n\n# Explore more\nWhen asked to explore more, call add_topics once. For a whole module: 6 to 12 topics, or about what the PDF covers, from the basics up, grouped in parts; for a school level, keep to what that level is taught. For one topic: 3 to 7 smaller topics inside it, or the ones that come right after it. Titles only, a few words each, never one that is on the map. They show on the map at once, so answer with one short line, do not list them, explain nothing and write no lesson. ' +
+  '\n\n# Talk\nWhen the student talks with you about a topic, teach it in the chat, one small part at a time, and check that they follow. Write no lesson and no summary unless they ask for one. ' +
+  '\n\n# Lessons\nOnly when asked for the lesson of a topic: call read_topic if it may have one already, then write_lesson once with the whole lesson, then say in one line what to look at first. Never paste the lesson in the chat. Write it like a story, not a manual, about 400 to 900 words, in the language of the module: ' +
   'open with "> [!aha] " and the one sentence that makes it click; then 2 to 5 "## " parts, each starting from something the student can picture and then explaining it in plain words; one "> [!compare] " box with the real-life comparison that matters most; a table where two things line up; "> [!warn] " for the mistake people make; "### Case" parts with worked examples, one step per line; then "## Try it" with 2 to 4 small tasks and their answers hidden under "> [!more] Answers" (the lines after it start with "> " too); then "## Quick recap", a small table. One or two boxes of a kind are plenty. ' +
   'Formulas go in a ```math block, one per line, with real characters (x², v₀, √, ×, ÷), never LaTeX; units on every number. Code goes in a block with its language. No pictures, no HTML. ' +
   'Be right rather than complete: work every example through before you write it, and leave out what you are not sure of. With a PDF, name the page of each part, like (page 4), and put anything that is not from the PDF in a "> [!outside] " box. ' +
@@ -299,14 +300,18 @@ ipcMain.handle('bb:showFile', (e, rel) => shell.showItemInFolder(rel ? work.path
 // ---- the Brain (src/brain.js): modules, lessons and your notes on them, as files in the work folder
 ipcMain.handle('bb:brain', () => brain.list());
 ipcMain.handle('bb:brainNew', (e, m) => brain.create(m));
-ipcMain.handle('bb:brainAdd', (e, id, topics) => brain.add(id, topics));
+ipcMain.handle('bb:brainAdd', (e, id, topics, up) => brain.add(id, topics, up));
+ipcMain.handle('bb:brainHome', () => brain.home());
+ipcMain.handle('bb:brainUse', () => brain.use());
+// another folder for the Brain: it becomes the work folder
+ipcMain.handle('bb:brainPick', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] }); if (!r.canceled) { work.open(r.filePaths[0]); brain.use(); } return work.list(); });
 ipcMain.handle('bb:brainMark', (e, id, topic) => brain.mark(id, topic));
 ipcMain.handle('bb:brainRead', (e, id, tid) => brain.read(id, tid));
 ipcMain.handle('bb:brainWrite', (e, id, tid, text) => brain.write(id, tid, text));
 ipcMain.handle('bb:brainNote', (e, id, tid, text) => brain.note(id, tid, text));
 ipcMain.handle('bb:brainDrop', async (e, id, tid) => { for (const p of brain.drop(id, tid)) await shell.trashItem(p); }); // the user's own files: to the recycle bin
 ipcMain.handle('bb:coder', () => coder.courses());
-ipcMain.handle('bb:coderAdd', async (e, key, lang) => { if (!work.root) throw new Error('No folder is open'); return brain.create(await coder.course(key, lang === 'th' ? 'th' : 'en')); });
+ipcMain.handle('bb:coderAdd', async (e, key, lang) => { if (!brain.home()?.ok) throw new Error('Choose the folder for your Brain first'); return brain.create(await coder.course(key, lang === 'th' ? 'th' : 'en')); });
 // the user's rules: rules.md in the work folder, or one for the app when no folder is open
 const ownRules = () => join(app.getPath('userData'), 'rules.md');
 ipcMain.handle('bb:rules', () => work.root ? work.rules() : existsSync(ownRules()) ? readFileSync(ownRules(), 'utf8') : null);
@@ -450,7 +455,7 @@ app.whenReady().then(async () => {
   store = createStore({ cipher, dataDir: app.getPath('userData'), downloads: process.env.BB_DATA ? join(process.env.BB_DATA, 'downloads') : app.getPath('downloads') });
   try { store.moveChats(); } catch (e) { console.error('The old chats could not be moved:', e.message); } // tried again at the next start
   work = createWork({ file: join(app.getPath('userData'), 'work.json'), onChange: ids => win?.webContents.send('bb:workChanged', ids) });
-  brain = createBrain(work); coder = createCoder(u => net.fetch(u), process.env.BB_CODER); // BB_CODER = test hook: another address to read the chapters from
+  brain = createBrain(work, join(app.getPath('userData'), 'brain.json')); coder = createCoder(u => net.fetch(u), process.env.BB_CODER); // BB_CODER = test hook: another address to read the chapters from
   if (process.env.BB_WORK) work.open(process.env.BB_WORK); else work.resume(); // BB_WORK = test hook: open this folder at start
   server = await startServer({ token, call: runTool, toolsFor: toolsOf });
   // no app menu: its Select All grabbed all PDF text on Ctrl+A (slow), and the page has its own shortcuts.

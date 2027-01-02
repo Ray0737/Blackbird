@@ -62,13 +62,12 @@ T = 2π × 0.05 s = 0.31 s
 |---|---|
 | pull back | F = −k x |
 | one trip | T = 2π √(m / k) |`;
-if (/suggest (more )?topics/.test(t)) {
-  const more = /suggest more/.test(t); await call('brain_info');
-  await call('suggest_topics', { topics: more ? [{ title: 'Simple harmonic motion' }, { title: 'Diffraction', about: 'Why waves bend around corners', part: 'Waves' }] : [
-    { title: 'Simple harmonic motion', about: 'Why a swing comes back, and how long one trip takes', part: 'Oscillation' }, { title: 'Springs and pendulums', about: 'Two systems with the same kind of motion', part: 'Oscillation' },
-    { title: 'Wave speed', about: 'v = f λ, and what really travels', part: 'Waves' }, { title: 'Standing waves', about: 'How a guitar string picks its notes', part: 'Waves' },
-    { title: 'Sound level', about: 'Decibels, and why +10 dB is ten times the power', part: 'Sound' }, { title: 'Doppler effect', about: 'Why a siren drops as it passes', part: 'Sound' }] });
-  say('Six topics, from swings to sound. Keep the ones you want.');
+if (brain && /explore more: nothing/.test(t)) { say('Tell me what you want to know about it first.');
+} else if (brain && /explore more/.test(t)) {
+  await call('brain_info'); await new Promise(r => setTimeout(r, 400));
+  await call('add_topics', { topics: /topic "/.test(t) ? [{ title: 'Hooke\u2019s law' }, { title: 'Period and amplitude' }, { title: 'Energy in a swing' }, { title: 'Wave speed' }] : [
+    { title: 'Simple harmonic motion', part: 'Oscillation' }, { title: 'Springs and pendulums', part: 'Oscillation' }, { title: 'Wave speed', part: 'Waves' }, { title: 'Standing waves', part: 'Waves' }, { title: 'Sound level', part: 'Sound' }, { title: 'Doppler effect', part: 'Sound' }] });
+  say('They are on your map.');
 } else if (brain && /write the lesson/.test(t)) {
   await call('read_topic'); await call('write_lesson', { summary: 'Why a swing always comes back to the middle, and how long one trip takes.', text: LESSON }); say('Look at the swing first, then the formula will make sense.');
 } else if (brain && /quiz me/.test(t)) {
@@ -79,6 +78,7 @@ if (/suggest (more )?topics/.test(t)) {
     { q: 'You let go from twice as far out. What happens to the period?', choices: ['It doubles', 'It halves', 'It stays the same'], answer: 'It stays the same', why: 'The period does not depend on the amplitude.' },
     { q: 'What is the unit of k?', choices: ['N/m', 'N m', 'kg/s'], answer: 'N/m', why: 'Force for each metre.' }] });
   await call('save_notes', { here: 'Done: the lesson on simple harmonic motion, one quiz.\nNext: springs and pendulums.' }); say('Five questions on the whole topic.');
+} else if (brain && /swing/.test(t)) { say('Because something always pulls it back to the middle.\n\nThink of a stretched rubber band: the farther you pull, the harder it pulls back. A swing works the same way, with **gravity** doing the pulling.\n\nWhere do you think the pull is strongest, at the end or in the middle?');
 } else if (/what do i know/.test(t)) { say('INFO ' + (await call('brain_info')).result.content[0].text);
 } else if (/quiz me/.test(t)) {
   await call('make_quiz', { title: 'Photosynthesis', questions: [

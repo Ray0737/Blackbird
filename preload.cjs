@@ -30,7 +30,8 @@ contextBridge.exposeInMainWorld('bb', {
   // the Brain: modules and lessons in the work folder's brain folder
   brain: () => call('brain'), // the modules, or null when no folder is open
   brainNew: m => call('brainNew', m),
-  brainAdd: (id, topics) => call('brainAdd', id, topics),
+  brainAdd: (id, topics, up) => call('brainAdd', id, topics, up),
+  brainHome: () => call('brainHome'), brainUse: () => call('brainUse'), brainPick: () => call('brainPick'),
   brainMark: (id, topic) => call('brainMark', id, topic),
   brainRead: (id, tid) => call('brainRead', id, tid), // { lesson, notes, rel }
   brainWrite: (id, tid, text) => call('brainWrite', id, tid, text),

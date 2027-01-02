@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createWork } from '../src/work.js';
 import { createBrain } from '../src/brain.js';
 import { createCoder, forBrain, readCourses } from '../src/coder.js';
-import { checkTopics, makeLesson, nextOf, readLesson, readTopic, reviewOf, score, startOver, stateOf } from '../renderer/brain-rules.js';
+import { setKnown, tree, under, readModule, checkTopics, makeLesson, nextOf, readLesson, readTopic, reviewOf, score, startOver, stateOf } from '../renderer/brain-rules.js';
 import { lessonHTML } from '../renderer/lesson.js';
 import { md } from '../renderer/md.js';
 
@@ -22,6 +22,11 @@ const M = { id: 'a'.repeat(32), topics: [k, { ...t0, id: 't2', seen: T }, { ...t
 assert.strictEqual(nextOf([M], { m: M.id, t: 't3' }, T).t.id, 't3'); assert.strictEqual(nextOf([M], { m: M.id, t: 't1' }, T).t.id, 't2'); assert.strictEqual(nextOf([], null, T), null); assert.deepStrictEqual(reviewOf([M], k.due).map(x => x.t.id), ['t1']);
 assert.deepStrictEqual(checkTopics([{ title: ' Waves ', about: 'x' }, 'waves', { title: 'Light', part: 'P' }], [{ title: 'LIGHT' }]), [{ title: 'Waves', about: 'x', part: '' }]); assert.throws(() => checkTopics([{}]), /topic 1/); assert.throws(() => checkTopics(['a'], [{ title: 'A' }]), /already/);
 
+// the map: topics grow out of topics, and never in a loop
+assert.deepStrictEqual([stateOf(setKnown(t0, T), T), setKnown(t0, T).due], ['known', T + 3 * DAY]);
+const G = readModule({ id: 'b'.repeat(32), name: 'G', topics: [{ id: 'a', title: 'A', up: 'b' }, { id: 'b', title: 'B', up: 'a' }, { id: 'c', title: 'C' }, { id: 'd', title: 'D', up: 'b' }] });
+assert.deepStrictEqual(tree(G).map(x => [x.t.id, x.deep, x.kids]), [['a', 0, 2], ['b', 1, 1], ['d', 2, 0], ['c', 0, 0]]); assert.deepStrictEqual(under(G, 'a').map(t => t.id), ['b', 'd']);
+
 // ---- lessons
 const long = '> [!aha] One line.\n\n## Start\n' + 'Words about it. '.repeat(20), L = makeLesson('Free fall', { summary: 'Falls.\nFast', text: `---\ntitle: x\n---\n${long}` });
 assert.deepStrictEqual([readLesson(L).title, readLesson(L).summary, readLesson(L).body], ['Free fall', 'Falls. Fast', long.trim()]); assert.throws(() => makeLesson('x', { text: 'short' }), /too short/); assert.throws(() => makeLesson('x', { text: 'a'.repeat(300) }), /headings/);
@@ -31,9 +36,11 @@ assert.match(h, /<div class="call aha"><span>Aha!<\/span><p><b>One<\/b><\/p><\/d
 assert.match(h, /class="wnote">.*href="https:\/\/a\.co\/b"/); assert.match(h, /<dt>A<\/dt><dd>square<\/dd>/); assert.match(h, /<pre><code>1&lt;2/); assert.ok(!/<script/.test(lessonHTML('```math\n<script>\n```\n> [!<script>] x'))); assert.match(md('> [!aha] x'), /<blockquote>/, 'the chat stays as it was');
 
 // ---- the files
-const top = mkdtempSync(join(tmpdir(), 'bb-brain-')), dir = join(top, 'school'); mkdirSync(dir); const w = createWork({ file: join(top, 'work.json') }), b = createBrain(w);
+const top = mkdtempSync(join(tmpdir(), 'bb-brain-')), dir = join(top, 'school'); mkdirSync(dir); const w = createWork({ file: join(top, 'work.json') }), b = createBrain(w, join(top, 'brain.json'));
 try {
   assert.strictEqual(b.list(), null); assert.throws(() => b.create({ name: 'x', topics: ['a'] }), /No folder/); w.open(dir); assert.deepStrictEqual(b.list(), []);
+  // nothing is written before the user chose the folder
+  assert.strictEqual(b.home().ok, false); assert.throws(() => b.create({ name: 'x', topics: [] }), /Choose the folder/); assert.ok(!existsSync(join(dir, 'brain'))); b.use(); assert.ok(b.home().ok); assert.ok(!existsSync(join(dir, 'brain')));
   const id = b.create({ name: 'Physics: M.5', lang: 'th', topics: [{ title: 'Waves/light', part: 'P' }, { title: 'คลื่นเสียง' }] }), home = join(dir, 'brain', 'Physics M.5'); assert.ok(existsSync(join(home, 'module.json')));
   let m = b.list()[0]; assert.deepStrictEqual(m.topics.map(t => [t.file, t.has]), [['01 Waves light.md', false], ['02 คลื่นเสียง.md', false]]); const a = m.topics[0].id;
   b.write(id, a, L); b.note(id, a, 'mine'); assert.strictEqual(readFileSync(join(home, '01 Waves light.notes.md'), 'utf8'), 'mine'); assert.strictEqual(b.read(id, a).notes, 'mine'); m = b.list()[0]; assert.ok(m.topics[0].has); assert.strictEqual(m.topics.length, 2, 'notes are not a topic');
@@ -43,6 +50,7 @@ try {
   cpSync(home, join(dir, 'brain', 'Copy'), { recursive: true }); assert.strictEqual(new Set(b.list().map(m => m.id)).size, 2); mkdirSync(join(dir, 'brain', 'Bad')); writeFileSync(join(dir, 'brain', 'Bad', 'module.json'), '{'); assert.strictEqual(b.list().length, 2); rmSync(join(dir, 'brain', 'Copy'), { recursive: true });
   const j = JSON.parse(readFileSync(join(home, 'module.json'), 'utf8')); j.topics[1].file = '../../../secret.md'; writeFileSync(join(home, 'module.json'), JSON.stringify(j)); writeFileSync(join(top, 'secret.md'), 'no'); assert.strictEqual(b.list()[0].topics[1].file, ''); assert.strictEqual(b.read(id, j.topics[1].id).lesson, ''); assert.throws(() => b.write(id, j.topics[1].id, 'x'), /no file/);
   b.add(id, [{ title: 'Waves light', lesson: 'L' }]); assert.strictEqual(new Set(b.list()[0].topics.map(t => t.file)).size, 4); b.note(id, a, ' '); assert.ok(!existsSync(join(home, '01 Waves light.notes.md')));
+  const c = b.create({ name: 'Map', topics: [] }), [r] = b.add(c, [{ title: 'Root' }]), kids = b.add(c, [{ title: 'Kid' }], r); b.add(c, [{ title: 'Grandkid' }], kids[0]); assert.throws(() => b.add(c, [{ title: 'x' }], 'nope'), /not in the module/); assert.deepStrictEqual(tree(b.list().find(m => m.id === c)).map(x => x.deep), [0, 1, 2]); b.write(c, kids[0], L); const files = b.drop(c, r); assert.strictEqual(files.length, 1); files.forEach(f => rmSync(f)); assert.strictEqual(b.list().find(m => m.id === c).topics.length, 0); b.drop(c); rmSync(join(dir, 'brain', 'Map'), { recursive: true });
   const gone = b.drop(id, a); assert.deepStrictEqual(gone, [join(home, '01 Waves light.md')]); assert.ok(!JSON.parse(readFileSync(join(home, 'module.json'), 'utf8')).topics.some(t => t.id === a)); assert.deepStrictEqual(b.drop(id), [home]);
   assert.ok(!readdirSync(home).some(f => f.endsWith('.tmp')));
   // a folder of the same name that is not ours is never written into

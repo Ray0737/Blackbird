@@ -24,11 +24,13 @@ Make is no longer a tab. This replaces what older notes below say about Files, M
 
 ## Brain (2027-01-02, on a branch, no version bump)
 
-Ray asked for a second brain in its own tab, in the style of his Coder site (Ray0737/coder), where he chooses what goes in.
+Ray asked for a second brain in its own tab. The first version (suggested topics to tick, a lesson written on opening) was not what he wanted. It is now **a map like his Coder site's Roadmap page**: he types a title, clicks it, and picks Talk with AI or Explore more.
 
-- **Files**: `brain/<module>/module.json` (the topics with their state), `NN Title.md` (the lesson) and `NN Title.notes.md` (his own notes) in the work folder. `src/brain.js` is the only writer and every path goes through `work.pathOf`. A `.md` he puts in a module's folder becomes a topic. Removing a module or topic moves files to the recycle bin.
-- **States** (`renderer/brain-rules.js`, pure): Unexplored, Exploring (opened), Known (a quiz of 3 or more questions with 80% right), Review (3, 7, 14, 30, 60 days after that). Reading never makes a topic Known, and the AI has no tool that does.
-- **Screen**: `renderer/brain.js`. `brain.wide` = the home page, with no chat. Its chats are a second notebook, `BN` in app.js, saved in `chats/` with `brain: { m, t }`; `brainTool` runs their tools. `suggest_topics` writes nothing until he presses Make the module.
+- **Folder first**: nothing is written before he chose where (`brain.home()`, `brain.use()`, `bb:brainPick`). Chosen folders are kept in `brain.json` in the app's data; a folder that has modules already counts as chosen. The chosen folder is the work folder.
+- **Files**: `brain/<module>/module.json` (the topics, their state, and `up` = the topic each grew out of), `NN Title.md` (a lesson, only when asked for) and `NN Title.notes.md` (his own notes). `src/brain.js` is the only writer and every path goes through `work.pathOf`. A `.md` he puts in a module's folder becomes a topic. Removing a topic takes the ones under it too, and moves files to the recycle bin.
+- **States** (`renderer/brain-rules.js`, pure): Unexplored, Exploring (talked about or opened), Known (a quiz of 3 or more questions with 80% right, or ticked by hand), Review (3, 7, 14, 30, 60 days after that). The AI has no tool that marks a topic.
+- **Screen**: `renderer/brain.js`. `at.chat` = a chat is open beside the map, `at.page` = a lesson in place of the map, `brain.wide` = the map alone. Its chats are a second notebook, `BN` in app.js, saved in `chats/` with `brain: { m, t }`; `brainTool` runs their tools.
+- **Explore more** runs in the topic's own chat, out of sight (`runs`). `add_topics` puts topics on the map at once. When the AI added nothing, or no AI is set up, that chat opens to show why.
 - **Prompt and tools**: `BRAIN_PROMPT` (main.js) and `BRAIN_TOOLS` (src/mcp.js). Notebook chats have only `brain_info`, so the tutor there knows what he knows.
 - **Lessons** (`renderer/lesson.js`): Coder's Markdown, with its callouts, folds and math. Interactive diagrams show a link to the site instead.
 - **Coder chapters** (`src/coder.js`): `shell.js` is read as text, never run. `BB_CODER` points it at another address in the checks.

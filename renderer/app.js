@@ -638,7 +638,7 @@ async function context(c) {
 // the Brain: its own chats, one for each module and topic, beside the lessons. Everything else about it is in brain.js
 const BN = createNotebook({ chatBox: $('chat'), brain: true, settings: () => openAiSettings(), context: c => brain.context(c), onShow: () => {}, more: () => [], hint: 'Ask about this topic, or ask for other topics in the module.' });
 const brain = createBrainView({ main: $('brainMain'), side: $('brainSide'), notesBox: $('brainNotes'), chats: BN, onLayout: () => { if (view !== 'brain') return; if (panel === 'notes' && !brain.topic) setPanel('chat'); shape(); },
-  openFolder: () => $('openDir').click(), nameOf: key => noteNames[key] ? { name: noteNames[key], own: true } : null,
+  pickFolder: () => maker.folder(() => bb.brainPick()).then(renderTree), nameOf: key => noteNames[key] ? { name: noteNames[key], own: true } : null,
   pickPdf: async () => { const [f] = await bb.openPdf(); if (!f) return null; await readIn(f); return { key: f.key, name: f.name }; } });
 async function brainTool(c, name, a) {
   if (name === 'brain_info') return brain.info(c);
@@ -747,7 +747,7 @@ bb.onTool(async (id, key, name, args) => {
     bb.toolReply(id, { result: await (b ? brainTool(b, name, args ?? {}) : c ? chatTool(c, name, args ?? {}) : planner.tool(name, args)) });
   } catch (e) { bb.toolReply(id, { error: e.message || String(e) }); }
 });
-bb.onItem((key, item) => { if (key === PLAN_KEY) return planner.item(item); if (!BN.get(key)) return NB.item(key, item); BN.item(key, item); if (item.kind === 'done') brain.turned(); });
+bb.onItem((key, item) => { if (key === PLAN_KEY) return planner.item(item); if (!BN.get(key)) return NB.item(key, item); BN.item(key, item); if (item.kind === 'done') brain.turned(key); });
 
 // ---- save: the original PDF plus every line drawn in as vector strokes (same as pdf.html)
 // nums = the pages to keep (all when left out), in order
@@ -803,7 +803,7 @@ $('langSel').onchange = () => { bbPrefs.lang($('langSel').value); planner.paint(
 const shapeSet = () => shapeLines($('aiSet').querySelectorAll('.lead,.rnote,.sr .st p'));
 // the AI's notes about you; the ones on each file are in the Brain
 const noteNames = { [TUTOR_KEY]: 'Chats without a file', [PLAN_KEY]: 'Calendar' }, notesSet = createNotes($('notesSet'));
-$('toBrain').onclick = () => { $('aiSet').close(); setView('brain'); brain.home(); };
+$('toBrain').onclick = () => { $('aiSet').close(); setView('brain'); brain.home().then(() => document.querySelector('#brainMain .prog').scrollIntoView()); };
 // to = a section to show (rules), else the top
 async function openAiSettings(to) {
   paintPrefs(); loadRules();
