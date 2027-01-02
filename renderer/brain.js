@@ -34,7 +34,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
 
   main.innerHTML = '<div class="mbar bbar"></div><div class="cal brain"><header class="bhd"><h1></h1><div class="btabs" role="tablist"></div></header><div class="bpage"></div><section class="kx" hidden></section></div>';
   const bar = main.querySelector('.bbar'), hd = main.querySelector('.bhd'), view = main.querySelector('.cal'), page = main.querySelector('.bpage'), cx = main.querySelector('.kx');
-  const shared = createContextPage(cx, { onLink: x => link(x), onAdd: () => addFiles(true), onWrite: () => explore(FILES, null), onGo: v => document.querySelector(v === 'map' ? '.btabs [data-v="map"]' : `#act [data-v="${v}"]`).click() });
+  const shared = createContextPage(cx, { onLink: x => link(x), onAdd: () => addFiles(true), onWrite: x => explore(FILES, x ? fid(x) : null), onOpen: x => openFile(x), onGo: v => document.querySelector(v === 'map' ? '.btabs [data-v="map"]' : `#act [data-v="${v}"]`).click() });
   bb.onNotes(async () => { if (!on) return; ctx = await bb.ctx(); paint(); });
 
   // ---- reading the folder: at the start, when it changes on disk, and after every change made here
@@ -69,7 +69,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
   }
   // the AI adds topics under it. Its chat works out of sight; when it added nothing, the chat opens to show why
   async function explore(id, tid, what = 'explore') { // for a file: it writes the file's context; for no file: the handoff. what = links: topics from other subjects
-    if (!await go(id, tid, at.chat, false)) return; if (tid) fold(tid, false); const c = chats.now, m = here(), hand = id === FILES && !tid, was = ctx.handoff.at; if (hand) tab = 'hand';
+    const from = tab; if (!await go(id, tid, at.chat, false)) return; tab = from; if (tid) fold(tid, false); const c = chats.now, m = here(), hand = id === FILES && !tid, was = ctx.handoff.at;
     if (say(hand ? askOf(m).hand() : id === FILES ? askOf(m).context(topic().x.file) : askOf(m)[what](tid ? topic().title : m.name))) { if (c.turn) runs.set(c.id, { m: id, t: tid ?? null, n: 0, was }); else at.chat = true; } paint(); // no turn = no AI is set up, and the chat says so
     reveal();
   }
@@ -193,7 +193,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
       was = html; page.innerHTML = html; fresh.clear(); mapX = x; const box = page.querySelector('.bmap'), i = page.querySelector('.badd input'); if (box) box.scrollLeft = x; if (typed && i) i.value = typed;
       if (f?.matches('input,textarea')) { const b = f.id && page.querySelector('#' + f.id); b?.focus(); b?.setSelectionRange?.(f.selectionStart, f.selectionEnd); } else if (f) nodeOf(f.dataset.m, f.dataset.t)?.focus({ preventScroll: true });
     }
-    const c = full && tab !== 'map'; page.hidden = c; cx.hidden = !c; if (c) shared.set(ctx, tab, busyAt(FILES, null)); view.classList.toggle('bread', !full); lines(); if (top) view.scrollTop = 0; paintSide(); onLayout();
+    const c = full && tab !== 'map'; page.hidden = c; cx.hidden = !c; if (c) shared.set(ctx, tab, x => busyAt(FILES, x ? fid(x) : null)); view.classList.toggle('bread', !full); lines(); if (top) view.scrollTop = 0; paintSide(); onLayout();
   }
   let mapX = 0;
   function paintSide() {
@@ -238,7 +238,7 @@ export function createBrainView({ main, side, notesBox, chats, pickPdf, pickFold
     switch (b.dataset.b) {
       case 'home': return home(); case 'map': at.page = false; await saveNote(); paint(true); return reveal(); case 'at': return focus(m, t); case 'drop': return drop(b); case 'sug': return linking ? null : sugMenu(b); case 'topic': return openTopic(m, t);
       case 'fold': fold(t, !folds.has(t)); return paint();
-      case 'folder': return pickFolder(); case 'tab': await shared.flush(); await saveNote(); linking = null; tab = b.dataset.v; if (tab === 'files') await shared.pick(null); if (tab !== 'map') at = { m: at.m, t: at.t, chat: false, page: false }; await load(); return paint(true);
+      case 'folder': return pickFolder(); case 'tab': await shared.flush(); await saveNote(); linking = null; tab = b.dataset.v; if (tab !== 'map') at = { m: at.m, t: at.t, chat: false, page: false }; await load(); return paint(true);
       case 'linked': linking = null; return paint(); case 'addfiles': return addFiles();
       case 'pdf': { const f = await pickPdf(); return f && begin(f.name.replace(/\.pdf$/i, ''), f); }
       case 'write': return writeLesson(); case 'quiz': return say(askOf(M).quiz(topic().title)); case 'cards': return say(askOf(M).cards(topic().title));
